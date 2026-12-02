@@ -1,6 +1,8 @@
 # qqbot-sdk-rs 🌸
 
 [![crates.io](https://img.shields.io/crates/v/qqbot-sdk-rs.svg)](https://crates.io/crates/qqbot-sdk-rs)
+[![npm: GitHub Packages](https://img.shields.io/badge/npm-GitHub%20Packages-CB3837.svg)](https://github.com/Lovely-02/qqbot-sdk-rs/pkgs/npm/qqbot-sdk-js)
+[![PyPI](https://img.shields.io/pypi/v/qqbot-sdk-python.svg)](https://pypi.org/project/qqbot-sdk-python/)
 [![docs.rs](https://docs.rs/qqbot-sdk-rs/badge.svg)](https://docs.rs/qqbot-sdk-rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
