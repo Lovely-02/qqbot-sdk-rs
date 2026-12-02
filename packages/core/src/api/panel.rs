@@ -1,4 +1,4 @@
-use super::{optional_query, segment};
+use super::segment;
 use crate::{client::QQBotClient, error::Result};
 use reqwest::Method;
 use serde_json::Value;
@@ -19,11 +19,7 @@ impl<'a> PanelApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("scope", Some(scope.to_owned())),
-            ("cursor", cursor.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("scope", scope), ("cursor", cursor), ("limit", limit));
         self.client
             .request_json_query(Method::GET, "/v2/panels", Option::<&Value>::None, &query)
             .await

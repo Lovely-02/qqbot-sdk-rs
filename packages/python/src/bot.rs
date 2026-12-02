@@ -1,9 +1,10 @@
+use bytes::Bytes;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use qqbot_sdk_core::{Bot, BotMode, ClientConfig, binding_api, binding_webhook};
 
-use crate::bridge::{future_response, sdk_error, value_from_python};
+use crate::bridge::{extract_upload_bytes, future_response, sdk_error, value_from_python};
 use crate::gateway::PythonGateway;
 use crate::target::{PythonTarget, PythonUser, TargetKind};
 
@@ -86,14 +87,14 @@ impl PythonBot {
         py: Python<'py>,
         file_name: String,
         content_type: String,
-        data: Vec<u8>,
+        #[pyo3(from_py_with = extract_upload_bytes)] data: Bytes,
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client.clone();
         future_response(py, async move {
             client
                 .api()
                 .materials()
-                .upload(&file_name, &content_type, &data)
+                .upload_bytes(&file_name, &content_type, data)
                 .await
         })
     }
@@ -105,7 +106,7 @@ impl PythonBot {
         kind: String,
         id: String,
         file_type: u8,
-        data: Vec<u8>,
+        #[pyo3(from_py_with = extract_upload_bytes)] data: Bytes,
         srv_send_msg: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client.clone();
@@ -114,7 +115,7 @@ impl PythonBot {
             client
                 .api()
                 .messages()
-                .upload_media(target.target()?, file_type, &data, srv_send_msg)
+                .upload_media_bytes(target.target()?, file_type, data, srv_send_msg)
                 .await
         })
     }
@@ -125,7 +126,7 @@ impl PythonBot {
         kind: String,
         id: String,
         file_type: u8,
-        data: Vec<u8>,
+        #[pyo3(from_py_with = extract_upload_bytes)] data: Bytes,
         message: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client.clone();
@@ -135,7 +136,7 @@ impl PythonBot {
             client
                 .api()
                 .messages()
-                .send_media(target.target()?, file_type, &data, body)
+                .send_media_bytes(target.target()?, file_type, data, body)
                 .await
         })
     }

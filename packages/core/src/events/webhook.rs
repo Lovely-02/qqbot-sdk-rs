@@ -57,11 +57,11 @@ impl WebhookVerifier {
         if timestamp.is_empty() {
             return Err(SdkError::InvalidSignature);
         }
-        let signature_bytes = hex::decode(signature_hex).map_err(|_| SdkError::InvalidSignature)?;
-        let signature =
-            Signature::from_slice(&signature_bytes).map_err(|_| SdkError::InvalidSignature)?;
-        let mut message = timestamp.as_bytes().to_vec();
-        message.extend_from_slice(body);
+        let mut signature_bytes = [0; Signature::BYTE_SIZE];
+        hex::decode_to_slice(signature_hex, &mut signature_bytes)
+            .map_err(|_| SdkError::InvalidSignature)?;
+        let signature = Signature::from_bytes(&signature_bytes);
+        let message = [timestamp.as_bytes(), body].concat();
         self.key
             .verify(&message, &signature)
             .map_err(|_| SdkError::InvalidSignature)
@@ -100,12 +100,11 @@ impl Webhook {
         body: &[u8],
         bot_secret: &str,
     ) -> Result<CallbackValidationResponse> {
-        let payload: Payload<Value> = serde_json::from_slice(body)?;
-        Self::validation_response_from_payload(&payload, bot_secret)
+        Self::validation_response_from_payload(serde_json::from_slice(body)?, bot_secret)
     }
 
     pub(crate) fn validation_response_from_payload(
-        payload: &Payload,
+        mut payload: Payload<Value>,
         bot_secret: &str,
     ) -> Result<CallbackValidationResponse> {
         if payload.op != crate::events::OpCode::CallbackVerify as u8 {
@@ -113,12 +112,10 @@ impl Webhook {
                 "回调地址验证请求的 op 必须为 13".into(),
             ));
         }
-        let plain_token = payload
-            .d
-            .get("plain_token")
-            .and_then(Value::as_str)
-            .ok_or_else(|| SdkError::InvalidInput("验证请求缺少 plain_token".into()))?
-            .to_owned();
+        let Some(Value::String(plain_token)) = payload.d.get_mut("plain_token").map(Value::take)
+        else {
+            return Err(SdkError::InvalidInput("验证请求缺少 plain_token".into()));
+        };
         let event_ts = payload
             .d
             .get("event_ts")
@@ -129,8 +126,7 @@ impl Webhook {
         }
         let seed = secret_seed(bot_secret);
         let signing_key = SigningKey::from_bytes(&seed);
-        let mut message = event_ts.as_bytes().to_vec();
-        message.extend_from_slice(plain_token.as_bytes());
+        let message = [event_ts.as_bytes(), plain_token.as_bytes()].concat();
         let signature = hex::encode(signing_key.sign(&message).to_bytes());
         Ok(CallbackValidationResponse {
             plain_token,
@@ -188,11 +184,9 @@ impl Webhook {
 }
 
 fn secret_seed(secret: &str) -> [u8; 32] {
-    let mut bytes = secret.as_bytes().to_vec();
-    while bytes.len() < 32 {
-        bytes.extend_from_within(..);
-    }
     let mut seed = [0u8; 32];
-    seed.copy_from_slice(&bytes[..32]);
+    for chunk in seed.chunks_mut(secret.len()) {
+        chunk.copy_from_slice(&secret.as_bytes()[..chunk.len()]);
+    }
     seed
 }

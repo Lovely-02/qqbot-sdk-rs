@@ -1,11 +1,11 @@
 use super::QQBotClient;
+use crate::response::DiscardJson;
 use crate::{
     Result,
     http::{self, EmptyBody},
 };
 use reqwest::{Method, RequestBuilder, header::AUTHORIZATION, multipart::Form};
 use serde::{Serialize, de::DeserializeOwned};
-use serde_json::Value;
 use tracing::{Instrument, info_span};
 
 impl QQBotClient {
@@ -57,7 +57,7 @@ impl QQBotClient {
         path: &str,
         body: Option<&B>,
     ) -> Result<()> {
-        self.request_json::<B, Value>(method, path, body)
+        self.request_json::<B, DiscardJson>(method, path, body)
             .await
             .map(|_| ())
     }
@@ -69,7 +69,7 @@ impl QQBotClient {
         configure: impl FnOnce(RequestBuilder) -> RequestBuilder,
     ) -> Result<T> {
         self.state.endpoint_limits.acquire(&method, path).await?;
-        let token = self.auth().shared_token().await?;
+        let authorization = self.auth().authorization().await?;
         let trace_id = super::next_span_id();
         let span_id = super::next_span_id();
         let span = info_span!("qq_http", method = %method, path, trace_id, span_id);
@@ -78,8 +78,8 @@ impl QQBotClient {
             let separator = if path.starts_with('/') { "" } else { "/" };
             let request = self
                 .http()
-                .request(method, format!("{base}{separator}{path}"))
-                .header(AUTHORIZATION, format!("QQBot {token}"));
+                .request(method, [base, separator, path].concat())
+                .header(AUTHORIZATION, authorization);
             let response = configure(request).send().await.map_err(http::log_error)?;
             http::decode(response, EmptyBody::Null).await
         }

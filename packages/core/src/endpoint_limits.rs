@@ -204,8 +204,9 @@ impl Windows {
 #[cfg(test)]
 mod tests {
     use super::{BOT_PERIOD, EndpointLimits, Windows};
-    use crate::SdkError;
+    use crate::{Result, SdkError};
     use reqwest::Method;
+    use std::time::Duration;
     use tokio::time::Instant;
 
     #[test]
@@ -238,5 +239,28 @@ mod tests {
         let quota = EndpointLimits::endpoint_quota(&Method::GET, "/v2/users/other/info").unwrap();
         let error = windows.acquire(100, Some(&quota), now).unwrap_err();
         assert!(matches!(error, SdkError::RateLimited(message) if message == "endpoint: 10/1s"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rejected_requests_preserve_the_other_quota() -> Result<()> {
+        let limits = EndpointLimits::new(3);
+        limits.acquire(&Method::GET, "/unknown").await?;
+        limits.acquire(&Method::GET, "/unknown").await?;
+        limits.acquire(&Method::GET, "/gateway").await?;
+        assert!(matches!(limits.acquire(&Method::GET, "/gateway").await,
+            Err(SdkError::RateLimited(reason)) if reason == "bot: 3/1s"));
+
+        tokio::time::advance(Duration::from_secs(1)).await;
+        limits.acquire(&Method::GET, "/gateway").await?;
+        assert!(matches!(limits.acquire(&Method::GET, "/gateway").await,
+            Err(SdkError::RateLimited(reason)) if reason == "endpoint: 2/60s"));
+        limits.acquire(&Method::GET, "/unknown").await?;
+        limits.acquire(&Method::GET, "/unknown").await?;
+
+        tokio::time::advance(Duration::from_secs(58)).await;
+        assert!(matches!(limits.acquire(&Method::GET, "/gateway").await,
+            Err(SdkError::RateLimited(reason)) if reason == "endpoint: 2/60s"));
+        tokio::time::advance(Duration::from_secs(1)).await;
+        limits.acquire(&Method::GET, "/gateway").await
     }
 }

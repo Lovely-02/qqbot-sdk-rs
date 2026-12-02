@@ -8,10 +8,8 @@ use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio as py_tokio;
 use qqbot_sdk_core::{
-    Bot, EventEnvelope, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError,
+    Bot, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError, binding_event,
 };
-use serde::Serialize;
-use serde_json::Value;
 use tokio::sync::watch;
 
 use crate::bridge::{BotError, sdk_error};
@@ -20,25 +18,6 @@ pub(super) struct PythonGateway {
     intents: Option<u32>,
     started: AtomicBool,
     shutdown: watch::Sender<bool>,
-}
-
-#[derive(Serialize)]
-struct PythonEvent<'a> {
-    data: &'a Value,
-    id: Option<&'a str>,
-    name: &'a str,
-    sequence: Option<String>,
-}
-
-impl<'a> From<&'a EventEnvelope> for PythonEvent<'a> {
-    fn from(event: &'a EventEnvelope) -> Self {
-        Self {
-            data: &event.data,
-            id: event.id.as_deref(),
-            name: &event.name,
-            sequence: event.sequence.map(|sequence| sequence.to_string()),
-        }
-    }
 }
 
 impl PythonGateway {
@@ -78,20 +57,19 @@ impl PythonGateway {
                 return Ok(completed);
             }
             let router = EventRouter::new();
-            router
-                .on_raw(move |event, _| {
-                    let result = Python::attach(|py| -> PyResult<()> {
-                        let event = pythonize::pythonize(py, &PythonEvent::from(&event))?;
-                        event_loop
-                            .bind(py)
-                            .call_method1("call_soon_threadsafe", (callback.bind(py), event))?;
-                        Ok(())
-                    });
-                    future::ready(result.map_err(|error| {
-                        SdkError::InvalidInput(format!("Python event callback failed: {error}"))
-                    }))
-                })
-                .await;
+            binding_event::subscribe(&router, move |event| {
+                let result = Python::attach(|py| -> PyResult<()> {
+                    let event = pythonize::pythonize(py, &event)?;
+                    event_loop
+                        .bind(py)
+                        .call_method1("call_soon_threadsafe", (callback.bind(py), event))?;
+                    Ok(())
+                });
+                future::ready(result.map_err(|error| {
+                    SdkError::InvalidInput(format!("Python event callback failed: {error}"))
+                }))
+            })
+            .await;
             let mut config = GatewayConfig::for_bot(&client);
             if let Some(bits) = intents {
                 config.intents = Intents::from_bits(u64::from(bits));

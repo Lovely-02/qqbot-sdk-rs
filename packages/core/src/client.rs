@@ -221,6 +221,10 @@ impl QQBotClient {
         &self.state.auth
     }
 
+    pub(crate) fn router(&self) -> &crate::events::EventRouter {
+        &self.state.event_router
+    }
+
     pub(crate) fn request_timeout(&self) -> Duration {
         self.state.config.request_timeout
     }

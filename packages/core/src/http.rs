@@ -1,4 +1,4 @@
-use crate::{Result, SdkError, logging::API_ERROR_LOG_TARGET, models::ApiErrorBody};
+use crate::{Result, SdkError, logging::API_ERROR_LOG_TARGET, response::api_error};
 use reqwest::{Response, StatusCode, header::HeaderValue};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -14,9 +14,12 @@ pub(crate) fn log_error(error: reqwest::Error) -> SdkError {
     error.into()
 }
 
-pub(crate) async fn decode<T: DeserializeOwned>(response: Response, empty: EmptyBody) -> Result<T> {
+pub(crate) async fn decode<T: DeserializeOwned>(
+    mut response: Response,
+    empty: EmptyBody,
+) -> Result<T> {
     let status = response.status();
-    let trace_id = response.headers().get("X-Tps-trace-ID").cloned();
+    let trace_id = response.headers_mut().remove("X-Tps-trace-ID");
     let bytes = response.bytes().await.map_err(log_error)?;
     debug!(status = status.as_u16(), size = bytes.len(), "QQ API 响应");
     decode_body(status, trace_id.as_ref(), &bytes, empty)
@@ -28,23 +31,9 @@ fn decode_body<T: DeserializeOwned>(
     bytes: &[u8],
     empty: EmptyBody,
 ) -> Result<T> {
-    let body = serde_json::from_slice::<ApiErrorBody>(bytes).unwrap_or_default();
-    let error_code = body.nonzero_code();
-    if !status.is_success() || error_code.is_some() {
-        let trace_id = body.trace_id.or_else(|| {
-            trace_id
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned)
-        });
-        let text = String::from_utf8_lossy(bytes);
-        error!(target: API_ERROR_LOG_TARGET, "{text}");
-        return Err(SdkError::Api {
-            status: status.as_u16(),
-            code: error_code.or(body.err_code).or(body.code).unwrap_or(-1),
-            message: body.message.unwrap_or_else(|| text.into_owned()),
-            trace_id,
-            data: body.data,
-        });
+    if let Some(error) = api_error(status, trace_id, bytes) {
+        error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(bytes));
+        return Err(error);
     }
     if bytes.is_empty() && matches!(empty, EmptyBody::Null) {
         return serde_json::from_value(Value::Null).map_err(|error| {

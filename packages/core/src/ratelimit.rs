@@ -70,6 +70,9 @@ impl RateLimiter {
     /// 超过当前窗口配额时返回 `SdkError::RateLimited`。
     pub async fn acquire(&self, key: impl Into<String>) -> Result<()> {
         let key = key.into();
+        if self.limit == 0 {
+            return Err(limit_error(&key, self.limit, self.period));
+        }
         let mut state = self.windows.lock().await;
         let now = Instant::now();
         if state
@@ -80,9 +83,6 @@ impl RateLimiter {
                 .windows
                 .retain(|_, window| !window.expired(now, self.period));
             state.last_cleanup = Some(now);
-        }
-        if self.limit == 0 {
-            return Err(limit_error(&key, self.limit, self.period));
         }
         let window = match state.windows.entry(key) {
             Entry::Occupied(mut entry) => {
@@ -101,5 +101,30 @@ impl RateLimiter {
 impl Default for RateLimiter {
     fn default() -> Self {
         Self::new(5, Duration::from_secs(1))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn shared_keys_expire_relative_to_their_first_request() -> Result<()> {
+        let period = Duration::from_secs(3);
+        let limiter = RateLimiter::new(1, period);
+        limiter.acquire("first").await?;
+        tokio::time::advance(Duration::from_secs(1)).await;
+        limiter.acquire(String::from("second")).await?;
+        tokio::time::advance(Duration::from_secs(2)).await;
+        limiter.acquire("first").await?;
+        assert!(matches!(limiter.clone().acquire("second").await,
+            Err(SdkError::RateLimited(reason)) if reason == "second: 1/3s"));
+        tokio::time::advance(Duration::from_secs(1)).await;
+        limiter.acquire("second").await?;
+        assert!(
+            matches!(RateLimiter::new(0, period).acquire("disabled").await,
+            Err(SdkError::RateLimited(reason)) if reason == "disabled: 0/3s")
+        );
+        Ok(())
     }
 }

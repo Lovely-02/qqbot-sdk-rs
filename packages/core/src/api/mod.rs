@@ -1,6 +1,7 @@
 //! QQ HTTP API 封装。
 
-use std::borrow::Cow;
+use bytes::Bytes;
+use std::ops::Range;
 
 pub mod bot;
 pub mod channel;
@@ -26,16 +27,34 @@ pub use panel::PanelApi;
 pub use user::UserApi;
 pub use utility::UtilityApi;
 
-pub(crate) fn segment(value: &str) -> Cow<'_, str> {
-    urlencoding::encode(value)
+enum UploadData<'a> {
+    Borrowed(&'a [u8]),
+    Shared(Bytes),
 }
 
-/// 构建查询参数列表，并省略未设置的参数。
-pub(crate) fn optional_query<'a>(
-    values: impl IntoIterator<Item = (&'a str, Option<String>)>,
-) -> Vec<(&'a str, String)> {
-    values
-        .into_iter()
-        .filter_map(|(key, value)| value.map(|value| (key, value)))
-        .collect()
+impl UploadData<'_> {
+    fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Borrowed(data) => data,
+            Self::Shared(data) => data,
+        }
+    }
+
+    fn part(&self, range: Range<usize>) -> Bytes {
+        match self {
+            Self::Borrowed(data) => Bytes::copy_from_slice(&data[range]),
+            Self::Shared(data) => data.slice(range),
+        }
+    }
+
+    fn into_bytes(self) -> Bytes {
+        match self {
+            Self::Borrowed(data) => Bytes::copy_from_slice(data),
+            Self::Shared(data) => data,
+        }
+    }
+}
+
+pub(crate) fn segment(value: &str) -> urlencoding::Encoded<&str> {
+    urlencoding::Encoded::str(value)
 }

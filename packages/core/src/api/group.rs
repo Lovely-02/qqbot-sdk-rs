@@ -1,4 +1,4 @@
-use super::{MediaTarget, optional_query, segment};
+use super::{MediaTarget, segment};
 use crate::{client::QQBotClient, error::Result, models::Group};
 use reqwest::Method;
 use serde_json::Value;
@@ -59,7 +59,7 @@ impl<'a> GroupApi<'a> {
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn members_page(&self, group_openid: &str, cursor: Option<&str>) -> Result<Value> {
-        let query = optional_query([("cursor", cursor.map(str::to_owned))]);
+        let query = [("cursor", cursor)];
         self.client
             .request_json_query(
                 Method::GET,
@@ -191,10 +191,7 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("cursor", cursor.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("cursor", cursor), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,
@@ -261,10 +258,7 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("cursor", cursor.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("cursor", cursor), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,
@@ -317,10 +311,7 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("cursor", cursor.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("cursor", cursor), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,

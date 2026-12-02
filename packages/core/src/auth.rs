@@ -4,7 +4,7 @@ use crate::{
     models::AccessTokenResponse,
 };
 use reqwest::Client;
-use serde_json::json;
+use serde::Serialize;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
@@ -13,8 +13,15 @@ use tokio::sync::Mutex;
 use tracing::debug;
 
 struct CachedToken {
-    value: Arc<str>,
+    value: String,
     expires_at: Instant,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TokenRequest<'a> {
+    app_id: &'a str,
+    client_secret: &'a str,
 }
 
 impl CachedToken {
@@ -32,10 +39,7 @@ impl CachedToken {
                 "AccessToken 在请求期间已到达刷新时间".into(),
             ));
         }
-        Ok(Self {
-            value: value.into(),
-            expires_at,
-        })
+        Ok(Self { value, expires_at })
     }
 }
 
@@ -76,16 +80,20 @@ impl AccessTokenManager {
     /// # 错误
     /// 请求失败、响应解析失败、Token 为空、有效期无效或已到刷新时间时返回 `SdkError`。
     pub async fn token(&self) -> Result<String> {
-        self.shared_token().await.map(|token| token.to_string())
+        self.with_token(str::to_owned).await
     }
 
-    pub(crate) async fn shared_token(&self) -> Result<Arc<str>> {
+    pub(crate) async fn authorization(&self) -> Result<String> {
+        self.with_token(|token| format!("QQBot {token}")).await
+    }
+
+    async fn with_token<T>(&self, use_token: impl FnOnce(&str) -> T) -> Result<T> {
         let mut cached = self.cached.lock().await;
         if let Some(token) = cached
             .as_ref()
             .filter(|token| token.expires_at > Instant::now())
         {
-            return Ok(token.value.clone());
+            return Ok(use_token(&token.value));
         }
 
         let url = format!(
@@ -98,10 +106,10 @@ impl AccessTokenManager {
         let response = self
             .http
             .post(url)
-            .json(&json!({
-                "appId": self.app_id.as_ref(),
-                "clientSecret": self.app_secret.as_ref(),
-            }))
+            .json(&TokenRequest {
+                app_id: &self.app_id,
+                client_secret: &self.app_secret,
+            })
             .send()
             .await
             .map_err(http::log_error)?;
@@ -109,10 +117,12 @@ impl AccessTokenManager {
         if token.access_token.is_empty() {
             return Err(SdkError::Auth("AccessToken 响应为空".into()));
         }
-        let token = CachedToken::new(token.access_token, token.expires_in, requested_at)?;
-        let value = token.value.clone();
-        *cached = Some(token);
-        Ok(value)
+        let token = cached.insert(CachedToken::new(
+            token.access_token,
+            token.expires_in,
+            requested_at,
+        )?);
+        Ok(use_token(&token.value))
     }
 
     /// 清除 Token 缓存。

@@ -6,8 +6,6 @@ use crate::{
 use reqwest::Method;
 use serde_json::Value;
 
-use super::optional_query;
-
 /// 机器人自身信息和可访问频道 API。
 pub struct BotApi<'a> {
     pub(crate) client: &'a QQBotClient,
@@ -38,11 +36,7 @@ impl<'a> BotApi<'a> {
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Vec<Guild>> {
-        let query = optional_query([
-            ("before", before.map(str::to_owned)),
-            ("after", after.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("before", before), ("after", after), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,

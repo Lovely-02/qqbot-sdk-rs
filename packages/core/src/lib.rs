@@ -5,6 +5,8 @@ pub mod auth;
 #[doc(hidden)]
 pub mod binding_api;
 #[doc(hidden)]
+pub mod binding_event;
+#[doc(hidden)]
 pub mod binding_webhook;
 pub mod client;
 mod endpoint_limits;
@@ -17,6 +19,7 @@ pub mod logging;
 pub mod models;
 pub mod ratelimit;
 mod reply;
+mod response;
 pub mod segment;
 
 pub use api::MaterialApi;

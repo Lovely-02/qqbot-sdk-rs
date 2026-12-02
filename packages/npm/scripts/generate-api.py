@@ -57,6 +57,9 @@ for path in sorted(core.rglob("*.rs")):
     source = path.read_text(encoding="utf-8")
     for match in re.finditer(r"pub async fn (\w+)\s*\((.*?)\)\s*->\s*Result<([^\n{]+)>", source, re.S):
         name, signature, result_type = match.groups()
+        # Owned Rust buffers use the same binary methods in Python and Node.js.
+        if "data: Bytes" in signature:
+            continue
         result_type = result_type.strip()
         python_result = (
             "None" if result_type == "()" else

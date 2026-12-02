@@ -8,7 +8,7 @@ export type UploadSource = Buffer | string | URL;
 export function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | URL {
   if (Buffer.isBuffer(source)) {
     checkSize(source.length, maxBytes);
-    // Snapshot the bytes before the asynchronous native upload.
+    // Snapshot the bytes before an asynchronous consumer can observe mutations.
     return Buffer.from(source);
   }
   if (source instanceof URL || (typeof source === 'string' && /^https?:\/\//i.test(source))) {
@@ -28,6 +28,14 @@ export function parseUploadSource(source: UploadSource, maxBytes?: number): Buff
 export async function readMaterialSource(source: UploadSource): Promise<Buffer> {
   const parsed = parseUploadSource(source, maxMaterialBytes);
   return parsed instanceof URL ? downloadMaterial(parsed) : parsed;
+}
+
+// The native methods take their own snapshot synchronously.
+export function nativeUploadBuffer(source: UploadSource, material = false): Buffer | undefined {
+  if (Buffer.isBuffer(source)) {
+    if (material) checkSize(source.length, maxMaterialBytes);
+    return source;
+  }
 }
 
 function decodeBase64(source: string, maxBytes?: number): Buffer {

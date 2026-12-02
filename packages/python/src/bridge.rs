@@ -1,8 +1,9 @@
 use std::future::Future;
 
-use pyo3::create_exception;
+use bytes::Bytes;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
+use pyo3::{create_exception, pybacked::PyBackedBytes};
 use pyo3_async_runtimes::tokio::future_into_py;
 use qqbot_sdk_core::{Result, SdkError};
 use serde::Serialize;
@@ -39,6 +40,15 @@ pub(super) fn sdk_error(error: SdkError) -> PyErr {
 
 pub(super) fn value_from_python(value: &Bound<'_, PyAny>) -> PyResult<Value> {
     pythonize::depythonize(value).map_err(|error| PyValueError::new_err(error.to_string()))
+}
+
+pub(super) fn extract_upload_bytes(value: &Bound<'_, PyAny>) -> PyResult<Bytes> {
+    // PyBackedBytes 共享不可变 bytes，为 bytearray 创建快照。
+    if let Ok(bytes) = value.extract::<PyBackedBytes>() {
+        Ok(Bytes::from_owner(bytes))
+    } else {
+        value.extract::<Vec<u8>>().map(Bytes::from)
+    }
 }
 
 pub(super) fn future_response<T>(

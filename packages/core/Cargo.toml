@@ -30,4 +30,8 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "ansi", "time"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
+typeid = "1"
 urlencoding = "2.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }

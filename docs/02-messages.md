@@ -11,7 +11,7 @@
 - `&str` 或 `String`：自动变成纯文本。
 - 一个 `MessageSegment`：例如 `segment::markdown(...)`。
 - `Vec<MessageSegment>` 或数组：组合多个消息段。
-- `MessageRequest`：需要完全控制官方请求字段时使用。
+- `MessageRequest` 或 `&MessageRequest`：传值会移动请求，传引用可重复使用同一请求。发送时推断的类型、回复序号和 Markdown 校验标志只影响本次请求体。
 
 ```rust,no_run
 use qqbot_sdk_rs::{segment, Bot, Result};
@@ -185,6 +185,8 @@ async fn main() -> Result<()> {
 手动预上传时，可将 `users().upload_prepare` 或 `groups().upload_prepare` 的响应解析为 `api::message::UploadPrepareResponse`，读取整体 `block_size`、`parts` 和 `upload_config.concurrency/retry_timeout/retry_delay`。高层 `upload_media` 会校验并按分片序号排列数据，应用 `upload_config` 的并发数和 PUT／分片确认的重试配置；默认并发 1、重试预算 300 秒、间隔 1 秒，并发上限为 64，避免异常配置耗尽内存。retry_timeout=0 时只尝试一次。仅重试连接／超时／传输错误、HTTP 429／5xx 以及本地限频；永久错误立即返回，不进行合并。每次 PUT 或确认的重试预算独立计时。从退避恢复后会再次检查截止时间，执行器调度延迟不能让预算耗尽后的操作重新发起。取消上传 future 会停止重试及后续确认／合并；已经送达服务端的 PUT 不会被回滚。预上传和最终合并会在时间预算内等待尚未发出请求的本地限频；HTTP 请求一旦发出，网络错误、超时或服务端错误都不会导致这些步骤再次发送，避免重复触发合并／发消息副作用。需要自定义上传调度时仍可使用手动接口。
 
 `segment::file(path)` 和 `segment::file_bytes(data)` 对应官方 `file_type=4`，只适用于单聊和群聊。
+
+`image_bytes`、`video_bytes`、`audio_bytes` 和 `file_bytes` 直接接管传入的 `Vec<u8>`。传入字节切片时，消息段保存一份独立副本。
 
 ## 输入状态通知 ⌨️ 🌸
 
