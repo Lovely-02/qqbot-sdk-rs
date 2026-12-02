@@ -1,7 +1,10 @@
-use crate::{Result, ratelimit::RateLimiter};
+use crate::{
+    Result,
+    ratelimit::{Window, limit_error},
+};
 use reqwest::Method;
 use std::{collections::HashMap, time::Duration};
-use tokio::sync::Mutex;
+use tokio::{sync::Mutex, time::Instant};
 
 // 来源：官方 API v2 v1.46.0 的“接口频率限制”；未知接口仍由全局限频约束。
 const RULES: &[(&str, &str, u32, u64)] = &[
@@ -110,33 +113,51 @@ const RULES: &[(&str, &str, u32, u64)] = &[
     ("POST", "/v2/users/{user_openid}/stream_messages", 50, 1),
 ];
 
-#[derive(Default)]
+const BOT_PERIOD: Duration = Duration::from_secs(1);
+
 pub(crate) struct EndpointLimits {
-    limiters: Mutex<HashMap<usize, RateLimiter>>,
+    bot_qps: u32,
+    windows: Mutex<Windows>,
+}
+
+#[derive(Default)]
+struct Windows {
+    bot: Option<Window>,
+    endpoints: HashMap<usize, Window>,
+}
+
+struct EndpointQuota {
+    index: usize,
+    limit: u32,
+    period: Duration,
 }
 
 impl EndpointLimits {
-    pub(crate) async fn acquire(
-        &self,
-        method: &Method,
-        path: &str,
-        global: &RateLimiter,
-    ) -> Result<()> {
-        let Some((index, &(_, _, limit, seconds))) = RULES
+    pub(crate) fn new(bot_qps: u32) -> Self {
+        Self {
+            bot_qps: bot_qps.max(1),
+            windows: Mutex::default(),
+        }
+    }
+
+    pub(crate) async fn acquire(&self, method: &Method, path: &str) -> Result<()> {
+        let quota = Self::endpoint_quota(method, path);
+        let mut windows = self.windows.lock().await;
+        windows.acquire(self.bot_qps, quota.as_ref(), Instant::now())
+    }
+
+    fn endpoint_quota(method: &Method, path: &str) -> Option<EndpointQuota> {
+        RULES
             .iter()
             .enumerate()
-            .find(|(_, rule)| method.as_str() == rule.0 && Self::matches(rule.1, path))
-        else {
-            return global.acquire("bot").await;
-        };
-        let limiter = self
-            .limiters
-            .lock()
-            .await
-            .entry(index)
-            .or_insert_with(|| RateLimiter::new(limit, Duration::from_secs(seconds)))
-            .clone();
-        global.acquire_pair(&limiter).await
+            .find(|(_, (verb, template, _, _))| {
+                method.as_str() == *verb && Self::matches(template, path)
+            })
+            .map(|(index, &(_, _, limit, seconds))| EndpointQuota {
+                index,
+                limit,
+                period: Duration::from_secs(seconds),
+            })
     }
 
     fn matches(template: &str, path: &str) -> bool {
@@ -150,5 +171,72 @@ impl EndpointLimits {
                 _ => return false,
             }
         }
+    }
+}
+
+impl Windows {
+    fn acquire(&mut self, bot_qps: u32, quota: Option<&EndpointQuota>, now: Instant) -> Result<()> {
+        let bot = self.bot.get_or_insert_with(|| Window::new(now));
+        if !bot.has_capacity(now, bot_qps, BOT_PERIOD) {
+            return Err(limit_error("bot", bot_qps, BOT_PERIOD));
+        }
+        if let Some(&EndpointQuota {
+            index,
+            limit,
+            period,
+        }) = quota
+        {
+            let endpoint = self
+                .endpoints
+                .entry(index)
+                .or_insert_with(|| Window::new(now));
+            if !endpoint.has_capacity(now, limit, period) {
+                return Err(limit_error("endpoint", limit, period));
+            }
+            endpoint.consume();
+        }
+        // 两层配额在同一个临界区内检查，通过后才扣减。
+        bot.consume();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BOT_PERIOD, EndpointLimits, Windows};
+    use crate::SdkError;
+    use reqwest::Method;
+    use tokio::time::Instant;
+
+    #[test]
+    fn rejection_does_not_consume_the_other_quota() {
+        let start = Instant::now();
+        let quota = EndpointLimits::endpoint_quota(&Method::GET, "/gateway").unwrap();
+        let mut windows = Windows::default();
+
+        windows.acquire(1, Some(&quota), start).unwrap();
+        let error = windows.acquire(1, Some(&quota), start).unwrap_err();
+        assert!(matches!(error, SdkError::RateLimited(message) if message == "bot: 1/1s"));
+
+        let next = start + BOT_PERIOD;
+        windows.acquire(2, Some(&quota), next).unwrap();
+        let error = windows.acquire(2, Some(&quota), next).unwrap_err();
+        assert!(matches!(error, SdkError::RateLimited(message) if message == "endpoint: 2/60s"));
+        windows.acquire(2, None, next).unwrap();
+    }
+
+    #[test]
+    fn distinct_ids_share_the_same_endpoint_quota() {
+        let now = Instant::now();
+        let mut windows = Windows::default();
+        for id in 0..10 {
+            let quota =
+                EndpointLimits::endpoint_quota(&Method::GET, &format!("/v2/users/{id}/info"))
+                    .unwrap();
+            windows.acquire(100, Some(&quota), now).unwrap();
+        }
+        let quota = EndpointLimits::endpoint_quota(&Method::GET, "/v2/users/other/info").unwrap();
+        let error = windows.acquire(100, Some(&quota), now).unwrap_err();
+        assert!(matches!(error, SdkError::RateLimited(message) if message == "endpoint: 10/1s"));
     }
 }

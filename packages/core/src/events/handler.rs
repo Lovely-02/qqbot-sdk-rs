@@ -1,4 +1,7 @@
-use super::event_display_name;
+use super::{
+    BotEvent, ListenerId, event_display_name, event_log,
+    subscription::{NamedHandler, NamedHandlers},
+};
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
@@ -8,347 +11,13 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-};
+use std::{collections::HashMap, sync::Arc};
 use tokio::sync::RwLock;
 use tracing::{Instrument, debug, error, info, info_span};
 
-type HandlerFuture = BoxFuture<'static, Result<()>>;
-type HandlerFn = dyn Fn(EventEnvelope, Arc<QQBotClient>) -> HandlerFuture + Send + Sync;
-type HandlerMap = HashMap<String, Vec<Arc<dyn ErasedHandler>>>;
-
-static NEXT_LISTENER_ID: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Clone)]
-struct NamedHandler {
-    id: super::ListenerId,
-    name: String,
-    handler: Arc<dyn ErasedHandler>,
-    once: bool,
-    claimed: Arc<AtomicBool>,
-}
-
-/// 返回 JSON 路径对应的非空字符串字段。
-fn string_at<'a>(data: &'a Value, path: &[&str]) -> Option<&'a str> {
-    path.iter()
-        .try_fold(data, |value, key| value.get(*key))
-        .and_then(Value::as_str)
-        .filter(|value| !value.is_empty())
-}
-
-/// 返回 JSON 路径对应的字符串、数字或布尔值。
-fn value_at(data: &Value, path: &[&str]) -> Option<String> {
-    path.iter()
-        .try_fold(data, |value, key| value.get(*key))
-        .and_then(|value| match value {
-            Value::Null => None,
-            Value::String(value) if value.is_empty() => None,
-            Value::Array(value) if value.is_empty() => None,
-            Value::Object(value) if value.is_empty() => None,
-            Value::String(value) => Some(value.clone()),
-            value => Some(value.to_string()),
-        })
-}
-
-/// 从多个官方字段候选中取得第一个可用值。
-fn first_value(data: &Value, paths: &[&[&str]]) -> Option<String> {
-    paths.iter().find_map(|path| value_at(data, path))
-}
-
-/// 格式化 ID，缺失显示为“未知”。
-fn label_value(value: Option<String>) -> String {
-    value.unwrap_or_else(|| "未知".into())
-}
-
-/// 将官方事件转换为单行业务日志。
-fn incoming_event_log(envelope: &EventEnvelope) -> Option<String> {
-    let data = &envelope.data;
-    let display_name = event_display_name(&envelope.name);
-    let content = string_at(data, &["content"]).unwrap_or("[无文本内容]");
-
-    match envelope.name.as_str() {
-        "GROUP_AT_MESSAGE_CREATE" | "GROUP_MESSAGE_CREATE" => {
-            let group_openid = label_value(value_at(data, &["group_openid"]));
-            let member_openid = label_value(first_value(
-                data,
-                &[
-                    &["author", "member_openid"],
-                    &["author", "user_openid"],
-                    &["author", "id"],
-                ],
-            ));
-            Some(format!(
-                "[群消息 ({group_openid})-用户({member_openid})] : {content}"
-            ))
-        }
-        "C2C_MESSAGE_CREATE" => {
-            let user_openid = label_value(first_value(
-                data,
-                &[
-                    &["author", "user_openid"],
-                    &["user_openid"],
-                    &["author", "id"],
-                ],
-            ));
-            Some(format!("[单聊消息 ({user_openid})] : {content}"))
-        }
-        "MESSAGE_CREATE" | "AT_MESSAGE_CREATE" => {
-            let guild_id = label_value(value_at(data, &["guild_id"]));
-            let channel_id = label_value(value_at(data, &["channel_id"]));
-            let user_id = label_value(value_at(data, &["author", "id"]));
-            Some(format!(
-                "[频道消息 ({guild_id})-子频道({channel_id})-用户({user_id})] : {content}"
-            ))
-        }
-        "DIRECT_MESSAGE_CREATE" => {
-            let guild_id = label_value(value_at(data, &["guild_id"]));
-            let user_id = label_value(value_at(data, &["author", "id"]));
-            Some(format!(
-                "[频道私信 ({guild_id})-用户({user_id})] : {content}"
-            ))
-        }
-        "FRIEND_ADD" | "FRIEND_DEL" => {
-            let openid = label_value(value_at(data, &["openid"]));
-            let action = if envelope.name == "FRIEND_ADD" {
-                "好友已添加"
-            } else {
-                "好友已删除"
-            };
-            Some(format!("[{display_name} ({openid})] : {action}"))
-        }
-        "C2C_MSG_RECEIVE" | "C2C_MSG_REJECT" => {
-            let openid = label_value(value_at(data, &["openid"]));
-            let action = if envelope.name == "C2C_MSG_RECEIVE" {
-                "已开启主动消息接收"
-            } else {
-                "已关闭主动消息接收"
-            };
-            Some(format!("[单聊消息接收 ({openid})] : {action}"))
-        }
-        "GROUP_MEMBER_ADD" | "GROUP_MEMBER_REMOVE" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let member = label_value(first_value(
-                data,
-                &[&["member_openid"], &["user_openid"], &["user_id"]],
-            ));
-            let action = if envelope.name == "GROUP_MEMBER_ADD" {
-                "新成员加入群聊"
-            } else {
-                "成员退出群聊"
-            };
-            Some(format!(
-                "[{} ({group})-用户({member})] : {action}",
-                display_name
-            ))
-        }
-        "GROUP_ADD_ROBOT" | "GROUP_DEL_ROBOT" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let operator = label_value(value_at(data, &["op_member_openid"]));
-            let action = if envelope.name == "GROUP_ADD_ROBOT" {
-                "机器人已加入群聊"
-            } else {
-                "机器人已退出群聊"
-            };
-            Some(format!(
-                "[{} ({group})-操作者({operator})] : {action}",
-                display_name
-            ))
-        }
-        "GROUP_MSG_RECEIVE" | "GROUP_MSG_REJECT" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let operator = label_value(value_at(data, &["op_member_openid"]));
-            let action = if envelope.name == "GROUP_MSG_RECEIVE" {
-                "已开启群主动消息接收"
-            } else {
-                "已关闭群主动消息接收"
-            };
-            Some(format!(
-                "[{} ({group})-操作者({operator})] : {action}",
-                display_name
-            ))
-        }
-        "GROUP_JOIN_REQUEST" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let member = label_value(value_at(data, &["member_openid"]));
-            let username = value_at(data, &["username"]).unwrap_or_else(|| "用户".into());
-            Some(format!(
-                "[入群申请 ({group})-用户({member})] : {username}申请加入群聊"
-            ))
-        }
-        "SUBSCRIBE_MESSAGE_STATUS" => {
-            let group = value_at(data, &["group_openid"]);
-            let user = value_at(data, &["openid"]);
-            let target = match (group, user) {
-                (Some(group), Some(user)) => format!("群({group})-用户({user})"),
-                (Some(group), None) => format!("群({group})"),
-                (None, Some(user)) => format!("用户({user})"),
-                (None, None) => "未知".into(),
-            };
-            let count = data
-                .get("result")
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len);
-            Some(format!(
-                "[订阅消息授权 ({target})] : 收到{count}项授权状态变更"
-            ))
-        }
-        "INTERACTION_CREATE" => {
-            let scene = value_at(data, &["scene"]);
-            let interaction = if let Some(button) = first_value(
-                data,
-                &[
-                    &["data", "resolved", "button_id"],
-                    &["data", "resolved", "button_data"],
-                ],
-            ) {
-                format!("点击了按钮({button})")
-            } else if let Some(scope) =
-                value_at(data, &["data", "resolved", "authorize_data", "scope"])
-            {
-                format!("提交了授权({scope})")
-            } else if let Some(action) = value_at(data, &["data", "resolved", "action"]) {
-                format!("触发了操作({action})")
-            } else if let Some(feedback) = value_at(data, &["data", "resolved", "feedback_opt"]) {
-                format!("提交了反馈({feedback})")
-            } else {
-                "触发了互动".into()
-            };
-            let (kind, target, user) = match scene.as_deref() {
-                Some("group") => (
-                    "群互动",
-                    label_value(value_at(data, &["group_openid"])),
-                    label_value(first_value(
-                        data,
-                        &[&["group_member_openid"], &["data", "resolved", "user_id"]],
-                    )),
-                ),
-                Some("guild") => (
-                    "频道互动",
-                    format!(
-                        "{}-子频道({})",
-                        label_value(value_at(data, &["guild_id"])),
-                        label_value(value_at(data, &["channel_id"]))
-                    ),
-                    label_value(value_at(data, &["data", "resolved", "user_id"])),
-                ),
-                _ => (
-                    "单聊互动",
-                    label_value(value_at(data, &["user_openid"])),
-                    label_value(value_at(data, &["data", "resolved", "user_id"])),
-                ),
-            };
-            Some(format!("[{kind} ({target})-用户({user})] : {interaction}"))
-        }
-        "GUILD_CREATE" | "GUILD_UPDATE" | "GUILD_DELETE" => {
-            let guild = label_value(value_at(data, &["id"]));
-            let operator = label_value(value_at(data, &["op_user_id"]));
-            let name = value_at(data, &["name"]).unwrap_or_else(|| "未命名频道".into());
-            Some(format!(
-                "[{} ({guild})-操作者({operator})] : {name}",
-                display_name
-            ))
-        }
-        "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "CHANNEL_DELETE" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(first_value(data, &[&["id"], &["channel_id"]]));
-            let operator = label_value(value_at(data, &["op_user_id"]));
-            let name = value_at(data, &["name"]).unwrap_or_else(|| "未命名子频道".into());
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-操作者({operator})] : {name}",
-                display_name
-            ))
-        }
-        "GUILD_MEMBER_ADD" | "GUILD_MEMBER_UPDATE" | "GUILD_MEMBER_REMOVE" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let user = label_value(value_at(data, &["user", "id"]));
-            let operator = label_value(value_at(data, &["op_user_id"]));
-            let nick = value_at(data, &["nick"]);
-            let detail = nick.map_or_else(String::new, |nick| format!(" : {nick}"));
-            Some(format!(
-                "[{} ({guild})-用户({user})-操作者({operator})]{detail}",
-                display_name
-            ))
-        }
-        "MESSAGE_DELETE" | "PUBLIC_MESSAGE_DELETE" | "DIRECT_MESSAGE_DELETE" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(value_at(data, &["channel_id"]));
-            let message = label_value(first_value(data, &[&["id"], &["message_id"]]));
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-消息({message})] : 消息已撤回",
-                display_name
-            ))
-        }
-        "MESSAGE_REACTION_ADD" | "MESSAGE_REACTION_REMOVE" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(value_at(data, &["channel_id"]));
-            let user = label_value(value_at(data, &["user_id"]));
-            let message = label_value(value_at(data, &["target", "id"]));
-            let emoji = label_value(first_value(data, &[&["emoji", "name"], &["emoji", "id"]]));
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-用户({user})] : 消息({message})表情({emoji})",
-                display_name
-            ))
-        }
-        "MESSAGE_AUDIT_PASS" | "MESSAGE_AUDIT_REJECT" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(value_at(data, &["channel_id"]));
-            let message = label_value(value_at(data, &["message_id"]));
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-消息({message})] : 审核完成",
-                display_name
-            ))
-        }
-        "FORUM_THREAD_CREATE"
-        | "FORUM_THREAD_UPDATE"
-        | "FORUM_THREAD_DELETE"
-        | "FORUM_POST_CREATE"
-        | "FORUM_POST_DELETE"
-        | "FORUM_REPLY_CREATE"
-        | "FORUM_REPLY_DELETE"
-        | "FORUM_PUBLISH_AUDIT_RESULT" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(value_at(data, &["channel_id"]));
-            let user = label_value(value_at(data, &["author_id"]));
-            let object = first_value(
-                data,
-                &[
-                    &["thread_info", "thread_id"],
-                    &["post_info", "post_id"],
-                    &["reply_info", "reply_id"],
-                    &["thread_id"],
-                    &["post_id"],
-                    &["reply_id"],
-                ],
-            )
-            .unwrap_or_else(|| "未知".into());
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-用户({user})] : 对象({object})",
-                display_name
-            ))
-        }
-        "AUDIO_START" | "AUDIO_FINISH" | "AUDIO_ON_MIC" | "AUDIO_OFF_MIC" => {
-            let guild = label_value(value_at(data, &["guild_id"]));
-            let channel = label_value(value_at(data, &["channel_id"]));
-            let user = label_value(first_value(data, &[&["user_id"], &["user_openid"]]));
-            Some(format!(
-                "[{} ({guild})-子频道({channel})-用户({user})] : 音频状态已变更",
-                display_name
-            ))
-        }
-        "READY" => Some(format!(
-            "[网关就绪] : 会话({})",
-            label_value(value_at(data, &["session_id"]))
-        )),
-        "RESUMED" => Some("[网关恢复连接] : 会话已恢复".into()),
-        _ if display_name != "未知事件" => Some(format!("[{display_name}] : 官方事件已触发")),
-        _ => None,
-    }
-}
+pub(super) type HandlerFuture = BoxFuture<'static, Result<()>>;
+type HandlerFn = dyn Fn(&EventEnvelope, &Arc<QQBotClient>) -> HandlerFuture + Send + Sync;
+type HandlerMap = HashMap<String, Vec<Arc<HandlerFn>>>;
 
 /// 处理器运行时上下文。
 #[derive(Clone)]
@@ -410,22 +79,6 @@ pub struct EventEnvelope {
     pub data: Value,
 }
 
-#[async_trait]
-trait ErasedHandler: Send + Sync {
-    async fn call(&self, event: EventEnvelope, client: Arc<QQBotClient>) -> Result<()>;
-}
-
-struct ClosureHandler {
-    call_fn: Arc<HandlerFn>,
-}
-
-#[async_trait]
-impl ErasedHandler for ClosureHandler {
-    async fn call(&self, event: EventEnvelope, client: Arc<QQBotClient>) -> Result<()> {
-        (self.call_fn)(event, client).await
-    }
-}
-
 /// 单个事件处理器失败后的分发策略。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -441,7 +94,7 @@ pub enum DispatchErrorPolicy {
 #[derive(Clone, Default)]
 pub struct EventRouter {
     handlers: Arc<RwLock<HandlerMap>>,
-    named: Arc<RwLock<Vec<NamedHandler>>>,
+    named: Arc<RwLock<NamedHandlers>>,
     error_policy: DispatchErrorPolicy,
 }
 
@@ -458,74 +111,47 @@ impl EventRouter {
     }
 
     /// 按官方名称、camelCase 别名或点分主题订阅事件。
-    pub async fn on_named<F, Fut>(&self, name: impl Into<String>, handler: F) -> super::ListenerId
+    pub async fn on_named<F, Fut>(&self, name: impl Into<String>, handler: F) -> ListenerId
     where
-        F: Fn(super::BotEvent) -> Fut + Send + Sync + 'static,
+        F: Fn(BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
         self.register_named(name.into(), handler, false).await
     }
 
     /// 只处理首个匹配事件；并发分发时也最多调用一次。
-    pub async fn once_named<F, Fut>(&self, name: impl Into<String>, handler: F) -> super::ListenerId
+    pub async fn once_named<F, Fut>(&self, name: impl Into<String>, handler: F) -> ListenerId
     where
-        F: Fn(super::BotEvent) -> Fut + Send + Sync + 'static,
+        F: Fn(BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
         self.register_named(name.into(), handler, true).await
     }
 
-    async fn register_named<F, Fut>(
-        &self,
-        name: String,
-        handler: F,
-        once: bool,
-    ) -> super::ListenerId
+    async fn register_named<F, Fut>(&self, name: String, handler: F, once: bool) -> ListenerId
     where
-        F: Fn(super::BotEvent) -> Fut + Send + Sync + 'static,
+        F: Fn(BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        let id = super::ListenerId(NEXT_LISTENER_ID.fetch_add(1, Ordering::Relaxed));
-        let handler = Arc::new(handler);
-        let wrapped = ClosureHandler {
-            call_fn: Arc::new(move |event, client| {
-                let handler = handler.clone();
-                Box::pin(async move { handler(super::BotEvent::new(event, client)).await })
-            }),
-        };
-        self.named.write().await.push(NamedHandler {
-            id,
-            name,
-            handler: Arc::new(wrapped),
-            once,
-            claimed: Arc::new(AtomicBool::new(false)),
-        });
-        id
+        self.named
+            .write()
+            .await
+            .insert(name, once, move |event| Box::pin(handler(event)))
     }
 
     /// 取消字符串订阅。已开始分发的事件仍可能持有处理器快照。
-    pub async fn off(&self, id: super::ListenerId) -> bool {
-        let mut handlers = self.named.write().await;
-        let before = handlers.len();
-        handlers.retain(|handler| handler.id != id);
-        handlers.len() != before
+    pub async fn off(&self, id: ListenerId) -> bool {
+        self.named.write().await.remove(id)
     }
 
     /// 注册处理所有事件的处理器。
     pub async fn add_handler<H: EventHandler + 'static>(&self, handler: H) {
         let handler = Arc::new(handler);
-        let wrapped: Arc<dyn ErasedHandler> = Arc::new(ClosureHandler {
-            call_fn: Arc::new(move |event, client| {
-                let handler = handler.clone();
-                Box::pin(async move { handler.handle(event, client).await })
-            }),
-        });
-        self.handlers
-            .write()
-            .await
-            .entry("*".into())
-            .or_default()
-            .push(wrapped);
+        self.on_raw(move |event, client| {
+            let handler = handler.clone();
+            async move { handler.handle(event, client).await }
+        })
+        .await;
     }
 
     /// 注册一个强类型事件处理器。
@@ -535,20 +161,16 @@ impl EventRouter {
         F: Fn(T) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        let handler = Arc::new(handler);
-        let wrapped: Arc<dyn ErasedHandler> = Arc::new(ClosureHandler {
-            call_fn: Arc::new(move |event, client| {
-                let context = EventContext::new(&event, client.clone());
-                let result = serde_json::from_value::<T>(event.data)
-                    .map(|mut parsed| {
-                        parsed.attach_context(context);
-                        parsed
-                    })
-                    .map_err(SdkError::from);
-                let handler = handler.clone();
-                Box::pin(async move { handler(result?).await })
-            }),
-        });
+        let wrapped: Arc<HandlerFn> =
+            Arc::new(move |envelope, client| {
+                match serde_json::from_value::<T>(envelope.data.clone()) {
+                    Ok(mut event) => {
+                        event.attach_context(EventContext::new(envelope, client.clone()));
+                        Box::pin(handler(event))
+                    }
+                    Err(error) => Box::pin(std::future::ready(Err(error.into()))),
+                }
+            });
         let mut handlers = self.handlers.write().await;
         for name in T::NAMES {
             handlers
@@ -564,19 +186,14 @@ impl EventRouter {
         F: Fn(EventEnvelope, Arc<QQBotClient>) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        let handler = Arc::new(handler);
-        let wrapped = ClosureHandler {
-            call_fn: Arc::new(move |event, client| {
-                let handler = handler.clone();
-                Box::pin(async move { handler(event, client).await })
-            }),
-        };
         self.handlers
             .write()
             .await
             .entry("*".into())
             .or_default()
-            .push(Arc::new(wrapped));
+            .push(Arc::new(move |event, client| {
+                Box::pin(handler(event.clone(), client.clone()))
+            }));
     }
 
     /// 分发事件，按注册顺序执行。
@@ -600,9 +217,7 @@ impl EventRouter {
     ) -> Result<()> {
         let mut first_error = None;
         let display_name = event_display_name(&envelope.name);
-        if let Some(event_log) = incoming_event_log(&envelope) {
-            info!(target: EVENT_LOG_TARGET, "{event_log}");
-        } else {
+        if display_name == "未知事件" {
             info!(
                 event_type = %envelope.name,
                 event_name = %display_name,
@@ -610,22 +225,20 @@ impl EventRouter {
                 sequence = ?envelope.sequence,
                 "收到事件"
             );
+        } else {
+            info!(target: EVENT_LOG_TARGET, "{}", event_log::format(&envelope, display_name));
         }
-        let mut handlers = self
-            .handlers
-            .read()
-            .await
-            .get(&envelope.name)
-            .cloned()
-            .unwrap_or_default();
-        handlers.extend(
-            self.handlers
-                .read()
-                .await
-                .get("*")
-                .cloned()
-                .unwrap_or_default(),
-        );
+        let handlers = {
+            let registrations = self.handlers.read().await;
+            let typed = registrations
+                .get(&envelope.name)
+                .map_or(&[][..], Vec::as_slice);
+            let raw = registrations.get("*").map_or(&[][..], Vec::as_slice);
+            let mut handlers = Vec::with_capacity(typed.len() + raw.len());
+            handlers.extend_from_slice(typed);
+            handlers.extend_from_slice(raw);
+            handlers
+        };
         let trace_id = crate::client::next_span_id();
         let span_id = crate::client::next_span_id();
         let span = info_span!(
@@ -637,37 +250,42 @@ impl EventRouter {
             span_id
         );
         for handler in handlers {
-            if let Err(error) = handler
-                .call(envelope.clone(), client.clone())
+            let result = async { handler(&envelope, &client).await }
                 .instrument(span.clone())
-                .await
-            {
+                .await;
+            if let Err(error) = result {
                 Self::handle_dispatch_error(policy, &mut first_error, error)?;
             }
         }
         // Bot 订阅同时适用于独立创建的网关路由器和 Webhook 路由器。
         let bot_router = client.event_router();
-        let mut named = self.named.read().await.clone();
+        let mut named = Vec::new();
+        self.snapshot_named(&envelope.name, &mut named).await;
         if !Arc::ptr_eq(&self.named, &bot_router.named) {
-            named.extend(bot_router.named.read().await.iter().cloned());
+            let own_count = named.len();
+            bot_router.snapshot_named(&envelope.name, &mut named).await;
+            if own_count != 0 && own_count != named.len() {
+                // 同一主题先执行当前路由器，再执行 Bot 路由器，各自保持注册顺序。
+                named.sort_by_key(|(priority, _, _)| *priority);
+            }
         }
-        for name in super::topics::subscription_names(&envelope.name) {
-            for handler in named.iter().filter(|handler| handler.name == name) {
-                if handler.once {
-                    if handler.claimed.swap(true, Ordering::AcqRel) {
-                        continue;
-                    }
-                    self.off(handler.id).await;
-                    bot_router.off(handler.id).await;
+        for (_, router, handler) in named {
+            match handler.claim_once() {
+                Some(false) => continue,
+                Some(true) => {
+                    router.off(handler.id).await;
                 }
-                if let Err(error) = handler
-                    .handler
-                    .call(envelope.clone(), client.clone())
-                    .instrument(span.clone())
+                None => {}
+            }
+            let result = async {
+                handler
+                    .call(BotEvent::new(envelope.clone(), client.clone()))
                     .await
-                {
-                    Self::handle_dispatch_error(policy, &mut first_error, error)?;
-                }
+            }
+            .instrument(span.clone())
+            .await;
+            if let Err(error) = result {
+                Self::handle_dispatch_error(policy, &mut first_error, error)?;
             }
         }
         debug!(
@@ -676,6 +294,25 @@ impl EventRouter {
             "事件处理完成（调试详情）"
         );
         first_error.map_or(Ok(()), Err)
+    }
+
+    async fn snapshot_named<'a>(
+        &'a self,
+        event: &str,
+        matched: &mut Vec<(usize, &'a Self, Arc<NamedHandler>)>,
+    ) {
+        let registrations = self.named.read().await;
+        if registrations.is_empty() {
+            return;
+        }
+        for (priority, name) in super::topics::subscription_names(event).enumerate() {
+            matched.extend(
+                registrations
+                    .for_name(name)
+                    .iter()
+                    .map(|handler| (priority, self, handler.clone())),
+            );
+        }
     }
 
     fn handle_dispatch_error(
@@ -693,5 +330,174 @@ impl EventRouter {
                 Ok(())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{BotMode, events::GroupMemberAdd};
+    use serde_json::json;
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tokio::sync::Barrier;
+
+    fn client() -> Arc<QQBotClient> {
+        Arc::new(QQBotClient::new("app", "secret", BotMode::Webhook).unwrap())
+    }
+
+    fn group_member_event() -> EventEnvelope {
+        EventEnvelope {
+            id: Some("event-id".into()),
+            name: GroupMemberAdd::NAME.into(),
+            sequence: Some(7),
+            data: json!({ "group_openid": "group" }),
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_preserves_handler_order_across_routers() {
+        let client = client();
+        let bot_router = client.event_router();
+        let router = EventRouter::new();
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        router
+            .on::<GroupMemberAdd, _, _>({
+                let calls = calls.clone();
+                move |event| {
+                    assert_eq!(event.group_openid.as_deref(), Some("group"));
+                    calls.lock().unwrap().push("typed");
+                    std::future::ready(Ok(()))
+                }
+            })
+            .await;
+        router
+            .on_raw({
+                let calls = calls.clone();
+                move |event, _| {
+                    assert_eq!(event.sequence, Some(7));
+                    calls.lock().unwrap().push("raw");
+                    std::future::ready(Ok(()))
+                }
+            })
+            .await;
+
+        for (router, name, label) in [
+            (&bot_router, "notice.group", "bot-parent"),
+            (&bot_router, "event", "bot-global"),
+            (&router, "event", "global"),
+            (&router, "notice.group.increase", "topic-first"),
+            (&router, "notice.group.increase", "topic-second"),
+            (&bot_router, "notice.group.increase", "bot-topic"),
+            (&router, "GROUP_MEMBER_ADD", "official"),
+            (&router, "groupMemberAdd", "alias"),
+            (&router, "notice", "root"),
+            (&router, "message", "unrelated"),
+        ] {
+            let calls = calls.clone();
+            router
+                .on_named(name, move |event| {
+                    assert_eq!(event.id.as_deref(), Some("event-id"));
+                    calls.lock().unwrap().push(label);
+                    std::future::ready(Ok(()))
+                })
+                .await;
+        }
+
+        router.dispatch(group_member_event(), client).await.unwrap();
+        assert_eq!(
+            *calls.lock().unwrap(),
+            [
+                "typed",
+                "raw",
+                "global",
+                "bot-global",
+                "official",
+                "alias",
+                "topic-first",
+                "topic-second",
+                "bot-topic",
+                "bot-parent",
+                "root",
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_dispatch_claims_a_shared_once_handler_only_once() {
+        let client = client();
+        let bot_router = client.event_router();
+        let barrier = Arc::new(Barrier::new(2));
+        let synchronization_listener = bot_router
+            .on_named("event", move |_| {
+                let barrier = barrier.clone();
+                async move {
+                    barrier.wait().await;
+                    Ok(())
+                }
+            })
+            .await;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let once = bot_router
+            .once_named("notice.group", {
+                let calls = calls.clone();
+                move |_| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    std::future::ready(Ok(()))
+                }
+            })
+            .await;
+        let independent_router = EventRouter::new();
+
+        let (left, right) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            tokio::join!(
+                bot_router.dispatch(group_member_event(), client.clone()),
+                independent_router.dispatch(group_member_event(), client),
+            )
+        })
+        .await
+        .expect("both dispatches should reach the barrier");
+        left.unwrap();
+        right.unwrap();
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+        assert!(!bot_router.off(once).await);
+        assert!(bot_router.off(synchronization_listener).await);
+        assert!(!bot_router.off(synchronization_listener).await);
+    }
+
+    #[tokio::test]
+    async fn dispatch_error_policies_preserve_the_first_error() {
+        let client = client();
+        let router = client.event_router();
+        router
+            .on_raw(|_, _| async { Err(SdkError::InvalidInput("first".into())) })
+            .await;
+        router
+            .on_named("event", |_| async {
+                Err(SdkError::InvalidInput("second".into()))
+            })
+            .await;
+        let calls = Arc::new(AtomicUsize::new(0));
+        router
+            .on_named("event", {
+                let calls = calls.clone();
+                move |_| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    std::future::ready(Ok(()))
+                }
+            })
+            .await;
+
+        let stop = router.dispatch(group_member_event(), client.clone()).await;
+        assert!(matches!(stop, Err(SdkError::InvalidInput(message)) if message == "first"));
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        let continued = router
+            .with_error_policy(DispatchErrorPolicy::Continue)
+            .dispatch(group_member_event(), client)
+            .await;
+        assert!(matches!(continued, Err(SdkError::InvalidInput(message)) if message == "first"));
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
     }
 }

@@ -368,11 +368,11 @@ impl GatewayClient {
         discovered_url: &tokio::sync::OnceCell<String>,
     ) -> std::result::Result<(), GatewayFailure> {
         let url = match &self.coordinated_url {
-            Some(url) => url.clone(),
+            Some(url) => url.as_str(),
             None => discovered_url
                 .get_or_try_init(|| self.client.gateway_url())
                 .await?
-                .clone(),
+                .as_str(),
         };
         let trace_id = crate::client::next_span_id();
         let span_id = crate::client::next_span_id();
@@ -388,11 +388,12 @@ impl GatewayClient {
                 }
             } else { None };
             info!("正在连接 WebSocket 网关");
-            let (mut socket, _) = timeout(self.client.config.request_timeout, connect_async(&url))
+            let request_timeout = self.client.request_timeout();
+            let (mut socket, _) = timeout(request_timeout, connect_async(url))
                 .await
                 .map_err(|_| SdkError::Timeout("WebSocket 握手".into()))?
                 .map_err(|error| SdkError::WebSocket(error.to_string()))?;
-            let mut phase_deadline = tokio::time::Instant::now().checked_add(self.client.config.request_timeout)
+            let mut phase_deadline = tokio::time::Instant::now().checked_add(request_timeout)
                 .ok_or_else(|| SdkError::InvalidInput("网关 Hello 超时时间超出范围".into()))?;
             let mut received_hello = false;
             let mut heartbeat = interval(Duration::from_secs(3600));
@@ -510,14 +511,14 @@ impl GatewayClient {
                                     .await
                                     .map_err(|error| SdkError::WebSocket(error.to_string()))?;
                                 drop(start_permit.take());
-                                phase_deadline = tokio::time::Instant::now().checked_add(self.client.config.request_timeout)
+                                phase_deadline = tokio::time::Instant::now().checked_add(request_timeout)
                                     .ok_or_else(|| SdkError::InvalidInput("网关鉴权超时时间超出范围".into()))?;
                                 info!(heartbeat_interval = hello.heartbeat_interval, resume, "收到 Hello 并发送鉴权");
                             }
                             Some(OpCode::Dispatch) => {
-                                let name = payload.t.clone().unwrap_or_default();
-                                if name == "READY" {
-                                    if let Some(session_id) = payload.d.get("session_id").and_then(Value::as_str) {
+                                let envelope = payload.into_envelope();
+                                if envelope.name == "READY" {
+                                    if let Some(session_id) = envelope.data.get("session_id").and_then(Value::as_str) {
                                         self.state.lock().await.session_id = Some(session_id.to_owned());
                                     }
                                     heartbeat = interval(heartbeat_interval);
@@ -527,7 +528,7 @@ impl GatewayClient {
                                     heartbeat_ack_pending = false;
                                     authenticated = true;
                                     info!("鉴权成功，收到 READY");
-                                } else if name == "RESUMED" {
+                                } else if envelope.name == "RESUMED" {
                                     heartbeat = interval(heartbeat_interval);
                                     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Delay);
                                     heartbeat.tick().await;
@@ -537,12 +538,7 @@ impl GatewayClient {
                                     info!("会话恢复成功，收到 RESUMED");
                                 }
                                 event_tx
-                                    .send(QueuedItem::Event(EventEnvelope {
-                                        id: payload.id,
-                                        name,
-                                        sequence: payload.s,
-                                        data: payload.d,
-                                    }))
+                                    .send(QueuedItem::Event(envelope))
                                     .await
                                     .map_err(|_| {
                                         let failure = dispatch_failure

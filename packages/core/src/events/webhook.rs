@@ -101,6 +101,13 @@ impl Webhook {
         bot_secret: &str,
     ) -> Result<CallbackValidationResponse> {
         let payload: Payload<Value> = serde_json::from_slice(body)?;
+        Self::validation_response_from_payload(&payload, bot_secret)
+    }
+
+    pub(crate) fn validation_response_from_payload(
+        payload: &Payload,
+        bot_secret: &str,
+    ) -> Result<CallbackValidationResponse> {
         if payload.op != crate::events::OpCode::CallbackVerify as u8 {
             return Err(SdkError::InvalidInput(
                 "回调地址验证请求的 op 必须为 13".into(),
@@ -154,13 +161,7 @@ impl Webhook {
         signature: &str,
         body: &[u8],
     ) -> Result<EventEnvelope> {
-        let payload = self.parse(timestamp, signature, body)?;
-        Ok(EventEnvelope {
-            id: payload.id,
-            name: payload.t.unwrap_or_default(),
-            sequence: payload.s,
-            data: payload.d,
-        })
+        Ok(self.parse(timestamp, signature, body)?.into_envelope())
     }
 
     /// 验签、解析并分发事件。

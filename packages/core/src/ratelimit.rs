@@ -1,11 +1,43 @@
 use crate::error::{Result, SdkError};
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    sync::Arc,
+    time::Duration,
+};
 use tokio::{sync::Mutex, time::Instant};
 
 #[derive(Debug, Clone)]
-struct Window {
+pub(crate) struct Window {
     started: Instant,
     count: u32,
+}
+
+impl Window {
+    pub(crate) fn new(now: Instant) -> Self {
+        Self {
+            started: now,
+            count: 0,
+        }
+    }
+
+    fn expired(&self, now: Instant, period: Duration) -> bool {
+        now.duration_since(self.started) >= period
+    }
+
+    pub(crate) fn has_capacity(&mut self, now: Instant, limit: u32, period: Duration) -> bool {
+        if self.expired(now, period) {
+            *self = Self::new(now);
+        }
+        self.count < limit
+    }
+
+    pub(crate) fn consume(&mut self) {
+        self.count += 1;
+    }
+}
+
+pub(crate) fn limit_error(key: &str, limit: u32, period: Duration) -> SdkError {
+    SdkError::RateLimited(format!("{key}: {limit}/{period:?}"))
 }
 
 #[derive(Debug, Default)]
@@ -39,60 +71,29 @@ impl RateLimiter {
     pub async fn acquire(&self, key: impl Into<String>) -> Result<()> {
         let key = key.into();
         let mut state = self.windows.lock().await;
-        self.check(&mut state, &key, Instant::now())?;
-        state.windows.get_mut(&key).expect("检查后窗口存在").count += 1;
-        Ok(())
-    }
-
-    // 双层申请统一先锁全局、再锁接口，两层通过后才扣减。
-    pub(crate) async fn acquire_pair(&self, other: &Self) -> Result<()> {
-        let mut global = self.windows.lock().await;
-        let mut endpoint = other.windows.lock().await;
         let now = Instant::now();
-        self.check(&mut global, "bot", now)?;
-        other.check(&mut endpoint, "endpoint", now)?;
-        global.windows.get_mut("bot").expect("检查后窗口存在").count += 1;
-        endpoint
-            .windows
-            .get_mut("endpoint")
-            .expect("检查后窗口存在")
-            .count += 1;
-        Ok(())
-    }
-
-    fn check(&self, state: &mut State, key: &str, now: Instant) -> Result<()> {
         if state
             .last_cleanup
             .is_none_or(|last| now.duration_since(last) >= self.period)
         {
             state
                 .windows
-                .retain(|_, window| now.duration_since(window.started) < self.period);
+                .retain(|_, window| !window.expired(now, self.period));
             state.last_cleanup = Some(now);
         }
-        if let Some(window) = state.windows.get_mut(key) {
-            if now.duration_since(window.started) >= self.period {
-                window.started = now;
-                window.count = 0;
-            }
-            if window.count >= self.limit {
-                return Err(SdkError::RateLimited(format!(
-                    "{key}: {}/{:?}",
-                    self.limit, self.period
-                )));
-            }
-        } else {
-            if self.limit == 0 {
-                return Err(SdkError::RateLimited(format!("{key}: 0/{:?}", self.period)));
-            }
-            state.windows.insert(
-                key.to_owned(),
-                Window {
-                    started: now,
-                    count: 0,
-                },
-            );
+        if self.limit == 0 {
+            return Err(limit_error(&key, self.limit, self.period));
         }
+        let window = match state.windows.entry(key) {
+            Entry::Occupied(mut entry) => {
+                if !entry.get_mut().has_capacity(now, self.limit, self.period) {
+                    return Err(limit_error(entry.key(), self.limit, self.period));
+                }
+                entry.into_mut()
+            }
+            Entry::Vacant(entry) => entry.insert(Window::new(now)),
+        };
+        window.consume();
         Ok(())
     }
 }

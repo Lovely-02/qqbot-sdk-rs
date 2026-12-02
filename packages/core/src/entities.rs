@@ -1,21 +1,19 @@
 use crate::{
+    client::QQBotClient,
     error::Result,
     models::{Channel, Group, Guild, Message},
     segment::Sendable,
 };
-use std::sync::Arc;
-
-use crate::client::QQBotClient;
 
 /// 群会话实体，通过 `bot.group(id)` 创建。
 #[derive(Clone)]
 pub struct GroupHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub id: String,
 }
 
 impl GroupHandle {
-    pub(crate) fn new(client: Arc<QQBotClient>, id: impl Into<String>) -> Self {
+    pub(crate) fn new(client: QQBotClient, id: impl Into<String>) -> Self {
         Self {
             client,
             id: id.into(),
@@ -87,7 +85,7 @@ impl std::fmt::Debug for GroupHandle {
 /// 单聊用户会话实体，通过 `bot.user(id)` 创建。
 #[derive(Clone)]
 pub struct UserHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub id: String,
 }
 
@@ -100,7 +98,7 @@ impl UserHandle {
         self.client.api().users().get(&self.id).await
     }
 
-    pub(crate) fn new(client: Arc<QQBotClient>, id: impl Into<String>) -> Self {
+    pub(crate) fn new(client: QQBotClient, id: impl Into<String>) -> Self {
         Self {
             client,
             id: id.into(),
@@ -144,14 +142,14 @@ impl std::fmt::Debug for UserHandle {
 /// 群成员实体，携带群和成员 OpenID。
 #[derive(Clone)]
 pub struct GroupMemberHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub group_openid: String,
     pub member_openid: String,
 }
 
 impl GroupMemberHandle {
     pub(crate) fn new(
-        client: Arc<QQBotClient>,
+        client: QQBotClient,
         group_openid: impl Into<String>,
         member_openid: impl Into<String>,
     ) -> Self {
@@ -188,12 +186,12 @@ impl std::fmt::Debug for GroupMemberHandle {
 /// 频道子频道会话实体，通过 `bot.channel(id)` 创建。
 #[derive(Clone)]
 pub struct ChannelHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub id: String,
 }
 
 impl ChannelHandle {
-    pub(crate) fn new(client: Arc<QQBotClient>, id: impl Into<String>) -> Self {
+    pub(crate) fn new(client: QQBotClient, id: impl Into<String>) -> Self {
         Self {
             client,
             id: id.into(),
@@ -245,12 +243,12 @@ impl std::fmt::Debug for ChannelHandle {
 /// 频道私信会话实体，通过 `bot.direct(guild_id)` 创建。
 #[derive(Clone)]
 pub struct DirectHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub guild_id: String,
 }
 
 impl DirectHandle {
-    pub(crate) fn new(client: Arc<QQBotClient>, guild_id: impl Into<String>) -> Self {
+    pub(crate) fn new(client: QQBotClient, guild_id: impl Into<String>) -> Self {
         Self {
             client,
             guild_id: guild_id.into(),
@@ -294,12 +292,12 @@ impl std::fmt::Debug for DirectHandle {
 /// 频道会话实体，适合在频道消息事件中使用。
 #[derive(Clone)]
 pub struct GuildHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub id: String,
 }
 
 impl GuildHandle {
-    pub(crate) fn new(client: Arc<QQBotClient>, id: impl Into<String>) -> Self {
+    pub(crate) fn new(client: QQBotClient, id: impl Into<String>) -> Self {
         Self {
             client,
             id: id.into(),
@@ -335,14 +333,14 @@ impl std::fmt::Debug for GuildHandle {
 /// 频道成员实体，携带频道 ID 和用户 ID。
 #[derive(Clone)]
 pub struct GuildMemberHandle {
-    client: Arc<QQBotClient>,
+    client: QQBotClient,
     pub guild_id: String,
     pub user_id: String,
 }
 
 impl GuildMemberHandle {
     pub(crate) fn new(
-        client: Arc<QQBotClient>,
+        client: QQBotClient,
         guild_id: impl Into<String>,
         user_id: impl Into<String>,
     ) -> Self {

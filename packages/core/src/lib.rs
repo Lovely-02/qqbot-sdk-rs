@@ -11,6 +11,7 @@ mod endpoint_limits;
 pub mod entities;
 pub mod error;
 pub mod events;
+mod http;
 pub mod intents;
 pub mod logging;
 pub mod models;

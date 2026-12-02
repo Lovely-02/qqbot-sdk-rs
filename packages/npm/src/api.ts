@@ -160,7 +160,12 @@ export function createApi(
   uploadMaterial: BotApi['materials']['upload'],
   media: Pick<BotApi['messages'], 'uploadMedia' | 'sendMedia'>,
 ): BotApi {
-  const invoke = (operation: string, args: unknown[]) => call(operation, args.map(value => value === undefined ? null : value));
+  const invoke = (operation: string, args: unknown[]) => {
+    for (let index = 0; index < args.length; index++) {
+      if (args[index] === undefined) args[index] = null;
+    }
+    return call(operation, args);
+  };
   return {
     bot: {
       me: (...args: any[]) => invoke('bot.me', args),

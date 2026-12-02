@@ -190,7 +190,7 @@ impl MaterialApi<'_> {
         // COS 的签名绑定 Content-Type；此请求不附带 QQBot 鉴权头。
         let response = self
             .client
-            .http
+            .http()
             .put(&preparation.presigned_url)
             .header(reqwest::header::CONTENT_TYPE, content_type)
             .body(data.to_vec())

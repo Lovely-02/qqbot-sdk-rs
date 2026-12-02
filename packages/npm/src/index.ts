@@ -4,7 +4,7 @@ export type { UploadSource } from './upload-source';
 export type { BotApi, MediaTarget } from './api';
 import { EventEmitter } from 'node:events';
 import { NativeBot } from '../native.js';
-import { eventTopics, camelAlias, type SubscriptionEvents } from './event-topics';
+import { eventAliases, type SubscriptionEvents } from './event-topics';
 
 export interface BotOptions {
   appId: string;
@@ -133,11 +133,13 @@ export class Bot extends EventEmitter<BotEvents> {
     const result = this.#native.webhook(timestamp, signature, body) as {
       response: Record<string, unknown>; event?: BotEvent;
     };
-    if (result.event) this.#event(JSON.stringify(result.event));
+    if (result.event) {
+      // 保持 Webhook 原有的 JSON 转换语义，例如将 -0 规范化为 0。
+      this.#dispatchEvent(JSON.parse(JSON.stringify(result.event)) as BotEvent);
+    }
     return result.response;
   }
-  #event(payload: string): void {
-    const event = JSON.parse(payload) as BotEvent;
+  #dispatchEvent(event: BotEvent): void {
     const data = event.data;
     let target: Target | undefined;
     switch (event.name) {
@@ -152,20 +154,14 @@ export class Bot extends EventEmitter<BotEvents> {
       const destination = target;
       event.reply = (message) => {
         if (!data.id) return Promise.reject(new Error('Message event has no message id'));
-        const body = typeof message === 'string' ? { content: message } : { ...message };
+        const body = typeof message === 'string' ? { content: message } : message;
         return destination.send({ ...body, msg_id: data.id, event_id: undefined });
       };
     }
     this.emit('event', event);
     this.emit(event.name as keyof BotEvents, event);
-    let topic: string | undefined = Object.hasOwn(eventTopics, event.name)
-      ? eventTopics[event.name as keyof typeof eventTopics] : undefined;
-    if (topic) this.emit(camelAlias(event.name) as keyof BotEvents, event);
-    while (topic) {
-      this.emit(topic as keyof BotEvents, event);
-      const separator = topic.lastIndexOf('.');
-      if (separator === -1) break;
-      topic = topic.slice(0, separator);
+    for (const alias of eventAliases(event.name)) {
+      this.emit(alias, event);
     }
   }
   /** 停止时兑现 Promise，发生不可恢复的错误时拒绝 Promise；每个 Bot 实例只能启动一次。 */
@@ -176,7 +172,7 @@ export class Bot extends EventEmitter<BotEvents> {
       // 捕获 JavaScript 异常，避免异常穿过原生回调边界。
       try {
         if (error) throw error;
-        this.#event(payload);
+        this.#dispatchEvent(JSON.parse(payload) as BotEvent);
       } catch (cause) {
         const error = cause instanceof Error ? cause : new Error(String(cause));
         queueMicrotask(() => this.emit('error', error));

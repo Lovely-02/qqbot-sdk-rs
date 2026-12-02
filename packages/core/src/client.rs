@@ -10,12 +10,9 @@ use crate::{
     },
     error::{Result, SdkError},
     intents::{GuildMode, Intents},
-    logging::API_ERROR_LOG_TARGET,
-    models::{ApiErrorBody, GatewayBotResponse},
-    ratelimit::RateLimiter,
+    models::GatewayBotResponse,
 };
-use reqwest::{Client as HttpClient, Method, RequestBuilder, Response};
-use serde::{Serialize, de::DeserializeOwned};
+use reqwest::{Client as HttpClient, Method};
 use serde_json::Value;
 use std::{
     sync::{
@@ -24,7 +21,8 @@ use std::{
     },
     time::Duration,
 };
-use tracing::{Instrument, debug, error, info_span};
+
+mod request;
 
 static NEXT_SPAN_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -112,12 +110,15 @@ impl Default for ClientConfig {
 /// QQ Bot 客户端。
 #[derive(Clone)]
 pub struct QQBotClient {
-    pub(crate) http: HttpClient,
-    pub(crate) auth: AccessTokenManager,
-    pub(crate) config: Arc<ClientConfig>,
-    pub(crate) limiter: RateLimiter,
-    endpoint_limits: Arc<crate::endpoint_limits::EndpointLimits>,
-    pub(crate) reply_sequences: Arc<crate::reply::ReplySequences>,
+    state: Arc<ClientState>,
+}
+
+struct ClientState {
+    http: HttpClient,
+    auth: AccessTokenManager,
+    config: ClientConfig,
+    endpoint_limits: crate::endpoint_limits::EndpointLimits,
+    reply_sequences: crate::reply::ReplySequences,
     event_router: crate::events::EventRouter,
 }
 
@@ -165,15 +166,16 @@ impl QQBotClient {
             config.api_base_url.clone(),
             http.clone(),
         );
-        let limiter = RateLimiter::new(config.bot_qps.max(1), Duration::from_secs(1));
+        let endpoint_limits = crate::endpoint_limits::EndpointLimits::new(config.bot_qps);
         Ok(Self {
-            http,
-            auth,
-            config: Arc::new(config),
-            limiter,
-            endpoint_limits: Arc::default(),
-            reply_sequences: Arc::default(),
-            event_router: crate::events::EventRouter::new(),
+            state: Arc::new(ClientState {
+                http,
+                auth,
+                config,
+                endpoint_limits,
+                reply_sequences: crate::reply::ReplySequences::default(),
+                event_router: crate::events::EventRouter::new(),
+            }),
         })
     }
 
@@ -184,7 +186,7 @@ impl QQBotClient {
 
     /// 返回与此 Bot 共享的事件路由器。
     pub fn event_router(&self) -> crate::events::EventRouter {
-        self.event_router.clone()
+        self.state.event_router.clone()
     }
 
     /// 订阅官方名称、camelCase 别名或 `message`、`notice.group` 等分层主题。
@@ -193,7 +195,7 @@ impl QQBotClient {
         F: Fn(crate::events::BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        self.event_router.on_named(name, handler).await
+        self.state.event_router.on_named(name, handler).await
     }
 
     /// 只处理首个匹配事件。
@@ -206,32 +208,51 @@ impl QQBotClient {
         F: Fn(crate::events::BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        self.event_router.once_named(name, handler).await
+        self.state.event_router.once_named(name, handler).await
     }
 
     /// 取消 `on` 或 `once` 返回的订阅。
     pub async fn off(&self, id: crate::events::ListenerId) -> bool {
-        self.event_router.off(id).await
+        self.state.event_router.off(id).await
     }
 
     /// 返回鉴权管理器。
     pub fn auth(&self) -> &AccessTokenManager {
-        &self.auth
+        &self.state.auth
+    }
+
+    pub(crate) fn request_timeout(&self) -> Duration {
+        self.state.config.request_timeout
+    }
+
+    pub(crate) fn http(&self) -> &HttpClient {
+        &self.state.http
+    }
+
+    pub(crate) async fn reserve_reply_sequence(
+        &self,
+        message_id: &str,
+        explicit: Option<u32>,
+    ) -> Result<u32> {
+        self.state
+            .reply_sequences
+            .reserve(message_id, explicit)
+            .await
     }
 
     /// 返回 Bot 模式。
     pub fn mode(&self) -> BotMode {
-        self.config.mode
+        self.state.config.mode
     }
 
     /// 返回网关公私域模式；Webhook 返回 `None`。
     pub fn guild_mode(&self) -> Option<GuildMode> {
-        self.config.mode.guild_mode()
+        self.mode().guild_mode()
     }
 
     /// 返回事件接入方式。
     pub fn event_transport(&self) -> EventTransport {
-        self.config.mode.event_transport()
+        self.mode().event_transport()
     }
 
     /// 生成默认网关订阅；特殊 Intents 需按权限手动加入。
@@ -242,7 +263,7 @@ impl QQBotClient {
 
     /// 创建群会话实体。
     pub fn group(&self, id: impl Into<String>) -> GroupHandle {
-        GroupHandle::new(Arc::new(self.clone()), id)
+        GroupHandle::new(self.clone(), id)
     }
 
     /// 创建群成员实体。
@@ -251,27 +272,27 @@ impl QQBotClient {
         group_openid: impl Into<String>,
         member_openid: impl Into<String>,
     ) -> GroupMemberHandle {
-        GroupMemberHandle::new(Arc::new(self.clone()), group_openid, member_openid)
+        GroupMemberHandle::new(self.clone(), group_openid, member_openid)
     }
 
     /// 创建单聊会话实体。
     pub fn user(&self, id: impl Into<String>) -> UserHandle {
-        UserHandle::new(Arc::new(self.clone()), id)
+        UserHandle::new(self.clone(), id)
     }
 
     /// 创建子频道会话实体。
     pub fn channel(&self, id: impl Into<String>) -> ChannelHandle {
-        ChannelHandle::new(Arc::new(self.clone()), id)
+        ChannelHandle::new(self.clone(), id)
     }
 
     /// 创建频道私信实体。
     pub fn direct(&self, guild_id: impl Into<String>) -> DirectHandle {
-        DirectHandle::new(Arc::new(self.clone()), guild_id)
+        DirectHandle::new(self.clone(), guild_id)
     }
 
     /// 创建频道会话实体。
     pub fn guild(&self, id: impl Into<String>) -> GuildHandle {
-        GuildHandle::new(Arc::new(self.clone()), id)
+        GuildHandle::new(self.clone(), id)
     }
 
     /// 创建频道成员实体。
@@ -280,7 +301,7 @@ impl QQBotClient {
         guild_id: impl Into<String>,
         user_id: impl Into<String>,
     ) -> GuildMemberHandle {
-        GuildMemberHandle::new(Arc::new(self.clone()), guild_id, user_id)
+        GuildMemberHandle::new(self.clone(), guild_id, user_id)
     }
 
     /// 发送单聊消息。
@@ -330,7 +351,7 @@ impl QQBotClient {
     /// # 错误
     /// 获取网关地址失败或响应缺少 `url` 时返回 `SdkError`。
     pub async fn gateway_url(&self) -> Result<String> {
-        if let Some(url) = &self.config.gateway_url {
+        if let Some(url) = &self.state.config.gateway_url {
             return Ok(url.clone());
         }
         let response: GatewayResponse = self
@@ -356,172 +377,6 @@ impl QQBotClient {
     pub async fn gateway_bot(&self) -> Result<GatewayBotResponse> {
         self.request_json(Method::GET, "/gateway/bot", Option::<&Value>::None)
             .await
-    }
-
-    pub(crate) fn url(&self, path: &str) -> String {
-        format!(
-            "{}{}",
-            self.config.api_base_url.trim_end_matches('/'),
-            if path.starts_with('/') {
-                path.to_owned()
-            } else {
-                format!("/{path}")
-            }
-        )
-    }
-
-    pub(crate) async fn request_json<B, T>(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<&B>,
-    ) -> Result<T>
-    where
-        B: Serialize + ?Sized,
-        T: DeserializeOwned,
-    {
-        self.endpoint_limits
-            .acquire(&method, path, &self.limiter)
-            .await?;
-        let token = self.auth.token().await?;
-        let trace_id = next_span_id();
-        let span_id = next_span_id();
-        let span = info_span!("qq_http", method = %method, path, trace_id, span_id);
-        async move {
-            let mut request = self
-                .http
-                .request(method.clone(), self.url(path))
-                .header("Authorization", format!("QQBot {token}"));
-            if let Some(body) = body {
-                request = request.json(body);
-            }
-            let response = self.send_request(request).await?;
-            self.decode_response(response).await
-        }
-        .instrument(span)
-        .await
-    }
-
-    pub(crate) async fn request_json_query<B, T, Q>(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<&B>,
-        query: &Q,
-    ) -> Result<T>
-    where
-        B: Serialize + ?Sized,
-        T: DeserializeOwned,
-        Q: Serialize + ?Sized,
-    {
-        self.endpoint_limits
-            .acquire(&method, path, &self.limiter)
-            .await?;
-        let token = self.auth.token().await?;
-        let trace_id = next_span_id();
-        let span_id = next_span_id();
-        let span = info_span!("qq_http", method = %method, path, trace_id, span_id);
-        async move {
-            let mut request = self
-                .http
-                .request(method.clone(), self.url(path))
-                .header("Authorization", format!("QQBot {token}"))
-                .query(query);
-            if let Some(body) = body {
-                request = request.json(body);
-            }
-            let response = self.send_request(request).await?;
-            self.decode_response(response).await
-        }
-        .instrument(span)
-        .await
-    }
-
-    pub(crate) async fn request_multipart<T>(
-        &self,
-        method: Method,
-        path: &str,
-        form: reqwest::multipart::Form,
-    ) -> Result<T>
-    where
-        T: DeserializeOwned,
-    {
-        self.endpoint_limits
-            .acquire(&method, path, &self.limiter)
-            .await?;
-        let token = self.auth.token().await?;
-        let trace_id = next_span_id();
-        let span_id = next_span_id();
-        let span = info_span!("qq_http", method = %method, path, trace_id, span_id);
-        async move {
-            let request = self
-                .http
-                .request(method.clone(), self.url(path))
-                .header("Authorization", format!("QQBot {token}"))
-                .multipart(form);
-            let response = self.send_request(request).await?;
-            self.decode_response(response).await
-        }
-        .instrument(span)
-        .await
-    }
-
-    pub(crate) async fn request_empty<B: Serialize + ?Sized>(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<&B>,
-    ) -> Result<()> {
-        let _: Value = self.request_json(method, path, body).await?;
-        Ok(())
-    }
-
-    /// 发送 QQ API 请求并记录网络错误。
-    async fn send_request(&self, request: RequestBuilder) -> Result<Response> {
-        request.send().await.map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{error}");
-            SdkError::from(error)
-        })
-    }
-
-    /// 解析 QQ API 响应并记录错误。
-    async fn decode_response<T: DeserializeOwned>(&self, response: reqwest::Response) -> Result<T> {
-        let status = response.status();
-        let trace_id = response
-            .headers()
-            .get("X-Tps-trace-ID")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-        let bytes = response.bytes().await.map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{error}");
-            SdkError::from(error)
-        })?;
-        debug!(status = status.as_u16(), size = bytes.len(), "QQ API 响应");
-        let body = serde_json::from_slice::<ApiErrorBody>(&bytes).unwrap_or_default();
-        let error_code = body.nonzero_code();
-        if !status.is_success() || error_code.is_some() {
-            let error = SdkError::Api {
-                status: status.as_u16(),
-                code: error_code.or(body.err_code).or(body.code).unwrap_or(-1),
-                message: body
-                    .message
-                    .unwrap_or_else(|| String::from_utf8_lossy(&bytes).into_owned()),
-                trace_id: body.trace_id.or(trace_id),
-                data: body.data,
-            };
-            error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(&bytes));
-            return Err(error);
-        }
-        if bytes.is_empty() {
-            return serde_json::from_value(Value::Null).map_err(|error| {
-                error!(target: API_ERROR_LOG_TARGET, "{error}");
-                SdkError::from(error)
-            });
-        }
-        serde_json::from_slice(&bytes).map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(&bytes));
-            SdkError::from(error)
-        })
     }
 }
 

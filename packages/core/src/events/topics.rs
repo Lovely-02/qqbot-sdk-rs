@@ -1,3 +1,5 @@
+use std::{collections::HashMap, iter, sync::LazyLock};
+
 /// 官方事件与分层订阅主题的映射。与 Node.js 包保持一致。
 pub const EVENT_TOPICS: &[(&str, &str)] = &[
     ("GROUP_AT_MESSAGE_CREATE", "message.group"),
@@ -75,30 +77,38 @@ pub const EVENT_TOPICS: &[(&str, &str)] = &[
     ("RESUMED", "system.resumed"),
 ];
 
-pub(crate) fn subscription_names(name: &str) -> Vec<String> {
-    let mut names = vec!["event".to_owned(), name.to_owned()];
-    if let Some((_, topic)) = EVENT_TOPICS.iter().find(|(official, _)| *official == name) {
-        let mut alias = String::new();
-        for (index, part) in name.to_ascii_lowercase().split('_').enumerate() {
-            let mut chars = part.chars();
-            if let Some(first) = chars.next() {
-                alias.push(if index == 0 {
-                    first
-                } else {
-                    first.to_ascii_uppercase()
-                });
-                alias.extend(chars);
+struct EventTopic {
+    alias: String,
+    topic: &'static str,
+}
+
+static TOPICS_BY_EVENT: LazyLock<HashMap<&str, EventTopic>> = LazyLock::new(|| {
+    EVENT_TOPICS
+        .iter()
+        .map(|&(name, topic)| {
+            let mut alias = String::with_capacity(name.len());
+            for (index, part) in name.split('_').enumerate() {
+                let mut chars = part.chars();
+                if let Some(first) = chars.next() {
+                    alias.push(if index == 0 {
+                        first.to_ascii_lowercase()
+                    } else {
+                        first.to_ascii_uppercase()
+                    });
+                    alias.extend(chars.map(|ch| ch.to_ascii_lowercase()));
+                }
             }
-        }
-        names.push(alias);
-        let mut topic = *topic;
-        loop {
-            names.push(topic.to_owned());
-            let Some((parent, _)) = topic.rsplit_once('.') else {
-                break;
-            };
-            topic = parent;
-        }
-    }
-    names
+            (name, EventTopic { alias, topic })
+        })
+        .collect()
+});
+
+pub(super) fn subscription_names(name: &str) -> impl Iterator<Item = &str> {
+    let topic = TOPICS_BY_EVENT.get(name);
+    ["event", name]
+        .into_iter()
+        .chain(topic.map(|topic| topic.alias.as_str()))
+        .chain(iter::successors(topic.map(|topic| topic.topic), |name| {
+            name.rsplit_once('.').map(|(parent, _)| parent)
+        }))
 }

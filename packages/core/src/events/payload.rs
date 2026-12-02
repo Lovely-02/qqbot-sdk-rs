@@ -1,3 +1,4 @@
+use super::EventEnvelope;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 /// 网关/Webhook 通用 Payload。
@@ -22,5 +23,16 @@ impl<T: DeserializeOwned + Default> Payload<T> {
     /// 输入不是合法 JSON 时返回 `SdkError::Serialization`。
     pub fn parse(input: &str) -> crate::Result<Self> {
         Ok(serde_json::from_str(input)?)
+    }
+}
+
+impl Payload {
+    pub(crate) fn into_envelope(self) -> EventEnvelope {
+        EventEnvelope {
+            id: self.id,
+            name: self.t.unwrap_or_default(),
+            sequence: self.s,
+            data: self.d,
+        }
     }
 }

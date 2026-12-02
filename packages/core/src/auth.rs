@@ -1,7 +1,7 @@
 use crate::{
     error::{Result, SdkError},
-    logging::API_ERROR_LOG_TARGET,
-    models::{AccessTokenResponse, ApiErrorBody},
+    http::{self, EmptyBody},
+    models::AccessTokenResponse,
 };
 use reqwest::Client;
 use serde_json::json;
@@ -10,11 +10,10 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::Mutex;
-use tracing::{debug, error};
+use tracing::debug;
 
-#[derive(Debug, Clone)]
 struct CachedToken {
-    value: String,
+    value: Arc<str>,
     expires_at: Instant,
 }
 
@@ -33,7 +32,10 @@ impl CachedToken {
                 "AccessToken 在请求期间已到达刷新时间".into(),
             ));
         }
-        Ok(Self { value, expires_at })
+        Ok(Self {
+            value: value.into(),
+            expires_at,
+        })
     }
 }
 
@@ -74,16 +76,10 @@ impl AccessTokenManager {
     /// # 错误
     /// 请求失败、响应解析失败、Token 为空、有效期无效或已到刷新时间时返回 `SdkError`。
     pub async fn token(&self) -> Result<String> {
-        {
-            let cached = self.cached.lock().await;
-            if let Some(token) = cached
-                .as_ref()
-                .filter(|token| token.expires_at > Instant::now())
-            {
-                return Ok(token.value.clone());
-            }
-        }
+        self.shared_token().await.map(|token| token.to_string())
+    }
 
+    pub(crate) async fn shared_token(&self) -> Result<Arc<str>> {
         let mut cached = self.cached.lock().await;
         if let Some(token) = cached
             .as_ref()
@@ -99,7 +95,7 @@ impl AccessTokenManager {
         debug!(%url, "刷新 QQ AccessToken");
         // 从请求开始计时，避免网络耗时延长本地缓存的有效期。
         let requested_at = Instant::now();
-        let response = match self
+        let response = self
             .http
             .post(url)
             .json(&json!({
@@ -108,51 +104,15 @@ impl AccessTokenManager {
             }))
             .send()
             .await
-        {
-            Ok(response) => response,
-            Err(error) => {
-                error!(target: API_ERROR_LOG_TARGET, "{error}");
-                return Err(SdkError::from(error));
-            }
-        };
-        let status = response.status();
-        let trace_id = response
-            .headers()
-            .get("X-Tps-trace-ID")
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-        let bytes = response.bytes().await.map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{error}");
-            SdkError::from(error)
-        })?;
-        let body = serde_json::from_slice::<ApiErrorBody>(&bytes).unwrap_or_default();
-        let error_code = body.nonzero_code();
-        if !status.is_success() || error_code.is_some() {
-            let error = SdkError::Api {
-                status: status.as_u16(),
-                code: error_code.or(body.err_code).or(body.code).unwrap_or(-1),
-                message: body
-                    .message
-                    .unwrap_or_else(|| String::from_utf8_lossy(&bytes).into_owned()),
-                trace_id: body.trace_id.or(trace_id),
-                data: body.data,
-            };
-            error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(&bytes));
-            return Err(error);
-        }
-        let token: AccessTokenResponse = serde_json::from_slice(&bytes).map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(&bytes));
-            SdkError::from(error)
-        })?;
+            .map_err(http::log_error)?;
+        let token: AccessTokenResponse = http::decode(response, EmptyBody::Error).await?;
         if token.access_token.is_empty() {
             return Err(SdkError::Auth("AccessToken 响应为空".into()));
         }
-        *cached = Some(CachedToken::new(
-            token.access_token.clone(),
-            token.expires_in,
-            requested_at,
-        )?);
-        Ok(token.access_token)
+        let token = CachedToken::new(token.access_token, token.expires_in, requested_at)?;
+        let value = token.value.clone();
+        *cached = Some(token);
+        Ok(value)
     }
 
     /// 清除 Token 缓存。

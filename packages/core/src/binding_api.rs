@@ -8,19 +8,20 @@ pub struct MediaTargetInput {
     id: String,
 }
 impl MediaTargetInput {
-    pub fn parse(value: Value) -> Result<Self> {
-        let field = |key| {
-            value
-                .get(key)
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .ok_or_else(|| SdkError::InvalidInput("media target requires kind and id".into()))
-        };
-        Ok(Self {
-            kind: field("kind")?,
-            id: field("id")?,
-        })
+    pub fn new(kind: String, id: String) -> Self {
+        Self { kind, id }
     }
+
+    pub fn parse(mut value: Value) -> Result<Self> {
+        let mut field = |key| match value.get_mut(key).map(Value::take) {
+            Some(Value::String(text)) => Ok(text),
+            _ => Err(SdkError::InvalidInput(
+                "media target requires kind and id".into(),
+            )),
+        };
+        Ok(Self::new(field("kind")?, field("id")?))
+    }
+
     pub fn target(&self) -> Result<MediaTarget<'_>> {
         match self.kind.as_str() {
             "user" => Ok(MediaTarget::C2c(&self.id)),
@@ -44,6 +45,7 @@ pub fn sendable(value: Value) -> Result<Sendable> {
 
 pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Value> {
     let api = client.api();
+    let mut args = args.into_iter();
     match operation {
         "bot.me" => {
             let result = api.bot().me().await?;
@@ -51,11 +53,9 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
         }
         "bot.guilds" => {
             let before: Option<String> =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let after: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let after: Option<String> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .bot()
                 .guilds(before.as_deref(), after.as_deref(), limit)
@@ -63,231 +63,162 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "bot.createDm" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.bot().create_dm(&body).await?;
-            Ok(serde_json::to_value(result)?)
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.bot().create_dm(&body).await
         }
         "channels.get" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.channels().get(&channel_id).await?;
             Ok(serde_json::to_value(result)?)
         }
         "channels.list" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.channels().list(&guild_id).await?;
             Ok(serde_json::to_value(result)?)
         }
         "channels.update" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
             let result = api.channels().update(&channel_id, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
         "channels.delete" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels().delete(&channel_id).await?;
             Ok(Value::Null)
         }
         "channels.createAnnouncement" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
-                .create_announcement(&channel_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels().create_announcement(&channel_id, &body).await
         }
         "channels.deleteAnnouncement" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .delete_announcement(&channel_id, &message_id)
                 .await?;
             Ok(Value::Null)
         }
         "channels.audioControl" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().audio_control(&channel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels().audio_control(&channel_id, &body).await
         }
         "channels.enableMic" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().enable_mic(&channel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels().enable_mic(&channel_id, &body).await
         }
         "channels.disableMic" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels().disable_mic(&channel_id).await?;
             Ok(Value::Null)
         }
         "channels.listThreads" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().list_threads(&channel_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().list_threads(&channel_id).await
         }
         "channels.getThread" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let thread_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().get_thread(&channel_id, &thread_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let thread_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().get_thread(&channel_id, &thread_id).await
         }
         "channels.createThread" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().create_thread(&channel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels().create_thread(&channel_id, &body).await
         }
         "channels.deleteThread" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let thread_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let thread_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .delete_thread(&channel_id, &thread_id)
                 .await?;
             Ok(Value::Null)
         }
         "channels.listPins" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().list_pins(&channel_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().list_pins(&channel_id).await
         }
         "channels.pinMessage" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().pin_message(&channel_id, &message_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().pin_message(&channel_id, &message_id).await
         }
         "channels.unpinMessage" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .unpin_message(&channel_id, &message_id)
                 .await?;
             Ok(Value::Null)
         }
         "channels.createSchedule" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().create_schedule(&channel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels().create_schedule(&channel_id, &body).await
         }
         "channels.listSchedules" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().list_schedules(&channel_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().list_schedules(&channel_id).await
         }
         "channels.listSchedulesSince" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let since: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let since: Option<String> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels()
                 .list_schedules_since(&channel_id, since.as_deref())
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.getSchedule" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let schedule_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
-                .get_schedule(&channel_id, &schedule_id)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().get_schedule(&channel_id, &schedule_id).await
         }
         "channels.updateSchedule" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let schedule_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels()
                 .update_schedule(&channel_id, &schedule_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.deleteSchedule" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let schedule_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .delete_schedule(&channel_id, &schedule_id)
                 .await?;
             Ok(Value::Null)
         }
         "channels.addReaction" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let reaction_type: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let reaction_id: String =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_type: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels()
                 .add_reaction(&channel_id, &message_id, &reaction_type, &reaction_id)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.removeReaction" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let reaction_type: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let reaction_id: String =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_type: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .remove_reaction(&channel_id, &message_id, &reaction_type, &reaction_id)
                 .await?;
             Ok(Value::Null)
         }
         "channels.listReactions" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let reaction_type: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let reaction_id: String =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_type: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let reaction_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let cookie: Option<String> =
-                serde_json::from_value(args.get(4).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(5).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels()
                 .list_reactions(
                     &channel_id,
                     &message_id,
@@ -296,587 +227,419 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
                     cookie.as_deref(),
                     limit,
                 )
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.recallMessage" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let hide_tip: bool =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let hide_tip: bool = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.channels()
                 .recall_message(&channel_id, &message_id, hide_tip)
                 .await?;
             Ok(Value::Null)
         }
         "channels.messageSetting" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().message_setting(&guild_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().message_setting(&guild_id).await
         }
         "channels.onlineNumbers" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.channels().online_numbers(&channel_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().online_numbers(&channel_id).await
         }
         "channels.memberPermissions" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels()
                 .member_permissions(&channel_id, &user_id)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.rolePermissions" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
-                .role_permissions(&channel_id, &role_id)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.channels().role_permissions(&channel_id, &role_id).await
         }
         "channels.updateMemberPermissions" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels()
                 .update_member_permissions(&channel_id, &user_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "channels.updateRolePermissions" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .channels()
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.channels()
                 .update_role_permissions(&channel_id, &role_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.get" => {
-            let openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.groups().get(&openid).await?;
             Ok(serde_json::to_value(result)?)
         }
         "groups.botState" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().bot_state(&group_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().bot_state(&group_openid).await
         }
         "groups.uploadFile" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().upload_file(&group_openid, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups().upload_file(&group_openid, &body).await
         }
         "groups.members" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().members(&group_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().members(&group_openid).await
         }
         "groups.membersPage" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let cursor: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups()
                 .members_page(&group_openid, cursor.as_deref())
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.membersRequest" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().members_request(&group_openid, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups().members_request(&group_openid, &body).await
         }
         "groups.joinRequestListRequest" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .join_request_list_request(&group_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.memberBlacklistRequest" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .member_blacklist_request(&group_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.listJoinApprovalStrategiesRequest" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .list_join_approval_strategies_request(&body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.member" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let member_openid: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().member(&group_openid, &member_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let member_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().member(&group_openid, &member_openid).await
         }
         "groups.joinRequestList" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().join_request_list(&group_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().join_request_list(&group_openid).await
         }
         "groups.restrictChatSetting" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().restrict_chat_setting(&group_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().restrict_chat_setting(&group_openid).await
         }
         "groups.updateRestrictChatSetting" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .update_restrict_chat_setting(&group_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.joinRequestListPage" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let cursor: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups()
                 .join_request_list_page(&group_openid, cursor.as_deref(), limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.batchRemoveMembers" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .batch_remove_members(&group_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.approveJoinRequest" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let member_openid: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let member_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .approve_join_request(&group_openid, &member_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.memberBlacklist" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().member_blacklist(&group_openid).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups().member_blacklist(&group_openid).await
         }
         "groups.memberBlacklistPage" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let cursor: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups()
                 .member_blacklist_page(&group_openid, cursor.as_deref(), limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.updateMemberBlacklist" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .update_member_blacklist(&group_openid, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.createJoinApprovalStrategy" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().create_join_approval_strategy(&body).await?;
-            Ok(serde_json::to_value(result)?)
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups().create_join_approval_strategy(&body).await
         }
-        "groups.listJoinApprovalStrategies" => {
-            let result = api.groups().list_join_approval_strategies().await?;
-            Ok(serde_json::to_value(result)?)
-        }
+        "groups.listJoinApprovalStrategies" => api.groups().list_join_approval_strategies().await,
         "groups.listJoinApprovalStrategiesPage" => {
             let cursor: Option<String> =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.groups()
                 .list_join_approval_strategies_page(cursor.as_deref(), limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.updateJoinApprovalStrategy" => {
-            let strategy_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let strategy_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .update_join_approval_strategy(&strategy_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.deleteJoinApprovalStrategy" => {
-            let strategy_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let strategy_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.groups()
                 .delete_join_approval_strategy(&strategy_id)
                 .await?;
             Ok(Value::Null)
         }
         "groups.executeJoinApprovalStrategy" => {
-            let strategy_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let strategy_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .execute_join_approval_strategy(&strategy_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.whitelistJoinApprovalStrategy" => {
-            let strategy_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .groups()
+            let strategy_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups()
                 .whitelist_join_approval_strategy(&strategy_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "groups.uploadPrepare" => {
-            let group_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().upload_prepare(&group_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups().upload_prepare(&group_id, &body).await
         }
         "groups.uploadPartFinish" => {
-            let group_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.groups().upload_part_finish(&group_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let group_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.groups().upload_part_finish(&group_id, &body).await
         }
         "guilds.get" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.guilds().get(&guild_id).await?;
             Ok(serde_json::to_value(result)?)
         }
         "guilds.channels" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.guilds().channels(&guild_id).await?;
             Ok(serde_json::to_value(result)?)
         }
         "guilds.createChannel" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
             let result = api.guilds().create_channel(&guild_id, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
         "guilds.createAnnouncement" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().create_announcement(&guild_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().create_announcement(&guild_id, &body).await
         }
         "guilds.deleteAnnouncement" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds()
                 .delete_announcement(&guild_id, &message_id)
                 .await?;
             Ok(Value::Null)
         }
         "guilds.apiPermissions" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().api_permissions(&guild_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds().api_permissions(&guild_id).await
         }
         "guilds.requestApiPermission" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .guilds()
-                .request_api_permission(&guild_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().request_api_permission(&guild_id, &body).await
         }
         "guilds.roles" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().roles(&guild_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds().roles(&guild_id).await
         }
         "guilds.createRole" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().create_role(&guild_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().create_role(&guild_id, &body).await
         }
         "guilds.updateRole" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().update_role(&guild_id, &role_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().update_role(&guild_id, &role_id, &body).await
         }
         "guilds.deleteRole" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds().delete_role(&guild_id, &role_id).await?;
             Ok(Value::Null)
         }
         "guilds.addMemberRole" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .guilds()
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds()
                 .add_member_role(&guild_id, &user_id, &role_id, &body)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "guilds.removeMemberRole" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds()
                 .remove_member_role(&guild_id, &user_id, &role_id)
                 .await?;
             Ok(Value::Null)
         }
         "guilds.removeMemberRoleWithBody" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
             api.guilds()
                 .remove_member_role_with_body(&guild_id, &user_id, &role_id, &body)
                 .await?;
             Ok(Value::Null)
         }
         "guilds.members" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().members(&guild_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds().members(&guild_id).await
         }
         "guilds.membersPage" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let after: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .guilds()
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let after: Option<String> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds()
                 .members_page(&guild_id, after.as_deref(), limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "guilds.member" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().member(&guild_id, &user_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds().member(&guild_id, &user_id).await
         }
         "guilds.removeMember" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds().remove_member(&guild_id, &user_id).await?;
             Ok(Value::Null)
         }
         "guilds.removeMemberWithOptions" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
             api.guilds()
                 .remove_member_with_options(&guild_id, &user_id, &body)
                 .await?;
             Ok(Value::Null)
         }
         "guilds.roleMembers" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().role_members(&guild_id, &role_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds().role_members(&guild_id, &role_id).await
         }
         "guilds.roleMembersPage" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let role_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let start_index: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .guilds()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.guilds()
                 .role_members_page(&guild_id, &role_id, start_index, limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "guilds.muteMember" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let user_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().mute_member(&guild_id, &user_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().mute_member(&guild_id, &user_id, &body).await
         }
         "guilds.muteGuild" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().mute_guild(&guild_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().mute_guild(&guild_id, &body).await
         }
         "guilds.muteMembers" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.guilds().mute_members(&guild_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.guilds().mute_members(&guild_id, &body).await
         }
         "interactions.respond" => {
             let interaction_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.interactions().respond(&interaction_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.interactions().respond(&interaction_id, &body).await
         }
         "materials.prepare" => {
             let request: crate::ImageUploadRequest =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.materials().prepare(&request).await?;
             Ok(serde_json::to_value(result)?)
         }
         "materials.complete" => {
             let request: crate::ImageUploadCompletion =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.materials().complete(&request).await?;
             Ok(serde_json::to_value(result)?)
         }
         "materials.list" => {
             let cursor: Option<String> =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.materials().list(cursor.as_deref()).await?;
             Ok(serde_json::to_value(result)?)
         }
         "materials.delete" => {
-            let image_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let image_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.materials().delete(&image_id).await?;
             Ok(Value::Null)
         }
-        "menu.get" => {
-            let result = api.menu().get().await?;
-            Ok(serde_json::to_value(result)?)
-        }
+        "menu.get" => api.menu().get().await,
         "menu.put" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.menu().put(&body).await?;
-            Ok(serde_json::to_value(result)?)
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.menu().put(&body).await
         }
         "messages.uploadMediaWith" => {
             let target_value: MediaTargetInput =
-                MediaTargetInput::parse(args.first().cloned().unwrap_or(Value::Null))?;
+                MediaTargetInput::parse(args.next().unwrap_or(Value::Null))?;
             let target = target_value.target()?;
             let body: crate::models::MediaUploadRequest =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.messages().upload_media_with(target, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
         "messages.uploadMediaUrl" => {
             let target_value: MediaTargetInput =
-                MediaTargetInput::parse(args.first().cloned().unwrap_or(Value::Null))?;
+                MediaTargetInput::parse(args.next().unwrap_or(Value::Null))?;
             let target = target_value.target()?;
-            let file_type: u8 =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let url: String = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let srv_send_msg: bool =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+            let file_type: u8 = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let url: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let srv_send_msg: bool = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .messages()
                 .upload_media_url(target, file_type, &url, srv_send_msg)
@@ -885,21 +648,19 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
         }
         "messages.uploadMediaRequest" => {
             let target_value: MediaTargetInput =
-                MediaTargetInput::parse(args.first().cloned().unwrap_or(Value::Null))?;
+                MediaTargetInput::parse(args.next().unwrap_or(Value::Null))?;
             let target = target_value.target()?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
             let result = api.messages().upload_media_request(target, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
         "messages.sendMediaUrl" => {
             let target_value: MediaTargetInput =
-                MediaTargetInput::parse(args.first().cloned().unwrap_or(Value::Null))?;
+                MediaTargetInput::parse(args.next().unwrap_or(Value::Null))?;
             let target = target_value.target()?;
-            let file_type: u8 =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let url: String = serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+            let file_type: u8 = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let url: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let result = api
                 .messages()
                 .send_media_url(target, file_type, &url, sendable(message)?)
@@ -907,10 +668,8 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.sendC2c" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let result = api
                 .messages()
                 .send_c2c(&user_openid, sendable(message)?)
@@ -918,14 +677,12 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.replyC2c" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let msg_id: Option<String> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let event_id: Option<String> =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .messages()
                 .reply_c2c(
@@ -938,10 +695,8 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.sendGroup" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let result = api
                 .messages()
                 .send_group(&group_openid, sendable(message)?)
@@ -949,14 +704,12 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.replyGroup" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let msg_id: Option<String> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let event_id: Option<String> =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .messages()
                 .reply_group(
@@ -969,10 +722,8 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.sendChannel" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let result = api
                 .messages()
                 .send_channel(&channel_id, sendable(message)?)
@@ -980,14 +731,12 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.replyChannel" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let msg_id: Option<String> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let event_id: Option<String> =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .messages()
                 .reply_channel(
@@ -1000,10 +749,8 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.sendDm" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let result = api
                 .messages()
                 .send_dm(&guild_id, sendable(message)?)
@@ -1011,14 +758,12 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.replyDm" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message: Value =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message: Value = args.next().unwrap_or(Value::Null);
             let msg_id: Option<String> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let event_id: Option<String> =
-                serde_json::from_value(args.get(3).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .messages()
                 .reply_dm(
@@ -1031,106 +776,81 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "messages.deleteChannel" => {
-            let channel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.messages()
                 .delete_channel(&channel_id, &message_id)
                 .await?;
             Ok(Value::Null)
         }
         "messages.deleteC2c" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.messages().delete_c2c(&user_openid, &message_id).await?;
             Ok(Value::Null)
         }
         "messages.deleteGroup" => {
-            let group_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.messages()
                 .delete_group(&group_openid, &message_id)
                 .await?;
             Ok(Value::Null)
         }
         "messages.deleteDm" => {
-            let guild_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let message_id: String =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let hide_tip: bool =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let hide_tip: bool = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.messages()
                 .delete_dm(&guild_id, &message_id, hide_tip)
                 .await?;
             Ok(Value::Null)
         }
         "panels.listWithOptions" => {
-            let scope: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let scope: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let cursor: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
-            let result = api
-                .panels()
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.panels()
                 .list_with_options(&scope, cursor.as_deref(), limit)
-                .await?;
-            Ok(serde_json::to_value(result)?)
+                .await
         }
         "panels.list" => {
-            let scope: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.panels().list(&scope).await?;
-            Ok(serde_json::to_value(result)?)
+            let scope: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.panels().list(&scope).await
         }
         "panels.create" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.panels().create(&body).await?;
-            Ok(serde_json::to_value(result)?)
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.panels().create(&body).await
         }
         "panels.get" => {
-            let panel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.panels().get(&panel_id).await?;
-            Ok(serde_json::to_value(result)?)
+            let panel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            api.panels().get(&panel_id).await
         }
         "panels.update" => {
-            let panel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.panels().update(&panel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let panel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.panels().update(&panel_id, &body).await
         }
         "panels.delete" => {
-            let panel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let panel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.panels().delete(&panel_id).await?;
             Ok(Value::Null)
         }
         "panels.updateTarget" => {
-            let panel_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.panels().update_target(&panel_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let panel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.panels().update_target(&panel_id, &body).await
         }
         "users.get" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.users().get(&user_openid).await?;
             Ok(serde_json::to_value(result)?)
         }
         "users.sendStream" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let body: crate::models::StreamMessageRequest =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api.users().send_stream(&user_openid, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
@@ -1140,11 +860,9 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
         }
         "users.guilds" => {
             let before: Option<String> =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let after: Option<String> =
-                serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let limit: Option<u16> =
-                serde_json::from_value(args.get(2).cloned().unwrap_or(Value::Null))?;
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let after: Option<String> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let result = api
                 .users()
                 .guilds(before.as_deref(), after.as_deref(), limit)
@@ -1152,37 +870,28 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             Ok(serde_json::to_value(result)?)
         }
         "users.uploadFile" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.users().upload_file(&user_openid, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.users().upload_file(&user_openid, &body).await
         }
         "users.uploadPrepare" => {
-            let user_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.users().upload_prepare(&user_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.users().upload_prepare(&user_id, &body).await
         }
         "users.uploadPartFinish" => {
-            let user_id: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.users().upload_part_finish(&user_id, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let user_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.users().upload_part_finish(&user_id, &body).await
         }
         "users.sendStreamMessage" => {
-            let user_openid: String =
-                serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let body: Value = serde_json::from_value(args.get(1).cloned().unwrap_or(Value::Null))?;
-            let result = api.users().send_stream_message(&user_openid, &body).await?;
-            Ok(serde_json::to_value(result)?)
+            let user_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.users().send_stream_message(&user_openid, &body).await
         }
         "utility.generateUrlLink" => {
-            let body: Value = serde_json::from_value(args.first().cloned().unwrap_or(Value::Null))?;
-            let result = api.utility().generate_url_link(&body).await?;
-            Ok(serde_json::to_value(result)?)
+            let body: Value = args.next().unwrap_or(Value::Null);
+            api.utility().generate_url_link(&body).await
         }
         _ => Err(SdkError::InvalidInput("unknown API operation".into())),
     }

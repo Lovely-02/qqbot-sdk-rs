@@ -1,10 +1,10 @@
-use napi::{bindgen_prelude::*, threadsafe_function::ThreadsafeFunction};
+use napi::{Error, Result, bindgen_prelude::Buffer, threadsafe_function::ThreadsafeFunction};
 use napi_derive::napi;
 use qqbot_sdk_core::binding_api::{self, MediaTargetInput, sendable};
 use qqbot_sdk_core::{
-    Bot, BotMode, ClientConfig, EventRouter, GatewayClient, GatewayConfig, Intents,
+    Bot, BotMode, ClientConfig, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -86,19 +86,28 @@ impl NodeBot {
         }
         let router = EventRouter::new();
         let callback = Arc::new(callback);
-        router.on_raw(move |event, _| {
-            let callback = Arc::clone(&callback);
-            async move {
-                let payload = json!({
-                    "id": event.id, "name": event.name,
-                    "sequence": event.sequence.map(|value| value.to_string()), "data": event.data,
-                });
-                callback.call_async(Ok(payload.to_string())).await.map_err(|error| {
-                    qqbot_sdk_core::SdkError::InvalidInput(format!("Node event callback failed: {error}"))
-                })?;
-                Ok(())
-            }
-        }).await;
+        router
+            .on_raw(move |event, _| {
+                let callback = Arc::clone(&callback);
+                async move {
+                    let payload = Value::from_iter([
+                        ("id", Value::from(event.id)),
+                        ("name", Value::String(event.name)),
+                        (
+                            "sequence",
+                            Value::from(event.sequence.map(|value| value.to_string())),
+                        ),
+                        ("data", event.data),
+                    ]);
+                    callback
+                        .call_async(Ok(payload.to_string()))
+                        .await
+                        .map_err(|error| {
+                            SdkError::InvalidInput(format!("Node event callback failed: {error}"))
+                        })
+                }
+            })
+            .await;
         let mut config = GatewayConfig::for_bot(&self.client);
         if let Some(bits) = self.intents {
             config.intents = Intents::from_bits(u64::from(bits));

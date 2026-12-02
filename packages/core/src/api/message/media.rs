@@ -6,13 +6,20 @@ use crate::{
     models::{Media, Message, MessageRequest},
     segment::Sendable,
 };
+use bytes::Bytes;
+use futures_util::{StreamExt, TryStreamExt, stream};
 use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::future::Future;
+use std::{
+    future::{Future, ready},
+    ops::Range,
+};
 
 use crate::api::segment;
+
+const MD5_PREFIX_BYTES: usize = 10_002_432;
 
 impl MediaTarget<'_> {
     pub(in crate::api) fn upload_path(self, endpoint: &str) -> String {
@@ -59,22 +66,20 @@ impl<'a> MessageApi<'a> {
             return Err(SdkError::InvalidInput("上传文件不能为空".into()));
         }
         let file_name = format!("upload.{}", media_extension(file_type));
-        let md5 = hex::encode(Md5::digest(data));
-        let sha1 = {
-            use sha1::Digest as Sha1Digest;
-            let mut hasher = sha1::Sha1::new();
-            hasher.update(data);
-            hex::encode(hasher.finalize())
+        let md5 = Md5::digest(data);
+        let md5_10m = if data.len() > MD5_PREFIX_BYTES {
+            Md5::digest(&data[..MD5_PREFIX_BYTES])
+        } else {
+            md5
         };
-        let md5_10m = hex::encode(Md5::digest(&data[..data.len().min(10_002_432)]));
         let prepare_path = target.upload_path("upload_prepare");
         let prepare_body = json!({
             "file_type": file_type,
             "file_size": data.len().to_string(),
             "file_name": file_name,
-            "md5": md5,
-            "sha1": sha1,
-            "md5_10m": md5_10m,
+            "md5": hex::encode(md5),
+            "sha1": hex::encode(sha1::Sha1::digest(data)),
+            "md5_10m": hex::encode(md5_10m),
         });
         let prepare: UploadPrepareResponse = super::upload::UploadPolicy::from_config(None)?
             .run_locally_limited(|| {
@@ -82,30 +87,31 @@ impl<'a> MessageApi<'a> {
                     .request_json(Method::POST, &prepare_path, Some(&prepare_body))
             })
             .await?;
-        let ranges = prepare.ranges(data.len())?;
+        let ranges = part_ranges(prepare.parts, data.len())?;
         let policy = super::upload::UploadPolicy::from_config(prepare.upload_config.as_ref())?;
         let finish_path = target.upload_path("upload_part_finish");
-        use futures_util::{StreamExt, TryStreamExt, stream};
-        let uploads = ranges
-            .into_iter()
+        stream::iter(ranges)
             .map(|(part, range)| {
                 let finish_path = &finish_path;
                 let upload_id = &prepare.upload_id;
                 let policy = &policy;
                 async move {
                     let chunk = &data[range];
-                    policy
-                        .run(|| async {
-                            self.client
-                                .http
-                                .put(&part.presigned_url)
-                                .body(chunk.to_vec())
-                                .send()
-                                .await?
-                                .error_for_status()?;
-                            Ok(())
-                        })
-                        .await?;
+                    {
+                        let upload = Bytes::copy_from_slice(chunk);
+                        policy
+                            .run(|| async {
+                                self.client
+                                    .http()
+                                    .put(&part.presigned_url)
+                                    .body(upload.clone())
+                                    .send()
+                                    .await?
+                                    .error_for_status()?;
+                                Ok(())
+                            })
+                            .await?;
+                    }
                     let body = json!({
                         "upload_id": upload_id,
                         "part_index": part.index,
@@ -121,10 +127,8 @@ impl<'a> MessageApi<'a> {
                         .await
                 }
             })
-            .collect::<Vec<_>>();
-        stream::iter(uploads)
             .buffer_unordered(policy.concurrency)
-            .try_collect::<Vec<_>>()
+            .try_for_each(|()| ready(Ok(())))
             .await?;
         let path = target.upload_path("files");
         let body = json!({
@@ -305,30 +309,30 @@ fn media_extension(file_type: u8) -> &'static str {
     }
 }
 
-impl UploadPrepareResponse {
-    fn ranges(&self, data_len: usize) -> Result<Vec<(&UploadPart, std::ops::Range<usize>)>> {
-        let mut parts = self.parts.iter().collect::<Vec<_>>();
-        parts.sort_unstable_by_key(|part| part.index);
-        let mut offset = 0usize;
-        let mut ranges = Vec::with_capacity(parts.len());
-        for (index, part) in parts.into_iter().enumerate() {
-            if usize::try_from(part.index).ok() != Some(index)
-                || part.block_size == 0
-                || offset >= data_len
-            {
-                return Err(SdkError::InvalidInput("预上传分片序号或大小无效".into()));
-            }
-            let size = usize::try_from(part.block_size)
-                .map_err(|_| SdkError::InvalidInput("分片大小超出可表示范围".into()))?;
-            let end = offset.saturating_add(size).min(data_len);
-            ranges.push((part, offset..end));
-            offset = end;
+fn part_ranges(
+    mut parts: Vec<UploadPart>,
+    data_len: usize,
+) -> Result<Vec<(UploadPart, Range<usize>)>> {
+    parts.sort_unstable_by_key(|part| part.index);
+    let mut offset = 0usize;
+    let mut ranges = Vec::with_capacity(parts.len());
+    for (index, part) in parts.into_iter().enumerate() {
+        if usize::try_from(part.index).ok() != Some(index)
+            || part.block_size == 0
+            || offset >= data_len
+        {
+            return Err(SdkError::InvalidInput("预上传分片序号或大小无效".into()));
         }
-        if ranges.is_empty() || offset != data_len {
-            return Err(SdkError::InvalidInput(
-                "预上传分片总大小与文件大小不匹配".into(),
-            ));
-        }
-        Ok(ranges)
+        let size = usize::try_from(part.block_size)
+            .map_err(|_| SdkError::InvalidInput("分片大小超出可表示范围".into()))?;
+        let end = offset.saturating_add(size).min(data_len);
+        ranges.push((part, offset..end));
+        offset = end;
     }
+    if ranges.is_empty() || offset != data_len {
+        return Err(SdkError::InvalidInput(
+            "预上传分片总大小与文件大小不匹配".into(),
+        ));
+    }
+    Ok(ranges)
 }

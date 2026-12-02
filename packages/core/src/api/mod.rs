@@ -1,5 +1,7 @@
 //! QQ HTTP API 封装。
 
+use std::borrow::Cow;
+
 pub mod bot;
 pub mod channel;
 pub mod group;
@@ -24,8 +26,8 @@ pub use panel::PanelApi;
 pub use user::UserApi;
 pub use utility::UtilityApi;
 
-pub(crate) fn segment(value: &str) -> String {
-    urlencoding::encode(value).into_owned()
+pub(crate) fn segment(value: &str) -> Cow<'_, str> {
+    urlencoding::encode(value)
 }
 
 /// 构建查询参数列表，并省略未设置的参数。

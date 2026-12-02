@@ -27,7 +27,12 @@ class FakeQQ(BaseHTTPRequestHandler):
             self.reply(404, {"code": 404, "message": "unexpected request"})
 
     def do_DELETE(self):
-        if self.path == "/v2/users/user-1/messages/sent-1":
+        if self.path in {
+            "/v2/users/user-1/messages/sent-1",
+            "/v2/groups/group-1/messages/sent-1",
+            "/channels/channel-1/messages/sent-1?hidetip=true",
+            "/dms/guild-1/messages/sent-1?hidetip=false",
+        }:
             self.reply(204, {})
         else:
             self.reply(404, {"code": 404, "message": "unexpected request"})
@@ -70,9 +75,10 @@ class SdkTest(unittest.IsolatedAsyncioTestCase):
         cls.worker.join()
         cls.server.server_close()
 
-    def bot(self):
+    def bot(self, mode="public"):
         return Bot(
             "test-id", "test-secret",
+            mode=mode,
             api_base_url=f"http://127.0.0.1:{self.server.server_port}",
         )
 
@@ -82,11 +88,25 @@ class SdkTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(profile["username"], "测试机器人")
 
     async def test_send_private_reply(self):
-        user = self.bot().user("user-1")
-        self.assertEqual(user.id, "user-1")
-        response = await user.send("你好", msg_id="incoming")
-        self.assertEqual(response["id"], "sent-1")
-        self.assertEqual(response["content"], "你好")
+        for message in ("你好", {"content": "你好", "msg_id": "overridden"}):
+            with self.subTest(message=message):
+                user = self.bot().user("user-1")
+                self.assertEqual(user.id, "user-1")
+                response = await user.send(message, msg_id="incoming")
+                self.assertEqual(response["id"], "sent-1")
+                self.assertEqual(response["content"], "你好")
+
+    async def test_target_recall(self):
+        bot = self.bot(mode="private")
+        targets = (
+            (bot.user("user-1"), False),
+            (bot.group("group-1"), True),
+            (bot.channel("channel-1"), True),
+            (bot.direct("guild-1"), False),
+        )
+        for target, hide_tip in targets:
+            with self.subTest(target=target.id):
+                self.assertIsNone(await target.recall("sent-1", hide_tip=hide_tip))
 
     async def test_api_error_preserves_details(self):
         with self.assertRaises(ApiError) as raised:

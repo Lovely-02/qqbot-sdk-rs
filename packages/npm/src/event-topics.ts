@@ -82,3 +82,21 @@ export type SubscriptionEvents = {
 export function camelAlias(name: string): string {
 	return name.toLowerCase().replace(/_([a-z0-9])/g, (_, letter: string) => letter.toUpperCase())
 }
+
+type EventAlias = keyof SubscriptionEvents
+const noAliases: readonly EventAlias[] = Object.freeze([])
+const aliasesByEvent = new Map(Object.entries(eventTopics).map(([name, topic]) => {
+	const aliases = [camelAlias(name)]
+	let current: string = topic
+	while (true) {
+		aliases.push(current)
+		const separator = current.lastIndexOf('.')
+		if (separator === -1) break
+		current = current.slice(0, separator)
+	}
+	return [name, Object.freeze(aliases) as readonly EventAlias[]]
+}))
+
+export function eventAliases(name: string): readonly EventAlias[] {
+	return aliasesByEvent.get(name) ?? noAliases
+}
