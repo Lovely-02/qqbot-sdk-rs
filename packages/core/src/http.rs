@@ -60,7 +60,8 @@ mod tests {
         let error = decode_body::<Value>(
             StatusCode::OK,
             Some(&header),
-            br#"{"code":"3","err_code":"7","message":"rejected","trace_id":"body-trace","data":{"key":1}}"#,
+            br#"
+            {"code":"3","err_code":"7","message":"rejected","trace_id":"body-trace","data":{"key":1}}"#,
             EmptyBody::Null,
         ).unwrap_err();
         let SdkError::Api {
@@ -120,15 +121,16 @@ mod tests {
             decode_body::<Value>(StatusCode::OK, None, b"{", EmptyBody::Null),
             Err(SdkError::Serialization(_))
         ));
-        assert_eq!(
-            decode_body::<Value>(
-                StatusCode::OK,
-                None,
-                br#"{"code":0,"data":1}"#,
-                EmptyBody::Null
-            )
-            .unwrap(),
-            json!({ "code": 0, "data": 1 })
-        );
+        for body in [
+            json!({ "code": 0, "data": 1 }),
+            json!({ "code": 1, "message": { "id": 3 } }),
+            json!(["trace", {}, 7, "message", null]),
+        ] {
+            let bytes = serde_json::to_vec(&body).unwrap();
+            assert_eq!(
+                decode_body::<Value>(StatusCode::OK, None, &bytes, EmptyBody::Null).unwrap(),
+                body
+            );
+        }
     }
 }

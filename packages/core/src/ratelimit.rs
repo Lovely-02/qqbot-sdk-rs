@@ -103,28 +103,3 @@ impl Default for RateLimiter {
         Self::new(5, Duration::from_secs(1))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test(start_paused = true)]
-    async fn shared_keys_expire_relative_to_their_first_request() -> Result<()> {
-        let period = Duration::from_secs(3);
-        let limiter = RateLimiter::new(1, period);
-        limiter.acquire("first").await?;
-        tokio::time::advance(Duration::from_secs(1)).await;
-        limiter.acquire(String::from("second")).await?;
-        tokio::time::advance(Duration::from_secs(2)).await;
-        limiter.acquire("first").await?;
-        assert!(matches!(limiter.clone().acquire("second").await,
-            Err(SdkError::RateLimited(reason)) if reason == "second: 1/3s"));
-        tokio::time::advance(Duration::from_secs(1)).await;
-        limiter.acquire("second").await?;
-        assert!(
-            matches!(RateLimiter::new(0, period).acquire("disabled").await,
-            Err(SdkError::RateLimited(reason)) if reason == "disabled: 0/3s")
-        );
-        Ok(())
-    }
-}

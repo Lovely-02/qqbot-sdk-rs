@@ -1,4 +1,7 @@
-use super::{BotEvent, ListenerId, event_display_name, event_log, subscription::NamedHandlers};
+use super::{
+    BotEvent, ListenerId, event_display_name, event_log,
+    subscription::{NamedHandler, NamedHandlers},
+};
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
@@ -250,35 +253,30 @@ impl EventRouter {
         }
         // Bot 订阅同时适用于独立创建的网关路由器和 Webhook 路由器。
         let bot_router = event.router();
-        let named = self.named.read().await.snapshot();
-        let bot_named = if Arc::ptr_eq(&self.named, &bot_router.named) {
-            None
-        } else {
-            Some(bot_router.named.read().await.snapshot())
-        };
-        if !named.is_empty() || bot_named.as_ref().is_some_and(|other| !other.is_empty()) {
-            for name in super::topics::subscription_names(&event.name) {
-                let local = named.get(name).map(|group| (self, group));
-                let bot = bot_named
-                    .as_ref()
-                    .and_then(|groups| groups.get(name))
-                    .map(|group| (bot_router, group));
-                for (router, group) in local.into_iter().chain(bot) {
-                    for handler in group.iter() {
-                        match handler.claim_once() {
-                            Some(false) => continue,
-                            Some(true) => {
-                                router.off(handler.id).await;
-                            }
-                            None => {}
-                        }
-                        if let Err(error) = async { handler.call(event.clone()).await }
-                            .instrument(span.clone())
-                            .await
-                        {
-                            Self::handle_dispatch_error(policy, &mut first_error, error)?;
-                        }
+        let mut matched = Vec::new();
+        self.snapshot_named(&event.name, &mut matched).await;
+        if !Arc::ptr_eq(&self.named, &bot_router.named) {
+            let local_count = matched.len();
+            bot_router.snapshot_named(&event.name, &mut matched).await;
+            if local_count != 0 && local_count != matched.len() {
+                // 稳定排序保证同一主题先执行当前路由器，再执行 Bot 路由器。
+                matched.sort_by_key(|(priority, _, _)| *priority);
+            }
+        }
+        for (_, router, group) in matched {
+            for handler in group.iter() {
+                match handler.claim_once() {
+                    Some(false) => continue,
+                    Some(true) => {
+                        router.off(handler.id).await;
                     }
+                    None => {}
+                }
+                if let Err(error) = async { handler.call(event.clone()).await }
+                    .instrument(span.clone())
+                    .await
+                {
+                    Self::handle_dispatch_error(policy, &mut first_error, error)?;
                 }
             }
         }
@@ -288,6 +286,23 @@ impl EventRouter {
             "事件处理完成（调试详情）"
         );
         first_error.map_or(Ok(()), Err)
+    }
+
+    async fn snapshot_named<'a>(
+        &'a self,
+        event: &str,
+        matched: &mut Vec<(usize, &'a Self, HandlerList<NamedHandler>)>,
+    ) {
+        let registrations = self.named.read().await;
+        let groups = registrations.by_name();
+        if groups.is_empty() {
+            return;
+        }
+        for (priority, name) in super::topics::subscription_names(event).enumerate() {
+            if let Some(group) = groups.get(name) {
+                matched.push((priority, self, Arc::clone(group)));
+            }
+        }
     }
 
     fn handle_dispatch_error(

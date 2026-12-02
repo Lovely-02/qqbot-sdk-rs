@@ -1,6 +1,8 @@
+mod upload;
+
 use napi::{
-    Env, Error, Result,
-    bindgen_prelude::{Buffer, BufferSlice, PromiseRaw},
+    Env, Error, Result, Unknown,
+    bindgen_prelude::{Buffer, FromNapiValue, PromiseRaw},
     threadsafe_function::ThreadsafeFunction,
 };
 use napi_derive::napi;
@@ -124,13 +126,15 @@ impl NodeBot {
     pub fn upload_media<'env>(
         &self,
         env: &'env Env,
-        target: Value,
-        file_type: Value,
-        data: BufferSlice<'_>,
+        #[napi(ts_arg_type = "any")] target: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] file_type: Unknown<'_>,
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
         srv_send_msg: bool,
     ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
+        let target = Value::from_unknown(target)?;
+        let file_type = Value::from_unknown(file_type)?;
         let client = Arc::clone(&self.client);
-        let data = data.to_vec().into();
         env.spawn_future(async move {
             let target = MediaTargetInput::parse(target).map_err(js_error)?;
             let file_type = serde_json::from_value(file_type).map_err(js_error)?;
@@ -153,13 +157,16 @@ impl NodeBot {
     pub fn send_media<'env>(
         &self,
         env: &'env Env,
-        target: Value,
-        file_type: Value,
-        data: BufferSlice<'_>,
-        message: Value,
+        #[napi(ts_arg_type = "any")] target: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] file_type: Unknown<'_>,
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] message: Unknown<'_>,
     ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
+        let target = Value::from_unknown(target)?;
+        let file_type = Value::from_unknown(file_type)?;
+        let message = Value::from_unknown(message)?;
         let client = Arc::clone(&self.client);
-        let data = data.to_vec().into();
         env.spawn_future(async move {
             let target = MediaTargetInput::parse(target).map_err(js_error)?;
             let file_type = serde_json::from_value(file_type).map_err(js_error)?;
@@ -184,10 +191,10 @@ impl NodeBot {
         env: &'env Env,
         file_name: String,
         content_type: String,
-        data: BufferSlice<'_>,
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
     ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
         let client = Arc::clone(&self.client);
-        let data = data.to_vec().into();
         env.spawn_future(async move {
             let result = client
                 .api()

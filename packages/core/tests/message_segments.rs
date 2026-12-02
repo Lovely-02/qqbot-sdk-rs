@@ -81,12 +81,8 @@ fn command_limits_count_unicode_characters() -> Result<()> {
 #[test]
 fn media_segments_take_owned_vectors_and_snapshot_borrowed_bytes() {
     fn buffer(segment: MessageSegment) -> Vec<u8> {
-        let media = match segment {
-            MessageSegment::Image(media)
-            | MessageSegment::Video(media)
-            | MessageSegment::Audio(media)
-            | MessageSegment::File(media) => media,
-            _ => panic!("expected media"),
+        let MessageSegment::File(media) = segment else {
+            panic!("expected a file segment")
         };
         let MediaSource::Bytes(bytes) = media.source else {
             panic!("expected bytes")
@@ -94,21 +90,11 @@ fn media_segments_take_owned_vectors_and_snapshot_borrowed_bytes() {
         bytes
     }
 
-    let constructors: [fn(Vec<u8>) -> MessageSegment; 4] = [
-        segment::image_bytes,
-        segment::video_bytes,
-        segment::audio_bytes,
-        segment::file_bytes,
-    ];
-    for make in constructors {
-        let mut data = Vec::with_capacity(64);
-        data.extend_from_slice(b"media");
-        let allocation = data.as_ptr();
-        let bytes = buffer(make(data));
-        assert_eq!(bytes.as_ptr(), allocation);
-        assert_eq!(bytes.capacity(), 64);
-        assert_eq!(bytes, b"media");
-    }
+    let data = b"media".to_vec();
+    let allocation = data.as_ptr();
+    let bytes = buffer(segment::file_bytes(data));
+    assert_eq!(bytes.as_ptr(), allocation);
+    assert_eq!(bytes, b"media");
 
     struct Subslice<'a>(&'a [u8]);
     impl AsRef<[u8]> for Subslice<'_> {

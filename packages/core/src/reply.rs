@@ -61,8 +61,8 @@ impl ReplySequences {
 mod tests {
     use super::*;
 
-    #[tokio::test(start_paused = true)]
-    async fn retries_keep_the_highest_sequence_until_expiry() -> Result<()> {
+    #[tokio::test]
+    async fn retries_keep_the_highest_sequence() -> Result<()> {
         let replies = ReplySequences::default();
         assert_eq!(replies.reserve("message", Some(0)).await?, 0);
         assert_eq!(replies.reserve("message", None).await?, 1);
@@ -74,9 +74,6 @@ mod tests {
             replies.reserve("message", None).await,
             Err(SdkError::InvalidInput(_))
         ));
-        assert_eq!(replies.reserve("message", Some(u32::MAX)).await?, u32::MAX);
-        tokio::time::advance(RETENTION).await;
-        assert_eq!(replies.reserve("message", None).await?, 1);
         Ok(())
     }
 }

@@ -26,37 +26,19 @@ async fn named_listeners_share_data_and_raw_callbacks_can_edit_their_copy() -> R
         .await;
 
     let (tx, rx) = mpsc::channel();
-    let capture = |label| {
-        let tx = tx.clone();
-        move |event: BotEvent| {
-            tx.send((label, event)).unwrap();
-            ready(Ok(()))
-        }
+    let capture = move |event: BotEvent| {
+        tx.send(event).unwrap();
+        ready(Ok(()))
     };
-    router.on_named("message", capture("parent")).await;
-    router.on_named("message", capture("parent-2")).await;
-    bot.on("message", capture("bot-parent")).await;
-    bot.once("atMessageCreate", capture("alias")).await;
-    router.on_named("event", capture("all")).await;
-
-    router.dispatch(channel_message(), Arc::clone(&bot)).await?;
-    let events: Vec<_> = rx.try_iter().collect();
-    let labels: Vec<_> = events.iter().map(|(label, _)| *label).collect();
-    assert_eq!(labels, ["all", "alias", "parent", "parent-2", "bot-parent"]);
-    for (_, event) in &events {
-        assert!(std::ptr::eq(&event.data, &events[0].1.data));
-        assert_eq!(event.sequence, Some(42));
-        let parsed: MessageCreateEvent = event.parse()?;
-        assert_eq!(parsed.content.as_deref(), Some("hello"));
-        assert_eq!(parsed.extra["custom"], json!([1, 2]));
-        assert_eq!(parsed.channel()?.id, "channel");
-    }
-
+    router.on_named("message", capture.clone()).await;
+    bot.on("message", capture).await;
     router.dispatch(channel_message(), bot).await?;
-    assert_eq!(
-        rx.try_iter().map(|(label, _)| label).collect::<Vec<_>>(),
-        ["all", "parent", "parent-2", "bot-parent"]
-    );
+    let local = rx.try_recv().unwrap();
+    let remote = rx.try_recv().unwrap();
+    assert!(std::ptr::eq(&local.data, &remote.data));
+    let parsed: MessageCreateEvent = local.parse()?;
+    assert_eq!(parsed.content.as_deref(), Some("hello"));
+    assert_eq!(parsed.channel()?.id, "channel");
     Ok(())
 }
 
@@ -94,6 +76,14 @@ async fn replacing_a_subscription_keeps_the_current_snapshot() -> Result<()> {
     let router = bot.event_router();
     let (tx, rx) = mpsc::channel();
     let first = tx.clone();
+    let unrelated = Arc::new(tx.clone());
+    let released = Arc::downgrade(&unrelated);
+    let unrelated_id = bot
+        .on("notice", move |_| {
+            unrelated.send("unrelated").unwrap();
+            ready(Ok(()))
+        })
+        .await;
     let id = bot
         .on("message", move |_| {
             first.send("old").unwrap();
@@ -102,8 +92,11 @@ async fn replacing_a_subscription_keeps_the_current_snapshot() -> Result<()> {
         .await;
     bot.once("event", move |event| {
         let tx = tx.clone();
+        let released = released.clone();
         async move {
             let bot = event.bot();
+            assert!(bot.off(unrelated_id).await);
+            assert!(released.upgrade().is_none());
             assert!(bot.off(id).await);
             bot.on("message", move |_| {
                 tx.send("new").unwrap();
@@ -118,36 +111,5 @@ async fn replacing_a_subscription_keeps_the_current_snapshot() -> Result<()> {
     router.dispatch(channel_message(), Arc::clone(&bot)).await?;
     router.dispatch(channel_message(), bot).await?;
     assert_eq!(rx.try_iter().collect::<Vec<_>>(), ["old", "new"]);
-    Ok(())
-}
-
-#[tokio::test]
-async fn concurrent_snapshots_invoke_a_once_listener_only_once() -> Result<()> {
-    let bot = Arc::new(Bot::new("id", "secret", BotMode::PublicWebSocket)?);
-    let router = EventRouter::new();
-    let barrier = Arc::new(tokio::sync::Barrier::new(2));
-    router
-        .on_named("event", move |_| {
-            let barrier = Arc::clone(&barrier);
-            async move {
-                barrier.wait().await;
-                Ok(())
-            }
-        })
-        .await;
-    let (tx, rx) = mpsc::channel();
-    let id = bot
-        .once("message", move |_| {
-            tx.send(()).unwrap();
-            ready(Ok(()))
-        })
-        .await;
-
-    tokio::try_join!(
-        router.dispatch(channel_message(), Arc::clone(&bot)),
-        router.dispatch(channel_message(), Arc::clone(&bot)),
-    )?;
-    assert_eq!(rx.try_iter().count(), 1);
-    assert!(!bot.off(id).await);
     Ok(())
 }

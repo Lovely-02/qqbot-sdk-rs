@@ -38,7 +38,7 @@ type HandlersByName = BTreeMap<Arc<str>, HandlerList<NamedHandler>>;
 
 #[derive(Default)]
 pub(super) struct NamedHandlers {
-    by_name: Arc<HandlersByName>,
+    by_name: HandlersByName,
     names_by_id: HashMap<ListenerId, Arc<str>>,
 }
 
@@ -50,13 +50,13 @@ impl NamedHandlers {
         callback: impl Fn(BotEvent) -> HandlerFuture + Send + Sync + 'static,
     ) -> ListenerId {
         let id = ListenerId(NEXT_LISTENER_ID.fetch_add(1, Ordering::Relaxed));
-        let groups = Arc::make_mut(&mut self.by_name);
-        let name = groups
+        let name = self
+            .by_name
             .get_key_value(name.as_str())
             .map(|(name, _)| Arc::clone(name))
             .unwrap_or_else(|| Arc::from(name));
         self.names_by_id.insert(id, Arc::clone(&name));
-        Arc::make_mut(groups.entry(name).or_default()).push(Arc::new(NamedHandler {
+        Arc::make_mut(self.by_name.entry(name).or_default()).push(Arc::new(NamedHandler {
             id,
             callback: Box::new(callback),
             once_claimed: once.then(AtomicBool::default),
@@ -68,7 +68,7 @@ impl NamedHandlers {
         let Some(name) = self.names_by_id.remove(&id) else {
             return false;
         };
-        if let Entry::Occupied(mut entry) = Arc::make_mut(&mut self.by_name).entry(name) {
+        if let Entry::Occupied(mut entry) = self.by_name.entry(name) {
             if entry.get().len() == 1 {
                 entry.remove();
             } else {
@@ -78,8 +78,8 @@ impl NamedHandlers {
         true
     }
 
-    pub(super) fn snapshot(&self) -> Arc<HandlersByName> {
-        Arc::clone(&self.by_name)
+    pub(super) fn by_name(&self) -> &HandlersByName {
+        &self.by_name
     }
 }
 

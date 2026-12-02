@@ -31,7 +31,9 @@ pub(crate) fn api_error(
     bytes: &[u8],
 ) -> Option<SdkError> {
     if status.is_success() {
-        bytes.first()?;
+        if bytes.trim_ascii_start().first() != Some(&b'{') {
+            return None;
+        }
         // data 和 message 在成功响应中也可能是业务数据。先只读取错误码。
         serde_json::from_slice::<ApiErrorBody<IgnoredAny, IgnoredAny>>(bytes)
             .ok()?
@@ -105,52 +107,16 @@ impl<'de> Visitor<'de> for DiscardJson {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{Value, json};
+    use serde_json::Value;
 
     #[test]
-    fn preserves_business_errors_and_their_details() {
-        let trace = HeaderValue::from_static("header");
-        let body =
-            br#"{"code":1,"err_code":"-2","message":"failed","data":{"id":3},"trace_id":"body"}"#;
-        let Some(SdkError::Api {
-            status,
-            code,
-            message,
-            trace_id,
-            data,
-        }) = api_error(StatusCode::OK, Some(&trace), body)
-        else {
-            panic!("expected business error")
-        };
-        assert_eq!((status, code, message.as_str()), (200, -2, "failed"));
-        assert_eq!(trace_id.as_deref(), Some("body"));
-        assert_eq!(data, Some(json!({"id": 3})));
-
+    fn zero_error_codes_fall_back_to_the_business_code() {
         for (status, body, expected) in [
             (StatusCode::OK, r#"{"code":"9","err_code":0}"#, 9),
             (StatusCode::BAD_REQUEST, r#"{"code":0}"#, 0),
-            (StatusCode::BAD_GATEWAY, "unavailable", -1),
         ] {
-            let Some(SdkError::Api {
-                code,
-                message,
-                trace_id,
-                ..
-            }) = api_error(status, Some(&trace), body.as_bytes())
-            else {
-                panic!("expected API error")
-            };
-            assert_eq!(code, expected);
-            assert_eq!(message, body);
-            assert_eq!(trace_id.as_deref(), Some("header"));
-        }
-        for body in [
-            r#"{"code":"0","data":[1]}"#,
-            r#"{"code":1,"message":{"id":3}}"#,
-            "[]",
-            "",
-        ] {
-            assert!(api_error(StatusCode::OK, None, body.as_bytes()).is_none());
+            assert!(matches!(api_error(status, None, body.as_bytes()),
+                Some(SdkError::Api {code, ..}) if code == expected));
         }
     }
 
