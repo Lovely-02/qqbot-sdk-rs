@@ -1,5 +1,5 @@
 import { createApi, type BotApi } from './api';
-import { parseUploadSource, readMaterialSource } from './upload-source';
+import { parseMediaSource, readMaterialSource } from './upload-source';
 export type { UploadSource } from './upload-source';
 export type { BotApi, MediaTarget } from './api';
 import { EventEmitter } from 'node:events';
@@ -86,15 +86,15 @@ export class Bot extends EventEmitter<BotEvents> {
       },
       {
         uploadMedia: async (target, fileType, source, sendMessage) => {
-          const parsed = parseUploadSource(source);
-          return parsed instanceof URL
-            ? this.api.messages.uploadMediaUrl(target, fileType, parsed.href, sendMessage)
+          const parsed = parseMediaSource(source);
+          return typeof parsed === 'string'
+            ? this.api.messages.uploadMediaUrl(target, fileType, parsed, sendMessage)
             : this.#native.uploadMedia(target, fileType, parsed, sendMessage);
         },
         sendMedia: async (target, fileType, source, message) => {
-          const parsed = parseUploadSource(source);
-          return parsed instanceof URL
-            ? this.api.messages.sendMediaUrl(target, fileType, parsed.href, message)
+          const parsed = parseMediaSource(source);
+          return typeof parsed === 'string'
+            ? this.api.messages.sendMediaUrl(target, fileType, parsed, message)
             : this.#native.sendMedia(target, fileType, parsed, message);
         },
       },
