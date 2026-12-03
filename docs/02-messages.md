@@ -186,7 +186,7 @@ async fn main() -> Result<()> {
 
 `segment::file(path)` 和 `segment::file_bytes(data)` 对应官方 `file_type=4`，只适用于单聊和群聊。
 
-`image_bytes`、`video_bytes`、`audio_bytes` 和 `file_bytes` 直接接管传入的 `Vec<u8>`。传入字节切片时，消息段保存一份独立副本。
+`image_bytes`、`video_bytes`、`audio_bytes` 和 `file_bytes` 直接接管 `Vec<u8>` 或 `String` 的缓冲区，其中 `String` 按 UTF-8 字节上传。持有 `Box<[u8]>` 时可传入 `data.into_vec()` 复用缓冲区。传入字节切片时，消息段保存一份独立副本。
 
 ## 输入状态通知 ⌨️ 🌸
 

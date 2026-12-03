@@ -79,7 +79,7 @@ fn command_limits_count_unicode_characters() -> Result<()> {
 }
 
 #[test]
-fn media_segments_take_owned_vectors_and_snapshot_borrowed_bytes() {
+fn media_segments_reuse_owned_buffers_and_snapshot_borrowed_bytes() {
     fn buffer(segment: MessageSegment) -> Vec<u8> {
         let MessageSegment::File(media) = segment else {
             panic!("expected a file segment")
@@ -90,11 +90,17 @@ fn media_segments_take_owned_vectors_and_snapshot_borrowed_bytes() {
         bytes
     }
 
-    let data = b"media".to_vec();
-    let allocation = data.as_ptr();
-    let bytes = buffer(segment::file_bytes(data));
-    assert_eq!(bytes.as_ptr(), allocation);
-    assert_eq!(bytes, b"media");
+    let content = "媒体\0";
+    let data = content.as_bytes().to_vec();
+    let text = String::from(content);
+    for (allocation, segment) in [
+        (data.as_ptr(), segment::file_bytes(data)),
+        (text.as_ptr(), segment::file_bytes(text)),
+    ] {
+        let bytes = buffer(segment);
+        assert_eq!(bytes.as_ptr(), allocation);
+        assert_eq!(bytes, content.as_bytes());
+    }
 
     struct Subslice<'a>(&'a [u8]);
     impl AsRef<[u8]> for Subslice<'_> {

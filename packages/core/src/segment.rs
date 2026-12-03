@@ -89,17 +89,21 @@ pub enum Sendable {
 impl Sendable {
     pub(crate) fn build<'a, M: Into<Self> + 'a>(message: M) -> Result<BuiltMessage<'a>> {
         // 显式转成 Sendable 时要保留快照。直接发送请求引用时跳过这次克隆。
-        // 其余类型走调用方的 Into<Sendable>，包括带借用的自定义类型。
         if typeid::of::<M>() == TypeId::of::<&MessageRequest>() {
             // SAFETY: MessageRequest 本身没有生命周期参数，因此匹配的 M 只能是
             // &'r MessageRequest。M: 'a 保证 'r: 'a，这里只复制共享引用。
             let request = unsafe { *std::ptr::from_ref(&message).cast::<&'a MessageRequest>() };
             return Ok(BuiltMessage::request(Cow::Borrowed(request)));
         }
-        match message.into() {
-            Self::Request(request) => Ok(BuiltMessage::request(Cow::Owned(*request))),
-            Self::Segments(segments) => MessageBuilder::new().build_parts(segments),
-        }
+        let request = match castaway::cast!(message, String) {
+            // 直接发送纯文本时省去只含一个 Text 消息段的 Vec。
+            Ok(text) => MessageRequest::text(text),
+            Err(message) => match message.into() {
+                Self::Request(request) => *request,
+                Self::Segments(segments) => return MessageBuilder::new().build_parts(segments),
+            },
+        };
+        Ok(BuiltMessage::request(Cow::Owned(request)))
     }
 }
 
@@ -634,7 +638,11 @@ fn media_location(file_type: u8, file: impl Into<String>) -> MessageSegment {
 }
 
 fn media_bytes(file_type: u8, data: impl AsRef<[u8]>) -> MessageSegment {
-    let bytes = castaway::cast!(data, Vec<u8>).unwrap_or_else(|data| data.as_ref().to_vec());
+    let bytes = castaway::match_type!(data, {
+        Vec<u8> as bytes => bytes,
+        String as text => text.into_bytes(),
+        data => data.as_ref().to_vec(),
+    });
     let media = MediaSegment {
         file_type,
         source: MediaSource::Bytes(bytes),
