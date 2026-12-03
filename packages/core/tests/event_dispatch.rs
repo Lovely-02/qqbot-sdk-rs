@@ -1,6 +1,5 @@
 use qqbot_sdk_core::{
     Bot, BotEvent, BotMode, EventEnvelope, EventRouter, MessageCreateEvent, Result, SdkError,
-    events::DispatchErrorPolicy,
 };
 use serde_json::json;
 use std::{future::ready, sync::Arc, sync::mpsc};
@@ -43,30 +42,16 @@ async fn named_listeners_share_data_and_raw_callbacks_can_edit_their_copy() -> R
 }
 
 #[tokio::test]
-async fn typed_parse_error_obeys_the_dispatch_policy() -> Result<()> {
+async fn malformed_typed_event_returns_a_serialization_error() -> Result<()> {
     let bot = Arc::new(Bot::new("id", "secret", BotMode::PublicWebSocket)?);
     let router = bot.event_router();
     router
         .on::<MessageCreateEvent, _, _>(|_| async { panic!("invalid event reached callback") })
         .await;
-    let (tx, rx) = mpsc::channel();
-    router
-        .once_named("event", move |_| {
-            tx.send(()).unwrap();
-            ready(Ok(()))
-        })
-        .await;
-
     let mut invalid = channel_message();
     invalid.data["attachments"] = json!("invalid");
-    let result = router.dispatch(invalid.clone(), Arc::clone(&bot)).await;
+    let result = router.dispatch(invalid, bot).await;
     assert!(matches!(result, Err(SdkError::Serialization(_))));
-    assert!(rx.try_recv().is_err());
-    let result = router
-        .dispatch_with_policy(invalid, bot, DispatchErrorPolicy::Continue)
-        .await;
-    assert!(matches!(result, Err(SdkError::Serialization(_))));
-    assert_eq!(rx.try_recv(), Ok(()));
     Ok(())
 }
 

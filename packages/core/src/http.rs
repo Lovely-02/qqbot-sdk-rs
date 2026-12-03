@@ -55,38 +55,25 @@ mod tests {
     use serde_json::{Value, json};
 
     #[test]
-    fn business_errors_on_success_preserve_code_data_and_trace_id() {
+    fn business_errors_on_success_preserve_details_for_objects_and_positional_arrays() {
         let header = HeaderValue::from_static("header-trace");
-        let error = decode_body::<Value>(
-            StatusCode::OK,
-            Some(&header),
-            br#"
-            {"code":"3","err_code":"7","message":"rejected","trace_id":"body-trace","data":{"key":1}}"#,
-            EmptyBody::Null,
-        ).unwrap_err();
-        let SdkError::Api {
-            status,
-            code,
-            message,
-            trace_id,
-            data,
-        } = error
-        else {
-            panic!("expected a business error, got {error:?}");
-        };
-        assert_eq!(status, 200);
-        assert_eq!(code, 7);
-        assert_eq!(message, "rejected");
-        assert_eq!(trace_id.as_deref(), Some("body-trace"));
-        assert_eq!(data, Some(json!({ "key": 1 })));
-    }
-
-    #[test]
-    fn positional_business_errors_on_success_preserve_code_and_details() {
-        let header = HeaderValue::from_static("header");
         for (body, expected_code, expected_trace) in [
-            (r#" ["trace",{"id":3},7,"message",null]"#, 7, "trace"),
-            (r#"[ null,{"id":3},7,"message","-2"]"#, -2, "header"),
+            (
+                r#" {"code":"3","err_code":"7","message":"rejected","trace_id":"body-trace","data":{"key":1}}"#,
+                7,
+                "body-trace",
+            ),
+            (
+                r#"{"code":"9","err_code":0,"message":"rejected","data":{"key":1}}"#,
+                9,
+                "header-trace",
+            ),
+            (
+                r#" ["body-trace",{"key":1},7,"rejected",null]"#,
+                7,
+                "body-trace",
+            ),
+            (r#"[ null,{"key":1},3,"rejected","-2"]"#, -2, "header-trace"),
         ] {
             let error = decode_body::<Value>(
                 StatusCode::OK,
@@ -106,36 +93,38 @@ mod tests {
                 panic!("expected a business error, got {error:?}");
             };
             assert_eq!(code, expected_code);
-            assert_eq!(message, "message");
+            assert_eq!(message, "rejected");
             assert_eq!(trace_id.as_deref(), Some(expected_trace));
-            assert_eq!(data, Some(json!({ "id": 3 })));
+            assert_eq!(data, Some(json!({ "key": 1 })));
         }
     }
 
     #[test]
-    fn plain_http_errors_use_the_response_and_header() {
+    fn http_errors_use_the_response_and_header() {
         let header = HeaderValue::from_static("header-trace");
-        let error = decode_body::<Value>(
-            StatusCode::BAD_GATEWAY,
-            Some(&header),
-            b"upstream unavailable",
-            EmptyBody::Null,
-        )
-        .unwrap_err();
-        let SdkError::Api {
-            status,
-            code,
-            message,
-            trace_id,
-            ..
-        } = error
-        else {
-            panic!("expected an HTTP API error, got {error:?}");
-        };
-        assert_eq!(status, 502);
-        assert_eq!(code, -1);
-        assert_eq!(message, "upstream unavailable");
-        assert_eq!(trace_id.as_deref(), Some("header-trace"));
+        for (body, expected_code) in [("upstream unavailable", -1), (r#"{"code":0}"#, 0)] {
+            let error = decode_body::<Value>(
+                StatusCode::BAD_GATEWAY,
+                Some(&header),
+                body.as_bytes(),
+                EmptyBody::Null,
+            )
+            .unwrap_err();
+            let SdkError::Api {
+                status,
+                code,
+                message,
+                trace_id,
+                ..
+            } = error
+            else {
+                panic!("expected an HTTP API error, got {error:?}");
+            };
+            assert_eq!(status, 502);
+            assert_eq!(code, expected_code);
+            assert_eq!(message, body);
+            assert_eq!(trace_id.as_deref(), Some("header-trace"));
+        }
     }
 
     #[test]

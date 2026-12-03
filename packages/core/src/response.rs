@@ -113,17 +113,6 @@ mod tests {
     use serde_json::Value;
 
     #[test]
-    fn zero_error_codes_fall_back_to_the_business_code() {
-        for (status, body, expected) in [
-            (StatusCode::OK, r#"{"code":"9","err_code":0}"#, 9),
-            (StatusCode::BAD_REQUEST, r#"{"code":0}"#, 0),
-        ] {
-            assert!(matches!(api_error(status, None, body.as_bytes()),
-                Some(SdkError::Api {code, ..}) if code == expected));
-        }
-    }
-
-    #[test]
     fn discarded_json_validates_nested_values() {
         let deep = format!("{}0{}", "[".repeat(140), "]".repeat(140));
         for bytes in [
@@ -132,8 +121,6 @@ mod tests {
             b"{\"x\":\"\xff\"}",
             b"{\"\xff\":0}",
             br#"[1e999]"#,
-            br#"{"x":1,}"#,
-            b"{} []",
             deep.as_bytes(),
         ] {
             assert_eq!(

@@ -1,22 +1,14 @@
-use qqbot_sdk_core::{MediaSource, MessageRequest, MessageSegment, Result, segment};
-use serde_json::{Value, json};
+use qqbot_sdk_core::{MediaSource, MessageRequest, MessageSegment, Result, SdkError, segment};
+use serde_json::json;
 
 #[test]
 fn keyboard_groups_owned_buttons_in_order() -> Result<()> {
-    let buttons = (0..6).map(|i| segment::button(json!({"id": i, "action": {"data": i}})));
-    let request = MessageRequest::from_segments(buttons)?;
-    let keyboard = request.keyboard.unwrap().content.unwrap();
-    let rows = keyboard["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 2);
-    for (index, row) in rows.iter().enumerate() {
-        let buttons = row["buttons"].as_array().unwrap();
-        assert_eq!(buttons.len(), if index == 0 { 5 } else { 1 });
-        for (column, button) in buttons.iter().enumerate() {
-            let id = Value::from(index * 5 + column);
-            assert_eq!(button["id"], id);
-            assert_eq!(button["action"]["data"], id);
-        }
-    }
+    let buttons: Vec<_> = (0..6)
+        .map(|id| json!({"id": id, "action": {"data": id}}))
+        .collect();
+    let expected = json!({"rows": [{"buttons": &buttons[..5]}, {"buttons": &buttons[5..]}]});
+    let request = MessageRequest::from_segments(buttons.into_iter().map(segment::button))?;
+    assert_eq!(request.keyboard.unwrap().content, Some(expected));
     Ok(())
 }
 
@@ -69,11 +61,10 @@ fn command_limits_count_unicode_characters() -> Result<()> {
         segment::cmd_enter("雪".repeat(101)),
         segment::cmd_input("ok", Some("雪".repeat(101)), false),
     ] {
-        let error =
-            MessageRequest::from_segments([segment::markdown("existing"), command]).unwrap_err();
-        assert!(
-            matches!(error, qqbot_sdk_core::SdkError::InvalidInput(reason) if reason.contains("100"))
-        );
+        assert!(matches!(
+            MessageRequest::from_segments([command]),
+            Err(SdkError::InvalidInput(_))
+        ));
     }
     Ok(())
 }

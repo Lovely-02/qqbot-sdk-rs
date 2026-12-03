@@ -128,8 +128,8 @@ mod tests {
         }))?;
         for request in [MessageRequest::default(), populated] {
             assert_eq!(
-                serde_json::to_vec(&RequestBody::from(&request))?,
-                serde_json::to_vec(&request)?
+                serde_json::to_value(RequestBody::from(&request))?,
+                serde_json::to_value(&request)?
             );
         }
         Ok(())
@@ -137,22 +137,21 @@ mod tests {
 
     #[test]
     fn markdown_verification_serializes_the_override_once() -> crate::Result<()> {
-        for source in [
-            json!({"content": "hello", "params": [1, 2]}),
-            json!({"content": "hello", "params": [1, 2], "force_verify_image_resource": "old"}),
+        for (mut source, flag) in [
+            (json!({"content": "hello"}), true),
+            (
+                json!({"params": [1, 2], "force_verify_image_resource": true}),
+                false,
+            ),
         ] {
-            for flag in [true, false] {
-                let markdown = Markdown::WithVerification(source.as_object().unwrap(), flag);
-                let encoded = serde_json::to_string(&markdown)?;
-                assert_eq!(
-                    encoded.matches("\"force_verify_image_resource\":").count(),
-                    1
-                );
-                assert_eq!(
-                    serde_json::from_str::<Value>(&encoded)?,
-                    json!({"content": "hello", "params": [1, 2], "force_verify_image_resource": flag})
-                );
-            }
+            let markdown = Markdown::WithVerification(source.as_object().unwrap(), flag);
+            let encoded = serde_json::to_string(&markdown)?;
+            assert_eq!(
+                encoded.matches("\"force_verify_image_resource\":").count(),
+                1
+            );
+            source["force_verify_image_resource"] = json!(flag);
+            assert_eq!(serde_json::from_str::<Value>(&encoded)?, source);
         }
         Ok(())
     }
