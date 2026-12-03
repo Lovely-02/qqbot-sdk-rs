@@ -74,13 +74,15 @@ jobs:
         run: |
           rustup update stable --no-self-update
           rustup default stable
-      - name: 🔍 检查三端 API 绑定
+      - name: 🔍 检查 API 绑定与事件主题
         if: github.event_name == 'pull_request'
         run: |
           rustup component add rustfmt
           python3 packages/npm/scripts/generate-api.py --check
       - name: 🔧 检查 Rust workspace 编译
         run: cargo check --workspace --all-targets --locked
+      - name: 🧪 运行 Rust 测试
+        run: cargo test --workspace --locked
 
   publish:
     name: 🦀 发布 Cargo 包

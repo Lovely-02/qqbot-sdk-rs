@@ -2,7 +2,8 @@ use bytes::Bytes;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
-use qqbot_sdk_core::{Bot, BotMode, ClientConfig, binding_api, binding_webhook};
+use qqbot_sdk_core::binding_webhook::BindingWebhook;
+use qqbot_sdk_core::{Bot, BotMode, ClientConfig, binding_api};
 
 use crate::bridge::{extract_upload_bytes, future_response, sdk_error, value_from_python};
 use crate::gateway::PythonGateway;
@@ -11,7 +12,7 @@ use crate::target::{PythonTarget, PythonUser, TargetKind};
 #[pyclass(name = "Bot", module = "qqbot_sdk_python._native")]
 pub(super) struct PythonBot {
     client: Bot,
-    secret: String,
+    webhook: Option<BindingWebhook>,
     gateway: PythonGateway,
 }
 
@@ -48,10 +49,15 @@ impl PythonBot {
         if let Some(url) = api_base_url {
             config.api_base_url = url;
         }
-        let client = Bot::with_config(app_id, app_secret.clone(), config).map_err(sdk_error)?;
+        let webhook = mode
+            .is_webhook()
+            .then(|| BindingWebhook::new(app_secret.clone()))
+            .transpose()
+            .map_err(sdk_error)?;
+        let client = Bot::with_config(app_id, app_secret, config).map_err(sdk_error)?;
         Ok(Self {
             client,
-            secret: app_secret,
+            webhook,
             gateway: PythonGateway::new(intents),
         })
     }
@@ -156,10 +162,11 @@ impl PythonBot {
         signature: &str,
         body: &[u8],
     ) -> PyResult<Bound<'py, PyAny>> {
-        if !self.client.mode().is_webhook() {
-            return Err(PyValueError::new_err("Bot must use webhook mode"));
-        }
-        let response = binding_webhook::webhook(&self.secret, timestamp, signature, body)
+        let response = self
+            .webhook
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("Bot must use webhook mode"))?
+            .handle(timestamp, signature, body)
             .map_err(sdk_error)?;
         Ok(pythonize::pythonize(py, &response)?)
     }

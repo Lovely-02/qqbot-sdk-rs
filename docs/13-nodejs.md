@@ -113,7 +113,9 @@ bot.on('system.resumed', () => console.log('会话已恢复'))
 | `interaction.create`                                                            | 互动事件                   |
 | `system.online`、`system.resumed`                                               | READY／RESUMED             |
 
-表格中的 `/` 表示多个可选后缀，例如 `notice.friend.increase` 和 `notice.friend.decrease`。完整映射见 [event-topics.ts](../packages/npm/src/event-topics.ts)。所有这些官方名称、camelCase 别名和分层主题都有 TypeScript 提示；消息主题的 `e.reply` 为必有方法，通知与请求的 `e.reply` 为可选方法。
+表格中的 `/` 表示多个可选后缀，例如 `notice.friend.increase` 和 `notice.friend.decrease`。TypeScript 会提示官方名称、camelCase 别名和分层主题。消息主题的 `e.reply` 为必有方法，通知与请求的 `e.reply` 为可选方法。完整映射见 [Rust 事件主题表](../packages/core/src/events/topics.rs)。
+
+更新 Rust 的 `EVENT_TOPICS` 后，在仓库根目录运行 `python packages/npm/scripts/generate-api.py`，同步更新 Node.js 的事件主题表。
 
 `GROUP_AT_MESSAGE_CREATE` 和 `GROUP_MESSAGE_CREATE` 统一触发 `message.group`，然后触发 `message`；需要区分官方来源时可读取 `e.name`。
 

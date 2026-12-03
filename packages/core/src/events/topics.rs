@@ -4,7 +4,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-/// 官方事件与分层订阅主题的映射。与 Node.js 包保持一致。
+/// 官方事件与分层订阅主题的映射。Node.js 的主题表由此生成。
 pub const EVENT_TOPICS: &[(&str, &str)] = &[
     ("GROUP_AT_MESSAGE_CREATE", "message.group"),
     ("GROUP_MESSAGE_CREATE", "message.group"),

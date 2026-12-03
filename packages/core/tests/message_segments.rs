@@ -1,4 +1,6 @@
-use qqbot_sdk_core::{MediaSource, MessageRequest, MessageSegment, Result, SdkError, segment};
+use qqbot_sdk_core::{
+    Media, MediaSource, MessageRequest, MessageSegment, Result, SdkError, segment,
+};
 use serde_json::json;
 
 #[test]
@@ -67,6 +69,36 @@ fn command_limits_count_unicode_characters() -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[test]
+fn rejects_conflicting_segments_in_either_order() {
+    let markdown = segment::markdown("text");
+    let command = segment::cmd_enter("/ping");
+    for segments in [
+        [markdown.clone(), command.clone()],
+        [command, markdown.clone()],
+        [markdown.clone(), markdown],
+    ] {
+        assert!(matches!(
+            MessageRequest::from_segments(segments),
+            Err(SdkError::InvalidInput(reason)) if reason.contains("一个 Markdown")
+        ));
+    }
+
+    let uploaded = MessageSegment::Media(Media::default());
+    let pending = segment::image_bytes(b"image");
+    for segments in [
+        [pending.clone(), uploaded.clone()],
+        [uploaded.clone(), pending.clone()],
+        [pending.clone(), pending],
+        [uploaded.clone(), uploaded],
+    ] {
+        assert!(matches!(
+            MessageRequest::from_segments(segments),
+            Err(SdkError::InvalidInput(reason)) if reason.contains("一个富媒体")
+        ));
+    }
 }
 
 #[test]

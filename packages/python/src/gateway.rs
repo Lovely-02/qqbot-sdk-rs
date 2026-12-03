@@ -1,4 +1,3 @@
-use std::future;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -7,10 +6,9 @@ use std::sync::{
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio as py_tokio;
-use qqbot_sdk_core::{
-    Bot, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError, binding_event,
-};
-use tokio::sync::watch;
+use qqbot_sdk_core::binding_event::{self, BindingEvent};
+use qqbot_sdk_core::{Bot, EventRouter, GatewayClient, GatewayConfig, Intents, Result, SdkError};
+use tokio::sync::{Mutex, OwnedMutexGuard, oneshot, watch};
 
 use crate::bridge::{BotError, sdk_error};
 
@@ -57,17 +55,16 @@ impl PythonGateway {
                 return Ok(completed);
             }
             let router = EventRouter::new();
+            let bridge = Arc::new(CallbackBridge {
+                event_loop,
+                callback,
+                shutdown: shutdown.clone(),
+                slot: Arc::new(Mutex::new(())),
+            });
             binding_event::subscribe(&router, move |event| {
-                let result = Python::attach(|py| -> PyResult<()> {
-                    let event = pythonize::pythonize(py, &event)?;
-                    event_loop
-                        .bind(py)
-                        .call_method1("call_soon_threadsafe", (callback.bind(py), event))?;
-                    Ok(())
-                });
-                future::ready(result.map_err(|error| {
-                    SdkError::InvalidInput(format!("Python event callback failed: {error}"))
-                }))
+                let bridge = Arc::clone(&bridge);
+                let event = CallbackBridge::pythonize(event);
+                async move { bridge.deliver(event?).await }
             })
             .await;
             let mut config = GatewayConfig::for_bot(&client);
@@ -84,5 +81,80 @@ impl PythonGateway {
 
     pub(super) fn stop(&self) {
         self.shutdown.send_replace(true);
+    }
+}
+
+struct CallbackBridge {
+    event_loop: Py<PyAny>,
+    callback: Py<PyAny>,
+    shutdown: watch::Receiver<bool>,
+    slot: Arc<Mutex<()>>,
+}
+
+impl CallbackBridge {
+    fn pythonize(event: BindingEvent<'_>) -> Result<Py<PyAny>> {
+        Python::attach(|py| pythonize::pythonize(py, &event).map(Bound::unbind)).map_err(|error| {
+            SdkError::InvalidInput(format!("Python event conversion failed: {error}"))
+        })
+    }
+
+    async fn deliver(&self, event: Py<PyAny>) -> Result<()> {
+        // The asyncio handle owns this slot, so a reconnect cannot queue a second callback
+        // while the previous dispatcher has been dropped and its handle is still pending.
+        let slot = Arc::clone(&self.slot).lock_owned().await;
+        if *self.shutdown.borrow() {
+            return Ok(());
+        }
+        let (completed, delivery) = oneshot::channel();
+        Python::attach(|py| -> PyResult<()> {
+            let scheduled = Py::new(
+                py,
+                ScheduledCallback {
+                    pending: Some(PendingCallback {
+                        completed,
+                        shutdown: self.shutdown.clone(),
+                        _slot: slot,
+                    }),
+                },
+            )?;
+            self.event_loop.bind(py).call_method1(
+                "call_soon_threadsafe",
+                (scheduled, self.callback.bind(py), event),
+            )?;
+            Ok(())
+        })
+        .map_err(|error| {
+            SdkError::InvalidInput(format!("Python event callback failed: {error}"))
+        })?;
+        delivery.await.map_err(|_| {
+            SdkError::InvalidInput("Python event loop dropped a scheduled callback".into())
+        })
+    }
+}
+
+struct PendingCallback {
+    completed: oneshot::Sender<()>,
+    shutdown: watch::Receiver<bool>,
+    _slot: OwnedMutexGuard<()>,
+}
+
+#[pyclass]
+struct ScheduledCallback {
+    pending: Option<PendingCallback>,
+}
+
+#[pymethods]
+impl ScheduledCallback {
+    fn __call__(&mut self, callback: &Bound<'_, PyAny>, event: &Bound<'_, PyAny>) -> PyResult<()> {
+        let Some(pending) = self.pending.take() else {
+            return Ok(());
+        };
+        if *pending.shutdown.borrow() || pending.completed.is_closed() {
+            return Ok(());
+        }
+        let result = callback.call1((event,));
+        // Let asyncio report callback exceptions while allowing the Rust dispatcher to continue.
+        let _ = pending.completed.send(());
+        result.map(|_| ())
     }
 }

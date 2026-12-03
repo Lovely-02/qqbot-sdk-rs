@@ -2,12 +2,13 @@
 
 use super::{
     MediaTarget, MessageApi, MessageTarget, RequestBody, decode_or_read_media, file_url_path,
-    is_http_url,
+    into_media_bytes, is_http_url,
+    validation::{Attachment, normalize_request},
 };
 use crate::{
     error::{Result, SdkError},
     models::{Media, MediaUploadRequest, Message, MessageRequest},
-    segment::Sendable,
+    segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use bytes::Bytes;
 use md5::{Digest, Md5};
@@ -31,6 +32,24 @@ impl MediaTarget<'_> {
 }
 
 impl<'a> MessageApi<'a> {
+    pub(super) async fn upload_segment(
+        &self,
+        target: MediaTarget<'_>,
+        media: MediaSegment,
+    ) -> Result<Media> {
+        match media.source {
+            MediaSource::Location(location) if is_http_url(&location) => {
+                self.upload_media_url(target, media.file_type, &location, false)
+                    .await
+            }
+            source => {
+                let data = into_media_bytes(source).await?;
+                self.upload_media_bytes(target, media.file_type, data.into(), false)
+                    .await
+            }
+        }
+    }
+
     /// 类型化富媒体上传，保留 file_name、file_data 等官方字段。
     ///
     /// # 错误
@@ -235,7 +254,8 @@ impl<'a> MessageApi<'a> {
         let request = Self::build_media_message(message, "send_media", "上传数据")?;
         self.send_with_media(
             target,
-            request,
+            RequestBody::from(request.as_ref()),
+            false,
             self.upload_media(target, file_type, data, false),
         )
         .await
@@ -255,7 +275,8 @@ impl<'a> MessageApi<'a> {
         let request = Self::build_media_message(message, "send_media", "上传数据")?;
         self.send_with_media(
             target,
-            request,
+            RequestBody::from(request.as_ref()),
+            false,
             self.upload_media_bytes(target, file_type, data, false),
         )
         .await
@@ -275,7 +296,8 @@ impl<'a> MessageApi<'a> {
         let request = Self::build_media_message(message, "send_media_url", "上传地址")?;
         self.send_with_media(
             target,
-            request,
+            RequestBody::from(request.as_ref()),
+            false,
             self.upload_media_url(target, file_type, url, false),
         )
         .await
@@ -286,35 +308,52 @@ impl<'a> MessageApi<'a> {
         operation: &str,
         source: &str,
     ) -> Result<Cow<'m, MessageRequest>> {
-        let built = Sendable::build(message)?;
-        if built.raw.is_some() {
-            return Err(SdkError::InvalidInput(format!(
+        match Sendable::build(message)? {
+            BuiltMessage::Raw(_) => Err(SdkError::InvalidInput(format!(
                 "raw 不支持 {operation}，请直接发送原生请求体"
-            )));
+            ))),
+            BuiltMessage::Structured {
+                request,
+                pending_media,
+                ..
+            } => {
+                if pending_media.is_some() || request.media.is_some() {
+                    return Err(SdkError::InvalidInput(format!(
+                        "{operation} 已经接收{source}，不要再传入图片、视频、音频或富媒体消息段"
+                    )));
+                }
+                Ok(request)
+            }
         }
-        if built.media.is_some() || built.request.media.is_some() {
-            return Err(SdkError::InvalidInput(format!(
-                "{operation} 已经接收{source}，不要再传入图片、视频、音频或富媒体消息段"
-            )));
-        }
-        Ok(built.request)
     }
 
-    async fn send_with_media(
+    pub(super) async fn send_with_media(
         &self,
         target: MediaTarget<'_>,
-        request: Cow<'_, MessageRequest>,
+        mut body: RequestBody<'_>,
+        channel_only_content: bool,
         upload: impl Future<Output = Result<Media>>,
     ) -> Result<Message> {
-        let media = upload.await?;
-        let mut body = RequestBody::from(request.as_ref());
-        body.media = Some(&media);
-        body.msg_type = Some(7);
         let target = match target {
             MediaTarget::C2c(id) => MessageTarget::C2c(id),
             MediaTarget::Group(id) => MessageTarget::Group(id),
         };
-        self.send_request(target, body, false).await
+        body.msg_type = Some(7);
+        normalize_request(
+            target,
+            channel_only_content,
+            Attachment::PendingMedia,
+            &mut body,
+        )?;
+        let media = upload.await?;
+        self.send_request(
+            target,
+            RequestBody {
+                media: Some(&media),
+                ..body
+            },
+        )
+        .await
     }
 }
 

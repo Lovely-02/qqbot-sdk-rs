@@ -30,6 +30,8 @@ async fn main() -> Result<()> {
 
 `segment::raw(json!({...}))` 可以直接发送完整原生请求体，详见下文“原生字段直传”。
 
+一条消息最多包含一个 Markdown 或指令消息段。需要组合内容和指令时，请把标签写入同一个 Markdown 段。富媒体消息也只接受一个富媒体段。
+
 | 消息段                                        | 接口作用                | 适用范围                              |
 | --------------------------------------------- | ----------------------- | ------------------------------------- |
 | `segment::text`                               | 普通文本                | 单聊、群聊、频道、频道私信            |
@@ -179,6 +181,8 @@ async fn main() -> Result<()> {
 ```
 
 `file_type` 按官方定义为 `1` 图片、`2` 视频、`3` 语音、`4` 文件。频道本地图片使用 `multipart/form-data` 的 `file_image`；单聊和群聊本地文件使用官方分片上传流程。
+
+SDK 会先校验消息的字段组合，再读取和上传富媒体。
 
 `messages().upload_media_with(target, &MediaUploadRequest)` 提供类型化上传入口，包含官方 `file_type/url/srv_send_msg/upload_id/file_name/file_data` 六个字段；`upload_media_request(target, &Value)` 保留原始对象入口。`file_data` 对应小文件直传（平台限制 5 MB 内），原样发送调用方提供的字符串；大文件继续使用分片上传。
 

@@ -6,7 +6,7 @@ use crate::{Result, SdkError};
 use serde_json::Value;
 
 /// 在发送时将便捷字段写入 markdown 对象。
-pub(super) fn apply_force_verify_image_resource(request: &mut RequestBody<'_>) -> Result<()> {
+fn apply_force_verify_image_resource(request: &mut RequestBody<'_>) -> Result<()> {
     if let Some(force_verify) = request.force_verify_image_resource
         && let Some(Markdown::Original(value)) = &request.markdown
     {
@@ -36,10 +36,17 @@ pub(super) fn set_reply_ids<'a, T: From<&'a str>>(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Attachment {
+    None,
+    PendingMedia,
+    ChannelFile,
+}
+
 pub(super) fn normalize_request(
     target: MessageTarget<'_>,
     channel_only_content: bool,
-    has_file_image: bool,
+    attachment: Attachment,
     request: &mut RequestBody<'_>,
 ) -> Result<()> {
     if let Some(card) = &request.card {
@@ -89,6 +96,7 @@ pub(super) fn normalize_request(
             "msg_seq 只能与 msg_id 一起使用".into(),
         ));
     }
+    let has_media = request.media.is_some() || attachment == Attachment::PendingMedia;
     match target {
         MessageTarget::C2c(_) => {
             if channel_only_content {
@@ -111,7 +119,7 @@ pub(super) fn normalize_request(
                     "force_verify_image_resource 只能与 Markdown 消息一起使用".into(),
                 ));
             }
-            let Some(primary) = primary_type(request) else {
+            let Some(primary) = primary_type(request, has_media) else {
                 return Err(SdkError::InvalidInput(
                     "单聊消息必须且只能包含 content、markdown、ark、input_notify、media、card 之一"
                         .into(),
@@ -149,7 +157,7 @@ pub(super) fn normalize_request(
             if request.input_notify.is_some()
                 && (request.content.is_some()
                     || request.markdown.is_some()
-                    || request.media.is_some()
+                    || has_media
                     || request.keyboard.is_some())
             {
                 return Err(SdkError::InvalidInput(
@@ -188,7 +196,7 @@ pub(super) fn normalize_request(
                     "force_verify_image_resource 只能与 Markdown 消息一起使用".into(),
                 ));
             }
-            let Some(primary) = primary_type(request) else {
+            let Some(primary) = primary_type(request, has_media) else {
                 return Err(SdkError::InvalidInput(
                     "群聊消息必须且只能包含 content、markdown、ark、media、card 之一".into(),
                 ));
@@ -219,7 +227,7 @@ pub(super) fn normalize_request(
                 ));
             }
             if request.card.is_some()
-                || request.media.is_some()
+                || has_media
                 || request.input_notify.is_some()
                 || request.is_wakeup.is_some()
             {
@@ -232,24 +240,17 @@ pub(super) fn normalize_request(
                     "频道 keyboard 必须与 Markdown 一起发送".into(),
                 ));
             }
-            if request.markdown.is_some()
-                && (has_file_image
-                    || request.content.is_some()
-                    || request.embed.is_some()
-                    || request.ark.is_some()
-                    || request.image.is_some())
-            {
+            let has_other_content = attachment == Attachment::ChannelFile
+                || request.content.is_some()
+                || request.embed.is_some()
+                || request.ark.is_some()
+                || request.image.is_some();
+            if request.markdown.is_some() && has_other_content {
                 return Err(SdkError::InvalidInput(
                     "频道 Markdown 只能与 keyboard 组合，不能同时携带其他内容".into(),
                 ));
             }
-            if !has_file_image
-                && request.content.is_none()
-                && request.embed.is_none()
-                && request.ark.is_none()
-                && request.image.is_none()
-                && request.markdown.is_none()
-            {
+            if !has_other_content && request.markdown.is_none() {
                 return Err(SdkError::InvalidInput(
                     "频道消息必须包含 content、embed、ark、image 或 markdown".into(),
                 ));
@@ -259,16 +260,16 @@ pub(super) fn normalize_request(
             request.msg_seq = None;
         }
     }
-    Ok(())
+    apply_force_verify_image_resource(request)
 }
 
-fn primary_type(request: &RequestBody<'_>) -> Option<u8> {
+fn primary_type(request: &RequestBody<'_>, has_media: bool) -> Option<u8> {
     let mut types = [
         request.content.as_ref().map(|_| 0),
         request.markdown.as_ref().map(|_| 2),
         request.ark.as_ref().map(|_| 3),
         request.input_notify.as_ref().map(|_| 6),
-        request.media.as_ref().map(|_| 7),
+        has_media.then_some(7),
         request.card.as_ref().map(|_| 8),
     ]
     .into_iter()
@@ -279,7 +280,7 @@ fn primary_type(request: &RequestBody<'_>) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MessageTarget, RequestBody, normalize_request};
+    use super::{Attachment, MessageTarget, RequestBody, normalize_request};
     use crate::{Ark, InputNotify, MessageRequest, SdkError};
 
     #[test]
@@ -293,12 +294,12 @@ mod tests {
                 ..MessageRequest::default()
             };
             let mut request = RequestBody::from(&input);
-            normalize_request(target, false, false, &mut request).unwrap();
+            normalize_request(target, false, Attachment::None, &mut request).unwrap();
             assert_eq!(request.msg_type, Some(3));
 
             request.msg_type = Some(0);
             assert!(
-                matches!(normalize_request(target, false, false, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("msg_type 与消息内容字段不匹配"))
+                matches!(normalize_request(target, false, Attachment::None, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("msg_type 与消息内容字段不匹配"))
             );
         }
     }
@@ -313,16 +314,27 @@ mod tests {
             ..MessageRequest::default()
         };
         let mut request = RequestBody::from(&input);
-        normalize_request(MessageTarget::C2c("user"), false, false, &mut request).unwrap();
+        normalize_request(
+            MessageTarget::C2c("user"),
+            false,
+            Attachment::None,
+            &mut request,
+        )
+        .unwrap();
         assert_eq!(request.msg_type, Some(6));
         assert!(matches!(
-            normalize_request(MessageTarget::Group("group"), false, false, &mut request),
+            normalize_request(
+                MessageTarget::Group("group"),
+                false,
+                Attachment::None,
+                &mut request
+            ),
             Err(SdkError::InvalidInput(_))
         ));
 
         request.content = Some("extra");
         assert!(
-            matches!(normalize_request(MessageTarget::C2c("user"), false, false, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("必须且只能包含"))
+            matches!(normalize_request(MessageTarget::C2c("user"), false, Attachment::None, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("必须且只能包含"))
         );
     }
 }

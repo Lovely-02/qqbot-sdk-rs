@@ -53,12 +53,11 @@ asyncio.run(main())
 
 分组和方法由共享核心生成。修改核心 API 后，在仓库根目录运行 `python3 packages/npm/scripts/generate-api.py` 更新 Rust 分发、TypeScript 声明和 Python 方法。
 
-网关模式下使用 `await bot.run(callback)` 接收事件，调用 `bot.stop()` 结束。每个实例可启动一次。普通同步回调在 asyncio 循环中执行。Webhook 模式下，`bot.handle_webhook(timestamp, signature, raw_body)` 验证原始字节，返回 `response` 和可选的 `event`。HTTP 处理器应把 `response` 写回 QQ。
+网关模式下使用 `await bot.run(callback)` 接收事件，调用 `bot.stop()` 结束。每个实例可启动一次。同步回调在 asyncio 循环中按顺序执行，每次回调结束后才派发下一条事件。回调异常由 asyncio 的异常处理器报告，停止后会跳过尚未开始的回调。Webhook 模式下，`bot.handle_webhook(timestamp, signature, raw_body)` 验证原始字节，返回 `response` 和可选的 `event`。HTTP 处理器应把 `response` 写回 QQ。
 
 请求失败会抛出 `BotError`。平台业务错误是其子类 `ApiError`，提供 `status`、`code`、`message`、`trace_id` 和 `data`。无效参数会抛出 `ValueError`。
 
 `Bot(..., api_base_url=...)` 可接入测试服务器。鉴权请求会把 App ID 和 App Secret 发送到该地址。
-
 
 ## 发布到 PyPI
 
@@ -66,13 +65,13 @@ asyncio.run(main())
 
 首次发布前，在 PyPI 的 [Publishing 页面](https://pypi.org/manage/account/publishing/) 添加 pending Trusted Publisher。使用以下配置。
 
-| 字段 | 值 |
-| --- | --- |
-| PyPI 项目名 | `qqbot-sdk-python` |
-| GitHub owner | `Lovely-02` |
-| Repository | `qqbot-sdk-rs` |
-| Workflow name | `release.yml` |
-| Environment name | `pypi` |
+| 字段             | 值                 |
+| ---------------- | ------------------ |
+| PyPI 项目名      | `qqbot-sdk-python` |
+| GitHub owner     | `Lovely-02`        |
+| Repository       | `qqbot-sdk-rs`     |
+| Workflow name    | `release.yml`      |
+| Environment name | `pypi`             |
 
 在 GitHub 仓库的 Settings → Environments 中创建 `pypi` 环境，并将允许部署的分支设为 `main`。工作流通过 GitHub OIDC 获取上传权限，无需配置 PyPI API Token。
 

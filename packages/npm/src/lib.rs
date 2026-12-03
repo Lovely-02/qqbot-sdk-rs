@@ -7,6 +7,7 @@ use napi::{
 };
 use napi_derive::napi;
 use qqbot_sdk_core::binding_api::{self, MediaTargetInput, sendable};
+use qqbot_sdk_core::binding_webhook::BindingWebhook;
 use qqbot_sdk_core::{
     Bot, BotMode, ClientConfig, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError,
     binding_event,
@@ -37,7 +38,7 @@ pub struct NodeBot {
     intents: Option<u32>,
     started: AtomicBool,
     shutdown: watch::Sender<bool>,
-    secret: String,
+    webhook: Option<BindingWebhook>,
 }
 
 #[napi]
@@ -65,8 +66,13 @@ impl NodeBot {
             config.api_base_url = url;
         }
         let (shutdown, _) = watch::channel(false);
+        let webhook = mode
+            .is_webhook()
+            .then(|| BindingWebhook::new(options.app_secret.clone()))
+            .transpose()
+            .map_err(js_error)?;
         Ok(Self {
-            secret: options.app_secret.clone(),
+            webhook,
             client: Arc::new(
                 Bot::with_config(options.app_id, options.app_secret, config).map_err(js_error)?,
             ),
@@ -209,10 +215,10 @@ impl NodeBot {
     /// 原始请求体必须保持字节不变，验签成功后才返回事件。
     #[napi]
     pub fn webhook(&self, timestamp: String, signature: String, body: Buffer) -> Result<Value> {
-        if !self.client.mode().is_webhook() {
-            return Err(Error::from_reason("Bot must use webhook mode"));
-        }
-        qqbot_sdk_core::binding_webhook::webhook(&self.secret, &timestamp, &signature, &body)
+        self.webhook
+            .as_ref()
+            .ok_or_else(|| Error::from_reason("Bot must use webhook mode"))?
+            .handle(&timestamp, &signature, &body)
             .map_err(js_error)
     }
 

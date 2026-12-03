@@ -1,7 +1,11 @@
+import asyncio
+import base64
+import hashlib
 import json
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 from qqbot_sdk_python import ApiError, Bot, BotError
 
@@ -23,8 +27,39 @@ class FakeQQ(BaseHTTPRequestHandler):
             self.reply(200, {"id": "bot-1", "username": "测试机器人"})
         elif self.path == "/users/@me/guilds?limit=20":
             self.reply(200, [{"id": "guild-1", "name": "example"}])
+        elif self.path == "/gateway":
+            self.reply(200, {"url": f"ws://127.0.0.1:{self.server.server_port}/events"})
+        elif self.path == "/events":
+            self.send_gateway_events()
         else:
             self.reply(404, {"code": 404, "message": "unexpected request"})
+
+    def send_gateway_events(self):
+        challenge = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        accepted = base64.b64encode(hashlib.sha1(challenge.encode()).digest()).decode()
+        self.protocol_version = "HTTP/1.1"
+        self.send_response(101)
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Sec-WebSocket-Accept", accepted)
+        self.end_headers()
+
+        frames = (
+            {"op": 10, "d": {"heartbeat_interval": 60_000}},
+            {"op": 0, "t": "READY", "s": 1, "d": {"session_id": "test"}},
+            {"op": 0, "t": "TEST_EVENT", "s": 2, "d": {}},
+            {"op": 0, "t": "TEST_EVENT", "s": 3, "d": {}},
+        )
+        for frame in frames:
+            payload = json.dumps(frame).encode()
+            self.wfile.write(bytes((0x81, len(payload))) + payload)
+
+        self.connection.settimeout(5)
+        try:
+            while self.connection.recv(4096):
+                pass
+        except (TimeoutError, ConnectionError):
+            pass
 
     def do_DELETE(self):
         if self.path in {
@@ -154,6 +189,46 @@ class SdkTest(unittest.IsolatedAsyncioTestCase):
             await webhook.run(lambda event: None)
         with self.assertRaises(BotError):
             webhook.handle_webhook("123", "invalid", b"{}")
+
+    async def test_gateway_waits_for_python_callback_and_skips_pending_on_stop(self):
+        bot = self.bot()
+        loop = asyncio.get_running_loop()
+        event_thread = threading.get_ident()
+        scheduled = asyncio.Queue()
+        received, reported = [], []
+        failure = RuntimeError("callback failure")
+        call_soon_threadsafe = loop.call_soon_threadsafe
+
+        def callback(event):
+            received.append((event["sequence"], threading.get_ident()))
+            if event["sequence"] == "1":
+                raise failure
+
+        def hold_callbacks(function, *args, context=None):
+            if function is callback or (args and args[0] is callback):
+                return call_soon_threadsafe(scheduled.put_nowait, (function, *args))
+            return call_soon_threadsafe(function, *args, context=context)
+
+        loop.set_exception_handler(lambda _, context: reported.append(context["exception"]))
+        with patch.object(loop, "call_soon_threadsafe", hold_callbacks):
+            running = bot.run(callback)
+            try:
+                first = await asyncio.wait_for(scheduled.get(), 3)
+                with self.assertRaises(asyncio.TimeoutError):
+                    await asyncio.wait_for(scheduled.get(), 0.1)
+                loop.call_soon(*first)
+                second = await asyncio.wait_for(scheduled.get(), 3)
+                loop.call_soon(*second)
+                pending = await asyncio.wait_for(scheduled.get(), 3)
+            finally:
+                bot.stop()
+                await asyncio.wait_for(running, 3)
+
+            loop.call_soon(*pending)
+            await asyncio.sleep(0)
+
+        self.assertEqual(received, [("1", event_thread), ("2", event_thread)])
+        self.assertEqual(reported, [failure])
 
     def test_invalid_input(self):
         with self.assertRaises(ValueError):

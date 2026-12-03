@@ -150,19 +150,22 @@ impl From<&str> for Sendable {
     }
 }
 
-pub(crate) struct BuiltMessage<'a> {
-    pub raw: Option<Value>,
-    pub request: Cow<'a, MessageRequest>,
-    pub media: Option<MediaSegment>,
-    pub channel_only_content: bool,
+// 请求保存在枚举内，避免直接发送纯文本时为请求额外分配内存。
+#[allow(clippy::large_enum_variant)]
+pub(crate) enum BuiltMessage<'a> {
+    Raw(Value),
+    Structured {
+        request: Cow<'a, MessageRequest>,
+        pending_media: Option<MediaSegment>,
+        channel_only_content: bool,
+    },
 }
 
 impl<'a> BuiltMessage<'a> {
     fn request(request: Cow<'a, MessageRequest>) -> Self {
-        Self {
-            raw: None,
+        Self::Structured {
             request,
-            media: None,
+            pending_media: None,
             channel_only_content: false,
         }
     }
@@ -173,7 +176,7 @@ impl<'a> BuiltMessage<'a> {
 pub struct MessageBuilder {
     request: MessageRequest,
     buttons: Vec<Value>,
-    media: Option<MediaSegment>,
+    pending_media: Option<MediaSegment>,
     channel_only_content: bool,
 }
 
@@ -185,24 +188,24 @@ impl MessageBuilder {
     /// 构建无需上传的消息请求。
     ///
     /// # 错误
-    /// 消息段包含待上传富媒体或 raw 请求体时返回 `SdkError::InvalidInput`，需直接通过 `send_*` 发送。
+    /// 消息段冲突时返回 `SdkError::InvalidInput`。待上传富媒体或 raw 请求体需直接通过 `send_*` 发送。
     pub fn build<I, S>(self, segments: I) -> Result<MessageRequest>
     where
         I: IntoIterator<Item = S>,
         S: Into<MessageSegment>,
     {
-        let built = self.build_parts(segments.into_iter().map(Into::into))?;
-        if built.raw.is_some() {
-            return Err(SdkError::InvalidInput(
+        match self.build_parts(segments.into_iter().map(Into::into))? {
+            BuiltMessage::Raw(_) => Err(SdkError::InvalidInput(
                 "raw 不能转换为 MessageRequest，请直接交给 send/reply 发送".into(),
-            ));
-        }
-        if built.media.is_some() {
-            return Err(SdkError::InvalidInput(
+            )),
+            BuiltMessage::Structured {
+                pending_media: Some(_),
+                ..
+            } => Err(SdkError::InvalidInput(
                 "图片、视频、音频或文件消息段需要通过 send_* 方法发送，以便 SDK 自动上传".into(),
-            ));
+            )),
+            BuiltMessage::Structured { request, .. } => Ok(request.into_owned()),
         }
-        Ok(built.request.into_owned())
     }
 
     pub(crate) fn build_parts(
@@ -220,12 +223,7 @@ impl MessageBuilder {
                 if !body.is_object() {
                     return Err(SdkError::InvalidInput("raw 必须接收 JSON 对象".into()));
                 }
-                return Ok(BuiltMessage {
-                    raw: Some(body),
-                    request: Cow::Owned(MessageRequest::default()),
-                    media: None,
-                    channel_only_content: false,
-                });
+                return Ok(BuiltMessage::Raw(body));
             }
             self.push(first)?;
             for segment in segments {
@@ -233,10 +231,9 @@ impl MessageBuilder {
             }
         }
         self.finish_buttons();
-        Ok(BuiltMessage {
-            raw: None,
+        Ok(BuiltMessage::Structured {
             request: Cow::Owned(self.request),
-            media: self.media,
+            pending_media: self.pending_media,
             channel_only_content: self.channel_only_content,
         })
     }
@@ -320,8 +317,7 @@ impl MessageBuilder {
                 self.request.event_id = event_id;
             }
             MessageSegment::Markdown(markdown) => {
-                self.request.markdown = Some(markdown);
-                self.request.msg_type = Some(2);
+                self.set_markdown(|| markdown)?;
             }
             MessageSegment::InputNotify(input_notify) => {
                 self.request.input_notify = Some(input_notify);
@@ -339,6 +335,7 @@ impl MessageBuilder {
                 self.request.embed = Some(embed);
             }
             MessageSegment::Media(media) => {
+                self.ensure_media_slot()?;
                 self.request.media = Some(media);
                 self.request.msg_type = Some(7);
             }
@@ -346,14 +343,19 @@ impl MessageBuilder {
             | MessageSegment::Video(media)
             | MessageSegment::Audio(media)
             | MessageSegment::File(media) => {
-                if self.media.is_some() || self.request.media.is_some() {
-                    return Err(SdkError::InvalidInput(
-                        "一条消息只能包含一个待上传的富媒体消息段".into(),
-                    ));
-                }
-                self.media = Some(media);
+                self.ensure_media_slot()?;
+                self.pending_media = Some(media);
                 self.request.msg_type = Some(7);
             }
+        }
+        Ok(())
+    }
+
+    fn ensure_media_slot(&self) -> Result<()> {
+        if self.pending_media.is_some() || self.request.media.is_some() {
+            return Err(SdkError::InvalidInput(
+                "一条消息只能包含一个富媒体消息段".into(),
+            ));
         }
         Ok(())
     }
@@ -390,12 +392,17 @@ impl MessageBuilder {
                 "指令 text 必须为 1–100 字符，show 最多 100 字符".into(),
             ));
         }
+        self.set_markdown(|| Value::from_iter([("content", tag())]))
+    }
+
+    fn set_markdown(&mut self, markdown: impl FnOnce() -> Value) -> Result<()> {
         if self.request.markdown.is_some() {
             return Err(SdkError::InvalidInput(
-                "指令消息段不能覆盖已有 Markdown；组合内容请在 markdown 中写入标签".into(),
+                "一条消息只能包含一个 Markdown 或指令消息段，请将内容和标签合并到同一个 Markdown 中"
+                    .into(),
             ));
         }
-        self.request.markdown = Some(Value::from_iter([("content", tag())]));
+        self.request.markdown = Some(markdown());
         self.request.msg_type = Some(2);
         Ok(())
     }
@@ -421,7 +428,7 @@ impl MessageRequest {
     /// 从无需上传的消息段构建请求。
     ///
     /// # 错误
-    /// 消息段包含待上传富媒体或 raw 请求体时返回 `SdkError::InvalidInput`，需直接通过 `send_*` 发送。
+    /// 消息段冲突时返回 `SdkError::InvalidInput`。待上传富媒体或 raw 请求体需直接通过 `send_*` 发送。
     pub fn from_segments<I, S>(segments: I) -> Result<Self>
     where
         I: IntoIterator<Item = S>,
@@ -664,13 +671,18 @@ mod tests {
     fn sending_borrows_requests_but_explicit_sendables_own_their_data() -> Result<()> {
         let mut request = MessageRequest::text("original");
         let built = Sendable::build(&request)?;
-        assert!(matches!(built.request, Cow::Borrowed(source) if std::ptr::eq(source, &request)));
+        assert!(matches!(
+            built,
+            BuiltMessage::Structured { request: Cow::Borrowed(source), .. }
+                if std::ptr::eq(source, &request)
+        ));
         let snapshot = Sendable::from(&request);
         request.content.as_mut().unwrap().clear();
-        assert_eq!(
-            Sendable::build(snapshot)?.request.content.as_deref(),
-            Some("original")
-        );
+        assert!(matches!(
+            Sendable::build(snapshot)?,
+            BuiltMessage::Structured { request: Cow::Owned(source), .. }
+                if source.content.as_deref() == Some("original")
+        ));
 
         struct Custom<'a>(&'a MessageRequest);
         impl From<Custom<'_>> for Sendable {
@@ -679,13 +691,11 @@ mod tests {
                     .into()
             }
         }
-        assert_eq!(
-            Sendable::build(Custom(&request))?
-                .request
-                .content
-                .as_deref(),
-            Some("custom:")
-        );
+        assert!(matches!(
+            Sendable::build(Custom(&request))?,
+            BuiltMessage::Structured { request: Cow::Owned(source), .. }
+                if source.content.as_deref() == Some("custom:")
+        ));
         Ok(())
     }
 }

@@ -21,7 +21,7 @@ mod validation;
 
 pub use media::{UploadConfig, UploadPart, UploadPrepareResponse};
 use request::RequestBody;
-use validation::{apply_force_verify_image_resource, normalize_request, set_reply_ids};
+use validation::{Attachment, normalize_request, set_reply_ids};
 
 /// 单聊、群聊、子频道和富媒体消息 API。
 pub struct MessageApi<'a> {
@@ -261,39 +261,75 @@ impl<'a> MessageApi<'a> {
     async fn send_to(
         &self,
         target: MessageTarget<'_>,
-        mut built: BuiltMessage<'_>,
+        built: BuiltMessage<'_>,
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        if let Some(body) = built.raw.take() {
-            // raw 的整个请求体由调用方控制，回复辅助方法也不注入元数据。
-            return self
-                .client
-                .request_json(Method::POST, &target.path(), Some(&body))
-                .await;
-        }
-        if let Some(media) = built.media.take() {
-            if matches!(target, MessageTarget::Channel(_))
-                && media.file_type == 1
-                && !matches!(&media.source, MediaSource::Location(location) if is_http_url(location))
+        let (request, pending_media, channel_only_content) = match built {
+            BuiltMessage::Raw(body) => {
+                // raw 的整个请求体由调用方控制，回复辅助方法也不注入元数据。
+                return self
+                    .client
+                    .request_json(Method::POST, &target.path(), Some(&body))
+                    .await;
+            }
+            BuiltMessage::Structured {
+                request,
+                pending_media,
+                channel_only_content,
+            } => (request, pending_media, channel_only_content),
+        };
+        let pending_media = match pending_media {
+            Some(media)
+                if matches!(target, MessageTarget::Channel(_))
+                    && media.file_type == 1
+                    && !matches!(&media.source, MediaSource::Location(location) if is_http_url(location)) =>
             {
-                let mut request = built.request.into_owned();
+                let mut request = request.into_owned();
                 set_reply_ids(&mut request.msg_id, &mut request.event_id, msg_id, event_id);
                 normalize_request(
                     target,
-                    built.channel_only_content,
-                    true,
+                    channel_only_content,
+                    Attachment::ChannelFile,
                     &mut RequestBody::from(&request),
                 )?;
                 return self.send_channel_image_file(target, media, request).await;
             }
-            self.apply_media(target, media, built.request.to_mut())
-                .await?;
-        }
-        let mut body = RequestBody::from(built.request.as_ref());
+            pending_media => pending_media,
+        };
+
+        let mut body = RequestBody::from(request.as_ref());
         set_reply_ids(&mut body.msg_id, &mut body.event_id, msg_id, event_id);
-        self.send_request(target, body, built.channel_only_content)
-            .await
+        let image = match (target.media_target(), pending_media) {
+            (_, None) => None,
+            (Some(upload_target), Some(media)) => {
+                return self
+                    .send_with_media(
+                        upload_target,
+                        body,
+                        channel_only_content,
+                        self.upload_segment(upload_target, media),
+                    )
+                    .await;
+            }
+            (
+                None,
+                Some(MediaSegment {
+                    file_type: 1,
+                    source: MediaSource::Location(location),
+                    ..
+                }),
+            ) if is_http_url(&location) => Some(location),
+            (None, Some(_)) => {
+                return Err(SdkError::InvalidInput(
+                    "频道/频道私信只支持图片消息；频道本地图片使用 file_image，频道私信请使用网络图片 URL"
+                        .into(),
+                ));
+            }
+        };
+        body.image = image.as_deref().or(body.image);
+        normalize_request(target, channel_only_content, Attachment::None, &mut body)?;
+        self.send_request(target, body).await
     }
 
     async fn send_channel_image_file(
@@ -334,53 +370,11 @@ impl<'a> MessageApi<'a> {
             .await
     }
 
-    async fn apply_media(
-        &self,
-        target: MessageTarget<'_>,
-        media: MediaSegment,
-        request: &mut MessageRequest,
-    ) -> Result<()> {
-        if matches!(target, MessageTarget::Dm(_) | MessageTarget::Channel(_)) {
-            if media.file_type == 1
-                && let MediaSource::Location(location) = media.source
-                && is_http_url(&location)
-            {
-                request.image = Some(location);
-                return Ok(());
-            }
-            return Err(SdkError::InvalidInput(
-                "频道/频道私信只支持图片消息；频道本地图片使用 file_image，频道私信请使用网络图片 URL"
-                    .into(),
-            ));
-        }
-
-        let upload_target = target
-            .media_target_borrowed()
-            .ok_or_else(|| SdkError::InvalidInput("当前会话不支持富媒体上传".into()))?;
-        let uploaded = match media.source {
-            MediaSource::Location(location) if is_http_url(&location) => {
-                self.upload_media_url(upload_target, media.file_type, &location, false)
-                    .await?
-            }
-            source => {
-                let data = into_media_bytes(source).await?;
-                self.upload_media_bytes(upload_target, media.file_type, data.into(), false)
-                    .await?
-            }
-        };
-        request.media = Some(uploaded);
-        request.msg_type = Some(7);
-        Ok(())
-    }
-
     async fn send_request(
         &self,
         target: MessageTarget<'_>,
         mut request: RequestBody<'_>,
-        channel_only_content: bool,
     ) -> Result<Message> {
-        normalize_request(target, channel_only_content, false, &mut request)?;
-        apply_force_verify_image_resource(&mut request)?;
         if matches!(target, MessageTarget::C2c(_) | MessageTarget::Group(_))
             && let Some(message_id) = request.msg_id
         {
@@ -416,7 +410,7 @@ impl MessageTarget<'_> {
 }
 
 impl<'a> MessageTarget<'a> {
-    fn media_target_borrowed(self) -> Option<MediaTarget<'a>> {
+    fn media_target(self) -> Option<MediaTarget<'a>> {
         match self {
             Self::C2c(id) => Some(MediaTarget::C2c(id)),
             Self::Group(id) => Some(MediaTarget::Group(id)),
@@ -483,7 +477,9 @@ pub enum MediaTarget<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Url, decode_or_read_media};
+    use super::{MediaTarget, Url, decode_or_read_media};
+    use crate::{Bot, BotMode, MessageRequest, Result, SdkError, segment};
+    use bytes::Bytes;
     use std::path::Path;
 
     #[tokio::test]
@@ -501,5 +497,34 @@ mod tests {
                 .unwrap(),
             expected
         );
+    }
+
+    #[tokio::test]
+    async fn validates_message_before_processing_media() -> Result<()> {
+        let bot = Bot::new("id", "secret", BotMode::PublicWebSocket)?;
+        let api = bot.api().messages();
+        let target = MediaTarget::C2c("user");
+        let markdown = || segment::markdown("hello");
+        let invalid_image = || segment::image("base64://!");
+
+        for result in [
+            api.send_media(target, 1, &[], markdown()).await,
+            api.send_media_bytes(target, 1, Bytes::new(), markdown())
+                .await,
+            api.send_media_url(target, 1, "invalid-url", markdown())
+                .await,
+            api.send_c2c("user", [invalid_image(), markdown()]).await,
+            api.send_group("group", [markdown(), invalid_image()]).await,
+        ] {
+            assert!(matches!(
+                result,
+                Err(SdkError::InvalidInput(reason)) if reason.contains("必须且只能包含")
+            ));
+        }
+        assert!(matches!(
+            api.send_media(target, 1, &[], MessageRequest::default()).await,
+            Err(SdkError::InvalidInput(reason)) if reason.contains("文件不能为空")
+        ));
+        Ok(())
     }
 }
