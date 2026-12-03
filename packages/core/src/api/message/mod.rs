@@ -7,8 +7,9 @@ use crate::{
     segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use base64::Engine;
-use reqwest::Method;
+use reqwest::{Method, Url};
 use serde_json::Value;
+use std::{borrow::Cow, path::Path};
 use tokio::fs;
 
 use super::segment;
@@ -430,10 +431,18 @@ fn is_http_url(value: &str) -> bool {
 }
 
 async fn into_media_bytes(source: MediaSource) -> Result<Vec<u8>> {
-    let value = match source {
-        MediaSource::Bytes(data) => return Ok(data),
-        MediaSource::Location(value) => value,
-    };
+    match source {
+        MediaSource::Bytes(data) => Ok(data),
+        MediaSource::Location(value) => decode_or_read_media(&value).await,
+    }
+}
+
+fn file_url_path(value: &str) -> Option<&str> {
+    let (scheme, path) = value.split_once("://")?;
+    scheme.eq_ignore_ascii_case("file").then_some(path)
+}
+
+async fn decode_or_read_media(value: &str) -> Result<Vec<u8>> {
     if let Some(encoded) = value.strip_prefix("base64://") {
         return base64::engine::general_purpose::STANDARD
             .decode(encoded)
@@ -446,10 +455,23 @@ async fn into_media_bytes(source: MediaSource) -> Result<Vec<u8>> {
             .decode(encoded)
             .map_err(|error| SdkError::InvalidInput(format!("Data URL 文件数据无效: {error}")));
     }
-    let path = value.strip_prefix("file://").unwrap_or(&value);
-    fs::read(path)
-        .await
-        .map_err(|error| SdkError::InvalidInput(format!("无法读取媒体文件 {path}: {error}")))
+    let path = match file_url_path(value) {
+        // Preserve native Windows paths passed as `"file://" + path`.
+        Some(path) if cfg!(windows) && Path::new(path).is_absolute() && !path.starts_with('/') => {
+            Cow::Borrowed(Path::new(path))
+        }
+        Some(_) => {
+            let path = Url::parse(value)
+                .ok()
+                .and_then(|url| url.to_file_path().ok())
+                .ok_or_else(|| SdkError::InvalidInput(format!("无效的本地文件 URL {value}")))?;
+            Cow::Owned(path)
+        }
+        None => Cow::Borrowed(Path::new(value)),
+    };
+    fs::read(path.as_ref()).await.map_err(|error| {
+        SdkError::InvalidInput(format!("无法读取媒体文件 {}: {error}", path.display()))
+    })
 }
 
 /// 富媒体上传的目标会话。
@@ -457,4 +479,27 @@ async fn into_media_bytes(source: MediaSource) -> Result<Vec<u8>> {
 pub enum MediaTarget<'a> {
     C2c(&'a str),
     Group(&'a str),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Url, decode_or_read_media};
+    use std::path::Path;
+
+    #[tokio::test]
+    async fn reads_local_media_from_file_url() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let url = Url::from_file_path(&path).unwrap();
+        let encoded = url.as_str().replace("Cargo.toml", "%43argo.toml");
+        let expected = include_bytes!("../../../Cargo.toml");
+
+        assert_eq!(decode_or_read_media(&encoded).await.unwrap(), expected);
+        #[cfg(windows)]
+        assert_eq!(
+            decode_or_read_media(&format!("file://{}", path.display()))
+                .await
+                .unwrap(),
+            expected
+        );
+    }
 }

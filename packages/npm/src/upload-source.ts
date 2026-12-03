@@ -5,7 +5,18 @@ const maxMaterialBytes = 10 * 1024 * 1024;
 
 export type UploadSource = Buffer | string | URL;
 
-export function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | URL {
+export function parseMediaSource(source: UploadSource): Buffer | string {
+  if (source instanceof URL && source.protocol === 'file:') {
+    return source.href;
+  }
+  if (typeof source === 'string' && /^file:\/\//i.test(source)) {
+    return source;
+  }
+  const parsed = parseUploadSource(source);
+  return parsed instanceof URL ? parsed.href : parsed;
+}
+
+function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | URL {
   if (Buffer.isBuffer(source)) {
     checkSize(source.length, maxBytes);
     // Snapshot the bytes before an asynchronous consumer can observe mutations.

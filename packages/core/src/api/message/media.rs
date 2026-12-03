@@ -1,6 +1,9 @@
 //! 单聊/群聊富媒体上传实现。
 
-use super::{MediaTarget, MessageApi, MessageTarget, RequestBody, is_http_url};
+use super::{
+    MediaTarget, MessageApi, MessageTarget, RequestBody, decode_or_read_media, file_url_path,
+    is_http_url,
+};
 use crate::{
     error::{Result, SdkError},
     models::{Media, MediaUploadRequest, Message, MessageRequest},
@@ -169,7 +172,7 @@ impl<'a> MessageApi<'a> {
             .await
     }
 
-    /// 使用官方 URL 直传格式上传富媒体。
+    /// 上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
     ///
     /// # 错误
     /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
@@ -185,9 +188,15 @@ impl<'a> MessageApi<'a> {
                 "file_type 必须为 1、2、3 或 4".into(),
             ));
         }
+        if file_url_path(url).is_some() {
+            let data = decode_or_read_media(url).await?;
+            return self
+                .upload_media_bytes(target, file_type, data.into(), srv_send_msg)
+                .await;
+        }
         if !is_http_url(url) {
             return Err(SdkError::InvalidInput(
-                "富媒体 URL 必须以 http:// 或 https:// 开头".into(),
+                "富媒体 URL 必须以 http://、https:// 或 file:// 开头".into(),
             ));
         }
         let body = json!({
@@ -252,7 +261,7 @@ impl<'a> MessageApi<'a> {
         .await
     }
 
-    /// 使用 URL 直传并立即发送富媒体消息。
+    /// 上传 HTTP(S) 或 `file://` URL 指定的富媒体并立即发送。
     ///
     /// # 错误
     /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。

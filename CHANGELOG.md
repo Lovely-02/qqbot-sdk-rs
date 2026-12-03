@@ -11,6 +11,23 @@
 - 补充消息／审核事件字段，保留业务错误链路和异步审核数据。
 - 同步官方接口、字段覆盖清单与示例。
 
+## [0.5.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.4.2...qqbot-sdk-rs-v0.5.0) (2026-12-02)
+
+
+### ✨ 新功能
+
+* 富媒体支持本地文件 URL ([6b2f9e5](https://github.com/Lovely-02/qqbot-sdk-rs/commit/6b2f9e5163cd16049e3ac20bb29949a0a52418db))
+
+
+### ⚡ 性能优化
+
+* 优化 SDK 请求、事件分发与语言绑定 ([505626f](https://github.com/Lovely-02/qqbot-sdk-rs/commit/505626ff4bed626ea2c34307863409bd148ae43d))
+
+
+### 📝 文档
+
+* 修缮文档 ([5fe8f7a](https://github.com/Lovely-02/qqbot-sdk-rs/commit/5fe8f7a5fad84a05f76432951bc82ca0ea99202c))
+
 ## [0.4.2](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.4.1...qqbot-sdk-rs-v0.4.2) (2026-11-26)
 
 
