@@ -31,8 +31,11 @@ pub(crate) fn api_error(
     bytes: &[u8],
 ) -> Option<SdkError> {
     if status.is_success() {
-        if bytes.trim_ascii_start().first() != Some(&b'{') {
-            return None;
+        match bytes.trim_ascii_start().split_first()? {
+            (b'{', _) => {}
+            // Serde 也按字段顺序读取数组。第一项 trace_id 只能是字符串或 null。
+            (b'[', fields) if matches!(fields.trim_ascii_start().first(), Some(b'"' | b'n')) => {}
+            _ => return None,
         }
         // data 和 message 在成功响应中也可能是业务数据。先只读取错误码。
         serde_json::from_slice::<ApiErrorBody<IgnoredAny, IgnoredAny>>(bytes)

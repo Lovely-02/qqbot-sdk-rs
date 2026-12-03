@@ -88,10 +88,11 @@ pub enum Sendable {
 
 impl Sendable {
     pub(crate) fn build<'a, M: Into<Self> + 'a>(message: M) -> Result<BuiltMessage<'a>> {
-        // 显式转成 Sendable 时必须拥有请求，直接发送则只需借用到本次调用结束。
+        // 显式转成 Sendable 时要保留快照。直接发送请求引用时跳过这次克隆。
+        // 其余类型走调用方的 Into<Sendable>，包括带借用的自定义类型。
         if typeid::of::<M>() == TypeId::of::<&MessageRequest>() {
-            // SAFETY: 擦除生命周期后，只有 &MessageRequest 能匹配此类型。
-            // M: 'a 保证原引用至少在 'a 内有效；这里只复制共享引用。
+            // SAFETY: MessageRequest 本身没有生命周期参数，因此匹配的 M 只能是
+            // &'r MessageRequest。M: 'a 保证 'r: 'a，这里只复制共享引用。
             let request = unsafe { *std::ptr::from_ref(&message).cast::<&'a MessageRequest>() };
             return Ok(BuiltMessage::request(Cow::Borrowed(request)));
         }
@@ -632,14 +633,8 @@ fn media_location(file_type: u8, file: impl Into<String>) -> MessageSegment {
     }
 }
 
-fn media_bytes<T: AsRef<[u8]>>(file_type: u8, mut data: T) -> MessageSegment {
-    let bytes = if typeid::of::<T>() == TypeId::of::<Vec<u8>>() {
-        // SAFETY: Vec<u8> 不含生命周期参数，类型匹配即为同一具体类型。
-        // take 移出缓冲区，并留下可正常析构的空 Vec。
-        std::mem::take(unsafe { &mut *std::ptr::from_mut(&mut data).cast::<Vec<u8>>() })
-    } else {
-        data.as_ref().to_vec()
-    };
+fn media_bytes(file_type: u8, data: impl AsRef<[u8]>) -> MessageSegment {
+    let bytes = castaway::cast!(data, Vec<u8>).unwrap_or_else(|data| data.as_ref().to_vec());
     let media = MediaSegment {
         file_type,
         source: MediaSource::Bytes(bytes),

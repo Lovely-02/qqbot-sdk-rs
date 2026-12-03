@@ -15,6 +15,7 @@ categories = ["api-bindings", "asynchronous", "web-programming::websocket"]
 async-trait = "0.1"
 base64 = "0.22"
 bytes = "1"
+castaway = "0.2"
 ed25519-dalek = "2"
 futures-util = "0.3"
 hex = "0.4"

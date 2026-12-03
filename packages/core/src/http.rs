@@ -82,6 +82,37 @@ mod tests {
     }
 
     #[test]
+    fn positional_business_errors_on_success_preserve_code_and_details() {
+        let header = HeaderValue::from_static("header");
+        for (body, expected_code, expected_trace) in [
+            (r#" ["trace",{"id":3},7,"message",null]"#, 7, "trace"),
+            (r#"[ null,{"id":3},7,"message","-2"]"#, -2, "header"),
+        ] {
+            let error = decode_body::<Value>(
+                StatusCode::OK,
+                Some(&header),
+                body.as_bytes(),
+                EmptyBody::Null,
+            )
+            .unwrap_err();
+            let SdkError::Api {
+                code,
+                message,
+                trace_id,
+                data,
+                status: 200,
+            } = error
+            else {
+                panic!("expected a business error, got {error:?}");
+            };
+            assert_eq!(code, expected_code);
+            assert_eq!(message, "message");
+            assert_eq!(trace_id.as_deref(), Some(expected_trace));
+            assert_eq!(data, Some(json!({ "id": 3 })));
+        }
+    }
+
+    #[test]
     fn plain_http_errors_use_the_response_and_header() {
         let header = HeaderValue::from_static("header-trace");
         let error = decode_body::<Value>(
@@ -124,7 +155,9 @@ mod tests {
         for body in [
             json!({ "code": 0, "data": 1 }),
             json!({ "code": 1, "message": { "id": 3 } }),
-            json!(["trace", {}, 7, "message", null]),
+            json!(["trace", {}, 0, "message", null]),
+            json!(["trace", {}, 7, { "id": 3 }, null]),
+            json!([{"id": 1}, {}, 7, "message", null]),
         ] {
             let bytes = serde_json::to_vec(&body).unwrap();
             assert_eq!(
