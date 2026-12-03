@@ -13,7 +13,7 @@ use bytes::Bytes;
 use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{borrow::Cow, future::Future};
 
 use crate::api::{UploadData, segment};
@@ -113,6 +113,7 @@ impl<'a> MessageApi<'a> {
             })
             .await?;
         let ranges = part_ranges(prepare.parts, data.len())?;
+        let whole_file_md5 = (ranges.len() == 1).then_some(md5.as_str());
         let policy = super::upload::UploadPolicy::from_config(prepare.upload_config.as_ref())?;
         let finish_path = target.upload_path("upload_part_finish");
         use futures_util::{StreamExt, TryStreamExt, stream};
@@ -137,7 +138,10 @@ impl<'a> MessageApi<'a> {
                             Ok(())
                         })
                         .await?;
-                    hex::encode(Md5::digest(&bytes))
+                    match whole_file_md5 {
+                        Some(md5) => Cow::Borrowed(md5),
+                        None => Cow::Owned(hex::encode(Md5::digest(&bytes))),
+                    }
                 };
                 let body = UploadPartFinish {
                     upload_id,
@@ -199,12 +203,14 @@ impl<'a> MessageApi<'a> {
                 "富媒体 URL 必须以 http://、https:// 或 file:// 开头".into(),
             ));
         }
-        let body = json!({
-            "file_type": file_type,
-            "url": url,
-            "srv_send_msg": srv_send_msg,
-        });
-        self.upload_media_request(target, &body).await
+        let body = UploadByUrl {
+            file_type,
+            srv_send_msg,
+            url,
+        };
+        self.client
+            .request_json(Method::POST, &target.upload_path("files"), Some(&body))
+            .await
     }
 
     /// 按官方请求体上传富媒体，支持 URL 直传和分片合并字段。
@@ -319,6 +325,13 @@ impl<'a> MessageApi<'a> {
 }
 
 #[derive(Serialize)]
+struct UploadByUrl<'a> {
+    file_type: u8,
+    srv_send_msg: bool,
+    url: &'a str,
+}
+
+#[derive(Serialize)]
 struct UploadPrepareRequest<'a> {
     file_type: u8,
     file_size: String,
@@ -333,7 +346,7 @@ struct UploadPartFinish<'a> {
     upload_id: &'a str,
     part_index: u32,
     block_size: String,
-    md5: String,
+    md5: Cow<'a, str>,
 }
 
 #[derive(Debug, Deserialize)]
