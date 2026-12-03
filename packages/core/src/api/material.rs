@@ -1,9 +1,11 @@
 //! Markdown 图片素材管理，与会话富媒体 `file_info` 上传相互独立。
 
 use crate::{
+    api::UploadData,
     client::QQBotClient,
     error::{Result, SdkError},
 };
+use bytes::Bytes;
 use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -150,7 +152,7 @@ impl MaterialApi<'_> {
     /// # 错误
     /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn list(&self, cursor: Option<&str>) -> Result<MaterialImagePage> {
-        let query = super::optional_query([("cursor", cursor.map(str::to_owned))]);
+        let query = [("cursor", cursor)];
         self.client
             .request_json_query(
                 Method::GET,
@@ -185,7 +187,31 @@ impl MaterialApi<'_> {
         content_type: &str,
         data: &[u8],
     ) -> Result<MaterialImage> {
-        let request = ImageUploadRequest::from_bytes(file_name, content_type, data)?;
+        self.upload_image(file_name, content_type, UploadData::Borrowed(data))
+            .await
+    }
+
+    /// 使用已有的字节缓冲区直传图片。持有 `Vec<u8>` 时可传入 `data.into()`。
+    ///
+    /// # 错误
+    /// 文件校验和上传错误同 [`Self::upload`]。
+    pub async fn upload_bytes(
+        &self,
+        file_name: &str,
+        content_type: &str,
+        data: Bytes,
+    ) -> Result<MaterialImage> {
+        self.upload_image(file_name, content_type, UploadData::Shared(data))
+            .await
+    }
+
+    async fn upload_image(
+        &self,
+        file_name: &str,
+        content_type: &str,
+        data: UploadData<'_>,
+    ) -> Result<MaterialImage> {
+        let request = ImageUploadRequest::from_bytes(file_name, content_type, data.as_slice())?;
         let preparation = self.prepare(&request).await?;
         // COS 的签名绑定 Content-Type；此请求不附带 QQBot 鉴权头。
         let response = self
@@ -193,7 +219,7 @@ impl MaterialApi<'_> {
             .http()
             .put(&preparation.presigned_url)
             .header(reqwest::header::CONTENT_TYPE, content_type)
-            .body(data.to_vec())
+            .body(data.into_bytes())
             .send()
             .await?
             .error_for_status()?;

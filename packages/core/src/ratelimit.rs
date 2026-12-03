@@ -70,6 +70,9 @@ impl RateLimiter {
     /// 超过当前窗口配额时返回 `SdkError::RateLimited`。
     pub async fn acquire(&self, key: impl Into<String>) -> Result<()> {
         let key = key.into();
+        if self.limit == 0 {
+            return Err(limit_error(&key, self.limit, self.period));
+        }
         let mut state = self.windows.lock().await;
         let now = Instant::now();
         if state
@@ -80,9 +83,6 @@ impl RateLimiter {
                 .windows
                 .retain(|_, window| !window.expired(now, self.period));
             state.last_cleanup = Some(now);
-        }
-        if self.limit == 0 {
-            return Err(limit_error(&key, self.limit, self.period));
         }
         let window = match state.windows.entry(key) {
             Entry::Occupied(mut entry) => {

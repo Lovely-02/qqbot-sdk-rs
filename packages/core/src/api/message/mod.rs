@@ -4,21 +4,24 @@ use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
     models::{Message, MessageRequest},
-    segment::{MediaSegment, MediaSource, Sendable},
+    segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use base64::Engine;
 use reqwest::{Method, Url};
+use serde_json::Value;
 use std::{borrow::Cow, path::Path};
 use tokio::fs;
 
 use super::segment;
 
 mod media;
+mod request;
 mod upload;
 mod validation;
 
 pub use media::{UploadConfig, UploadPart, UploadPrepareResponse};
-use validation::{apply_force_verify_image_resource, normalize_request, set_reply_id};
+use request::RequestBody;
+use validation::{apply_force_verify_image_resource, normalize_request, set_reply_ids};
 
 /// 单聊、群聊、子频道和富媒体消息 API。
 pub struct MessageApi<'a> {
@@ -35,8 +38,13 @@ impl<'a> MessageApi<'a> {
         user_openid: &str,
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        self.send_to(MessageTarget::C2c(user_openid), message.into(), None, None)
-            .await
+        self.send_to(
+            MessageTarget::C2c(user_openid),
+            Sendable::build(message)?,
+            None,
+            None,
+        )
+        .await
     }
 
     /// 回复单聊事件，要求携带 `msg_id` 或 `event_id`。
@@ -55,7 +63,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::C2c(user_openid),
-            message.into(),
+            Sendable::build(message)?,
             msg_id,
             event_id,
         )
@@ -73,7 +81,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::Group(group_openid),
-            message.into(),
+            Sendable::build(message)?,
             None,
             None,
         )
@@ -93,7 +101,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::Group(group_openid),
-            message.into(),
+            Sendable::build(message)?,
             msg_id,
             event_id,
         )
@@ -111,7 +119,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::Channel(channel_id),
-            message.into(),
+            Sendable::build(message)?,
             None,
             None,
         )
@@ -131,7 +139,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::Channel(channel_id),
-            message.into(),
+            Sendable::build(message)?,
             msg_id,
             event_id,
         )
@@ -143,8 +151,13 @@ impl<'a> MessageApi<'a> {
     /// # 错误
     /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_dm(&self, guild_id: &str, message: impl Into<Sendable>) -> Result<Message> {
-        self.send_to(MessageTarget::Dm(guild_id), message.into(), None, None)
-            .await
+        self.send_to(
+            MessageTarget::Dm(guild_id),
+            Sendable::build(message)?,
+            None,
+            None,
+        )
+        .await
     }
 
     /// 回复频道私信事件，要求携带 `msg_id` 或 `event_id`。
@@ -160,7 +173,7 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         self.send_to(
             MessageTarget::Dm(guild_id),
-            message.into(),
+            Sendable::build(message)?,
             msg_id,
             event_id,
         )
@@ -231,7 +244,7 @@ impl<'a> MessageApi<'a> {
         }
         let value = if hide_tip { "true" } else { "false" };
         self.client
-            .request_json_query::<serde_json::Value, serde_json::Value, _>(
+            .request_json_query::<Value, crate::response::DiscardJson, _>(
                 Method::DELETE,
                 &format!(
                     "/dms/{}/messages/{}",
@@ -248,11 +261,10 @@ impl<'a> MessageApi<'a> {
     async fn send_to(
         &self,
         target: MessageTarget<'_>,
-        message: Sendable,
+        mut built: BuiltMessage<'_>,
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        let mut built = message.build()?;
         if let Some(body) = built.raw.take() {
             // raw 的整个请求体由调用方控制，回复辅助方法也不注入元数据。
             return self
@@ -260,33 +272,28 @@ impl<'a> MessageApi<'a> {
                 .request_json(Method::POST, &target.path(), Some(&body))
                 .await;
         }
-        let mut channel_file = None;
         if let Some(media) = built.media.take() {
             if matches!(target, MessageTarget::Channel(_))
                 && media.file_type == 1
                 && !matches!(&media.source, MediaSource::Location(location) if is_http_url(location))
             {
-                channel_file = Some(media);
-            } else {
-                self.apply_media(target, media, &mut built.request).await?;
+                let mut request = built.request.into_owned();
+                set_reply_ids(&mut request.msg_id, &mut request.event_id, msg_id, event_id);
+                normalize_request(
+                    target,
+                    built.channel_only_content,
+                    true,
+                    &mut RequestBody::from(&request),
+                )?;
+                return self.send_channel_image_file(target, media, request).await;
             }
+            self.apply_media(target, media, built.request.to_mut())
+                .await?;
         }
-        if msg_id.is_some() || event_id.is_some() {
-            set_reply_id(&mut built.request, msg_id, event_id)?;
-        }
-
-        normalize_request(
-            target,
-            built.channel_only_content,
-            channel_file.is_some(),
-            &mut built.request,
-        )?;
-        if let (MessageTarget::Channel(_), Some(media)) = (target, channel_file) {
-            return self
-                .send_channel_image_file(target, media, built.request)
-                .await;
-        }
-        self.send_request(target, built.request).await
+        let mut body = RequestBody::from(built.request.as_ref());
+        set_reply_ids(&mut body.msg_id, &mut body.event_id, msg_id, event_id);
+        self.send_request(target, body, built.channel_only_content)
+            .await
     }
 
     async fn send_channel_image_file(
@@ -295,10 +302,7 @@ impl<'a> MessageApi<'a> {
         media: MediaSegment,
         request: MessageRequest,
     ) -> Result<Message> {
-        let data = match media.source {
-            MediaSource::Location(location) => decode_or_read_media(&location).await?,
-            MediaSource::Bytes(data) => data,
-        };
+        let data = into_media_bytes(media.source).await?;
         let file_name = media.name.unwrap_or_else(|| "image.jpg".into());
         let mut form = reqwest::multipart::Form::new().part(
             "file_image",
@@ -321,9 +325,6 @@ impl<'a> MessageApi<'a> {
         }
         if let Some(msg_id) = request.msg_id {
             form = form.text("msg_id", msg_id);
-        }
-        if let Some(msg_seq) = request.msg_seq {
-            form = form.text("msg_seq", msg_seq.to_string());
         }
         if let Some(event_id) = request.event_id {
             form = form.text("event_id", event_id);
@@ -361,13 +362,9 @@ impl<'a> MessageApi<'a> {
                 self.upload_media_url(upload_target, media.file_type, &location, false)
                     .await?
             }
-            MediaSource::Location(location) => {
-                let data = decode_or_read_media(&location).await?;
-                self.upload_media(upload_target, media.file_type, &data, false)
-                    .await?
-            }
-            MediaSource::Bytes(data) => {
-                self.upload_media(upload_target, media.file_type, &data, false)
+            source => {
+                let data = into_media_bytes(source).await?;
+                self.upload_media_bytes(upload_target, media.file_type, data.into(), false)
                     .await?
             }
         };
@@ -379,11 +376,13 @@ impl<'a> MessageApi<'a> {
     async fn send_request(
         &self,
         target: MessageTarget<'_>,
-        mut request: MessageRequest,
+        mut request: RequestBody<'_>,
+        channel_only_content: bool,
     ) -> Result<Message> {
+        normalize_request(target, channel_only_content, false, &mut request)?;
         apply_force_verify_image_resource(&mut request)?;
         if matches!(target, MessageTarget::C2c(_) | MessageTarget::Group(_))
-            && let Some(message_id) = request.msg_id.as_deref()
+            && let Some(message_id) = request.msg_id
         {
             request.msg_seq = Some(
                 self.client
@@ -429,6 +428,13 @@ impl<'a> MessageTarget<'a> {
 
 fn is_http_url(value: &str) -> bool {
     value.starts_with("http://") || value.starts_with("https://")
+}
+
+async fn into_media_bytes(source: MediaSource) -> Result<Vec<u8>> {
+    match source {
+        MediaSource::Bytes(data) => Ok(data),
+        MediaSource::Location(value) => decode_or_read_media(&value).await,
+    }
 }
 
 fn file_url_path(value: &str) -> Option<&str> {

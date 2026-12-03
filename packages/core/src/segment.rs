@@ -4,7 +4,13 @@ use crate::{
         Ark, Embed, InputNotify, Keyboard, Media, MessageCard, MessageReference, MessageRequest,
     },
 };
-use serde_json::{Value, json};
+use serde_json::Value;
+use std::{
+    any::TypeId,
+    borrow::Cow,
+    fmt::{self, Write},
+};
+use urlencoding::Encoded;
 
 /// 富媒体来源。
 #[derive(Debug, Clone)]
@@ -81,16 +87,23 @@ pub enum Sendable {
 }
 
 impl Sendable {
-    pub(crate) fn build(self) -> Result<BuiltMessage> {
-        match self {
-            Self::Request(request) => Ok(BuiltMessage {
-                request: *request,
-                media: None,
-                channel_only_content: false,
-                raw: None,
-            }),
-            Self::Segments(segments) => MessageBuilder::new().build_parts(segments),
+    pub(crate) fn build<'a, M: Into<Self> + 'a>(message: M) -> Result<BuiltMessage<'a>> {
+        // 显式转成 Sendable 时要保留快照。直接发送请求引用时跳过这次克隆。
+        if typeid::of::<M>() == TypeId::of::<&MessageRequest>() {
+            // SAFETY: MessageRequest 本身没有生命周期参数，因此匹配的 M 只能是
+            // &'r MessageRequest。M: 'a 保证 'r: 'a，这里只复制共享引用。
+            let request = unsafe { *std::ptr::from_ref(&message).cast::<&'a MessageRequest>() };
+            return Ok(BuiltMessage::request(Cow::Borrowed(request)));
         }
+        let request = match castaway::cast!(message, String) {
+            // 直接发送纯文本时省去只含一个 Text 消息段的 Vec。
+            Ok(text) => MessageRequest::text(text),
+            Err(message) => match message.into() {
+                Self::Request(request) => *request,
+                Self::Segments(segments) => return MessageBuilder::new().build_parts(segments),
+            },
+        };
+        Ok(BuiltMessage::request(Cow::Owned(request)))
     }
 }
 
@@ -101,6 +114,7 @@ impl From<MessageRequest> for Sendable {
 }
 
 impl From<&MessageRequest> for Sendable {
+    /// 显式构造可独立保存的 Sendable 时创建快照。直接给 send/reply 传引用会借用原请求。
     fn from(value: &MessageRequest) -> Self {
         Self::Request(Box::new(value.clone()))
     }
@@ -136,11 +150,22 @@ impl From<&str> for Sendable {
     }
 }
 
-pub(crate) struct BuiltMessage {
+pub(crate) struct BuiltMessage<'a> {
     pub raw: Option<Value>,
-    pub request: MessageRequest,
+    pub request: Cow<'a, MessageRequest>,
     pub media: Option<MediaSegment>,
     pub channel_only_content: bool,
+}
+
+impl<'a> BuiltMessage<'a> {
+    fn request(request: Cow<'a, MessageRequest>) -> Self {
+        Self {
+            raw: None,
+            request,
+            media: None,
+            channel_only_content: false,
+        }
+    }
 }
 
 /// 消息段构建器。
@@ -177,13 +202,13 @@ impl MessageBuilder {
                 "图片、视频、音频或文件消息段需要通过 send_* 方法发送，以便 SDK 自动上传".into(),
             ));
         }
-        Ok(built.request)
+        Ok(built.request.into_owned())
     }
 
     pub(crate) fn build_parts(
         mut self,
         segments: impl IntoIterator<Item = MessageSegment>,
-    ) -> Result<BuiltMessage> {
+    ) -> Result<BuiltMessage<'static>> {
         let mut segments = segments.into_iter();
         if let Some(first) = segments.next() {
             if let MessageSegment::Raw(body) = first {
@@ -197,7 +222,7 @@ impl MessageBuilder {
                 }
                 return Ok(BuiltMessage {
                     raw: Some(body),
-                    request: MessageRequest::default(),
+                    request: Cow::Owned(MessageRequest::default()),
                     media: None,
                     channel_only_content: false,
                 });
@@ -210,7 +235,7 @@ impl MessageBuilder {
         self.finish_buttons();
         Ok(BuiltMessage {
             raw: None,
-            request: self.request,
+            request: Cow::Owned(self.request),
             media: self.media,
             channel_only_content: self.channel_only_content,
         })
@@ -228,15 +253,18 @@ impl MessageBuilder {
                 self.request.card = Some(card);
                 self.request.msg_type = Some(8);
             }
-            MessageSegment::Text(text) => self.request.content_mut().push_str(&text),
-            MessageSegment::At(user_id) => {
-                self.channel_only_content = true;
-                if user_id == "all" {
-                    self.request.content_mut().push_str("@everyone");
+            MessageSegment::Text(text) => {
+                if let Some(content) = &mut self.request.content {
+                    content.push_str(&text);
                 } else {
-                    self.request
-                        .content_mut()
-                        .push_str(&format!("<@!{user_id}>"));
+                    self.request.content = Some(text);
+                }
+            }
+            MessageSegment::At(user_id) => {
+                if user_id == "all" {
+                    self.push_channel_inline(format_args!("@everyone"));
+                } else {
+                    self.push_channel_inline(format_args!("<@!{user_id}>"));
                 }
             }
             MessageSegment::AtUser(user_id) => {
@@ -245,41 +273,36 @@ impl MessageBuilder {
                         "提及用户 ID 不能为空或包含标签特殊字符".into(),
                     ));
                 }
-                self.request
-                    .content_mut()
-                    .push_str(&format!("<qqbot-at-user id=\"{user_id}\" />"));
+                write!(
+                    self.request.content_mut(),
+                    "<qqbot-at-user id=\"{user_id}\" />"
+                )
+                .expect("写入 String 不会失败");
             }
             MessageSegment::CommandEnter(text) => {
-                self.set_command_markdown(
-                    &text,
-                    None,
-                    &format!(
-                        "<qqbot-cmd-enter text=\"{}\" />",
-                        urlencoding::encode(&text)
-                    ),
-                )?;
+                self.set_command_markdown(&text, None, || {
+                    format!("<qqbot-cmd-enter text=\"{}\" />", Encoded::str(&text))
+                })?;
             }
             MessageSegment::CommandInput {
                 text,
                 show,
                 reference,
             } => {
-                let show_attribute = show
-                    .as_ref()
-                    .map(|show| format!(" show=\"{}\"", urlencoding::encode(show)))
-                    .unwrap_or_default();
-                self.set_command_markdown(
-                    &text,
-                    show.as_deref(),
-                    &format!(
-                        "<qqbot-cmd-input text=\"{}\"{show_attribute} reference=\"{reference}\" />",
-                        urlencoding::encode(&text)
-                    ),
-                )?;
+                self.set_command_markdown(&text, show.as_deref(), || {
+                    let text = Encoded::str(&text);
+                    match show.as_deref() {
+                        Some(show) => format!(
+                            "<qqbot-cmd-input text=\"{text}\" show=\"{}\" reference=\"{reference}\" />",
+                            Encoded::str(show)
+                        ),
+                        None => format!("<qqbot-cmd-input text=\"{text}\" reference=\"{reference}\" />"),
+                    }
+                })?;
             }
-            MessageSegment::Face(id) => self.push_channel_inline(&format!("<emoji:{id}>")),
+            MessageSegment::Face(id) => self.push_channel_inline(format_args!("<emoji:{id}>")),
             MessageSegment::Link(channel_id) => {
-                self.push_channel_inline(&format!("<#{channel_id}>"))
+                self.push_channel_inline(format_args!("<#{channel_id}>"))
             }
             MessageSegment::Reply(message_id) => {
                 self.request.message_reference = Some(MessageReference {
@@ -340,22 +363,28 @@ impl MessageBuilder {
             return;
         }
 
-        let rows = self
-            .buttons
-            .chunks(5)
-            .map(|buttons| json!({ "buttons": buttons }))
-            .collect::<Vec<_>>();
+        let mut buttons = std::mem::take(&mut self.buttons).into_iter();
+        let mut rows = Vec::with_capacity(buttons.len().div_ceil(5));
+        while !buttons.as_slice().is_empty() {
+            let row = Value::Array(buttons.by_ref().take(5).collect());
+            rows.push(Value::from_iter([("buttons", row)]));
+        }
         self.request.keyboard = Some(Keyboard {
-            content: Some(json!({ "rows": rows })),
+            content: Some(Value::from_iter([("rows", Value::Array(rows))])),
             ..Default::default()
         });
         self.request.msg_type = Some(2);
     }
 
-    fn set_command_markdown(&mut self, text: &str, show: Option<&str>, tag: &str) -> Result<()> {
+    fn set_command_markdown(
+        &mut self,
+        text: &str,
+        show: Option<&str>,
+        tag: impl FnOnce() -> String,
+    ) -> Result<()> {
         if text.is_empty()
-            || text.chars().count() > 100
-            || show.is_some_and(|show| show.chars().count() > 100)
+            || text.chars().nth(100).is_some()
+            || show.is_some_and(|show| show.chars().nth(100).is_some())
         {
             return Err(SdkError::InvalidInput(
                 "指令 text 必须为 1–100 字符，show 最多 100 字符".into(),
@@ -366,14 +395,17 @@ impl MessageBuilder {
                 "指令消息段不能覆盖已有 Markdown；组合内容请在 markdown 中写入标签".into(),
             ));
         }
-        self.request.markdown = Some(json!({ "content": tag }));
+        self.request.markdown = Some(Value::from_iter([("content", tag())]));
         self.request.msg_type = Some(2);
         Ok(())
     }
 
-    fn push_channel_inline(&mut self, value: &str) {
+    fn push_channel_inline(&mut self, value: fmt::Arguments<'_>) {
         self.channel_only_content = true;
-        self.request.content_mut().push_str(value);
+        self.request
+            .content_mut()
+            .write_fmt(value)
+            .expect("写入 String 不会失败");
     }
 }
 
@@ -497,17 +529,20 @@ pub fn file_bytes(data: impl AsRef<[u8]>) -> MessageSegment {
 }
 
 pub fn markdown(content: impl Into<String>) -> MessageSegment {
-    MessageSegment::Markdown(json!({ "content": content.into() }))
+    MessageSegment::Markdown(Value::from_iter([(
+        "content",
+        Value::String(content.into()),
+    )]))
 }
 
 pub fn markdown_template(
     template_id: u32,
     params: impl IntoIterator<Item = Value>,
 ) -> MessageSegment {
-    MessageSegment::Markdown(json!({
-        "template_id": template_id,
-        "params": params.into_iter().collect::<Vec<_>>(),
-    }))
+    MessageSegment::Markdown(Value::from_iter([
+        ("template_id", template_id.into()),
+        ("params", Value::Array(params.into_iter().collect())),
+    ]))
 }
 
 pub fn markdown_value(value: Value) -> MessageSegment {
@@ -603,9 +638,14 @@ fn media_location(file_type: u8, file: impl Into<String>) -> MessageSegment {
 }
 
 fn media_bytes(file_type: u8, data: impl AsRef<[u8]>) -> MessageSegment {
+    let bytes = castaway::match_type!(data, {
+        Vec<u8> as bytes => bytes,
+        String as text => text.into_bytes(),
+        data => data.as_ref().to_vec(),
+    });
     let media = MediaSegment {
         file_type,
-        source: MediaSource::Bytes(data.as_ref().to_vec()),
+        source: MediaSource::Bytes(bytes),
         name: None,
     };
     match file_type {
@@ -613,5 +653,39 @@ fn media_bytes(file_type: u8, data: impl AsRef<[u8]>) -> MessageSegment {
         2 => MessageSegment::Video(media),
         3 => MessageSegment::Audio(media),
         _ => MessageSegment::File(media),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sending_borrows_requests_but_explicit_sendables_own_their_data() -> Result<()> {
+        let mut request = MessageRequest::text("original");
+        let built = Sendable::build(&request)?;
+        assert!(matches!(built.request, Cow::Borrowed(source) if std::ptr::eq(source, &request)));
+        let snapshot = Sendable::from(&request);
+        request.content.as_mut().unwrap().clear();
+        assert_eq!(
+            Sendable::build(snapshot)?.request.content.as_deref(),
+            Some("original")
+        );
+
+        struct Custom<'a>(&'a MessageRequest);
+        impl From<Custom<'_>> for Sendable {
+            fn from(value: Custom<'_>) -> Self {
+                MessageRequest::text(format!("custom:{}", value.0.content.as_deref().unwrap()))
+                    .into()
+            }
+        }
+        assert_eq!(
+            Sendable::build(Custom(&request))?
+                .request
+                .content
+                .as_deref(),
+            Some("custom:")
+        );
+        Ok(())
     }
 }

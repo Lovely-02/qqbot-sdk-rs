@@ -1,64 +1,58 @@
-use super::MessageTarget;
-use crate::{MessageRequest, Result, SdkError};
+use super::{
+    MessageTarget,
+    request::{Markdown, RequestBody},
+};
+use crate::{Result, SdkError};
 use serde_json::Value;
 
-/// 将便捷字段写入 `markdown` 对象。
-pub(super) fn apply_force_verify_image_resource(request: &mut MessageRequest) -> Result<()> {
-    let Some(force_verify) = request.force_verify_image_resource else {
-        return Ok(());
-    };
-    let markdown = request.markdown.as_mut().ok_or_else(|| {
-        SdkError::InvalidInput(
-            "force_verify_image_resource 只能与单聊或群聊 Markdown 消息一起使用".into(),
-        )
-    })?;
-    let object = markdown.as_object_mut().ok_or_else(|| {
-        SdkError::InvalidInput(
-            "markdown 必须是官方对象，才能设置 force_verify_image_resource".into(),
-        )
-    })?;
-    object.insert(
-        "force_verify_image_resource".into(),
-        Value::Bool(force_verify),
-    );
+/// 在发送时将便捷字段写入 markdown 对象。
+pub(super) fn apply_force_verify_image_resource(request: &mut RequestBody<'_>) -> Result<()> {
+    if let Some(force_verify) = request.force_verify_image_resource
+        && let Some(Markdown::Original(value)) = &request.markdown
+    {
+        let object = value.as_object().ok_or_else(|| {
+            SdkError::InvalidInput(
+                "markdown 必须是官方对象，才能设置 force_verify_image_resource".into(),
+            )
+        })?;
+        request.markdown = Some(Markdown::WithVerification(object, force_verify));
+    }
     Ok(())
 }
 
-pub(super) fn set_reply_id(
-    request: &mut MessageRequest,
-    msg_id: Option<&str>,
-    event_id: Option<&str>,
-) -> Result<()> {
-    if msg_id.is_none() && event_id.is_none() {
-        return Err(SdkError::InvalidInput(
-            "被动回复必须提供 msg_id 或 event_id".into(),
-        ));
+pub(super) fn set_reply_ids<'a, T: From<&'a str>>(
+    msg_id: &mut Option<T>,
+    event_id: &mut Option<T>,
+    reply_msg_id: Option<&'a str>,
+    reply_event_id: Option<&'a str>,
+) {
+    // 事件可能同时携带两个 ID，此时优先回复消息。
+    if let Some(id) = reply_msg_id {
+        *msg_id = Some(id.into());
+        *event_id = None;
+    } else if let Some(id) = reply_event_id {
+        *msg_id = None;
+        *event_id = Some(id.into());
     }
-    // 官方 API 将 msg_id 和 event_id 视为二选一参数。事件辅助方法可能同时拿到两者，
-    // 因此在消息 ID 存在时优先使用消息 ID。
-    request.msg_id = msg_id.map(str::to_owned);
-    request.event_id = if msg_id.is_some() {
-        None
-    } else {
-        event_id.map(str::to_owned)
-    };
-    Ok(())
 }
 
 pub(super) fn normalize_request(
     target: MessageTarget<'_>,
     channel_only_content: bool,
     has_file_image: bool,
-    request: &mut MessageRequest,
+    request: &mut RequestBody<'_>,
 ) -> Result<()> {
     if let Some(card) = &request.card {
         card.validate()?;
     }
-    let content = request.content.as_deref().unwrap_or_default();
+    let content = request.content.unwrap_or_default();
     let markdown = request
         .markdown
         .as_ref()
-        .and_then(|value| value.get("content"))
+        .and_then(|markdown| match markdown {
+            Markdown::Original(value) => value.get("content"),
+            Markdown::WithVerification(object, _) => object.get("content"),
+        })
         .and_then(Value::as_str)
         .unwrap_or_default();
     let has_tag = |tag: &str| content.contains(tag) || markdown.contains(tag);
@@ -268,7 +262,7 @@ pub(super) fn normalize_request(
     Ok(())
 }
 
-fn primary_type(request: &MessageRequest) -> Option<u8> {
+fn primary_type(request: &RequestBody<'_>) -> Option<u8> {
     let mut types = [
         request.content.as_ref().map(|_| 0),
         request.markdown.as_ref().map(|_| 2),
@@ -285,19 +279,20 @@ fn primary_type(request: &MessageRequest) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MessageTarget, normalize_request};
+    use super::{MessageTarget, RequestBody, normalize_request};
     use crate::{Ark, InputNotify, MessageRequest, SdkError};
 
     #[test]
     fn normalizes_ark_for_users_and_groups() {
         for target in [MessageTarget::C2c("user"), MessageTarget::Group("group")] {
-            let mut request = MessageRequest {
+            let input = MessageRequest {
                 ark: Some(Ark {
                     template_id: 23,
                     kv: Vec::new(),
                 }),
                 ..MessageRequest::default()
             };
+            let mut request = RequestBody::from(&input);
             normalize_request(target, false, false, &mut request).unwrap();
             assert_eq!(request.msg_type, Some(3));
 
@@ -310,13 +305,14 @@ mod tests {
 
     #[test]
     fn input_status_is_a_primary_type_for_private_messages() {
-        let mut request = MessageRequest {
+        let input = MessageRequest {
             input_notify: Some(InputNotify {
                 input_type: Some(1),
                 input_second: Some(5),
             }),
             ..MessageRequest::default()
         };
+        let mut request = RequestBody::from(&input);
         normalize_request(MessageTarget::C2c("user"), false, false, &mut request).unwrap();
         assert_eq!(request.msg_type, Some(6));
         assert!(matches!(
@@ -324,7 +320,7 @@ mod tests {
             Err(SdkError::InvalidInput(_))
         ));
 
-        request.content = Some("extra".into());
+        request.content = Some("extra");
         assert!(
             matches!(normalize_request(MessageTarget::C2c("user"), false, false, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("必须且只能包含"))
         );

@@ -1,4 +1,4 @@
-use super::{MediaTarget, optional_query, segment};
+use super::{MediaTarget, segment};
 use crate::{client::QQBotClient, error::Result, models::User};
 use reqwest::Method;
 use serde_json::Value;
@@ -75,19 +75,7 @@ impl<'a> UserApi<'a> {
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Vec<crate::models::Guild>> {
-        let query = optional_query([
-            ("before", before.map(str::to_owned)),
-            ("after", after.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
-        self.client
-            .request_json_query(
-                Method::GET,
-                "/users/@me/guilds",
-                Option::<&Value>::None,
-                &query,
-            )
-            .await
+        self.client.api().bot().guilds(before, after, limit).await
     }
     /// 用户富媒体上传。
     ///

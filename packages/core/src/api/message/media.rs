@@ -1,23 +1,22 @@
 //! 单聊/群聊富媒体上传实现。
 
-use super::{MediaTarget, MessageApi, decode_or_read_media, file_url_path, is_http_url};
+use super::{
+    MediaTarget, MessageApi, MessageTarget, RequestBody, decode_or_read_media, file_url_path,
+    is_http_url,
+};
 use crate::{
     error::{Result, SdkError},
-    models::{Media, Message, MessageRequest},
+    models::{Media, MediaUploadRequest, Message, MessageRequest},
     segment::Sendable,
 };
 use bytes::Bytes;
-use futures_util::{StreamExt, TryStreamExt, stream};
 use md5::{Digest, Md5};
 use reqwest::Method;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    future::{Future, ready},
-    ops::Range,
-};
+use std::{borrow::Cow, future::Future};
 
-use crate::api::segment;
+use crate::api::{UploadData, segment};
 
 const MD5_PREFIX_BYTES: usize = 10_002_432;
 
@@ -57,30 +56,56 @@ impl<'a> MessageApi<'a> {
         data: &[u8],
         srv_send_msg: bool,
     ) -> Result<Media> {
+        self.upload_parts(target, file_type, UploadData::Borrowed(data), srv_send_msg)
+            .await
+    }
+
+    /// 上传已有的字节缓冲区。分片共享其存储，持有 `Vec<u8>` 时可传入 `data.into()`。
+    ///
+    /// # 错误
+    /// 参数校验和上传错误同 [`Self::upload_media`]。
+    pub async fn upload_media_bytes(
+        &self,
+        target: MediaTarget<'_>,
+        file_type: u8,
+        data: Bytes,
+        srv_send_msg: bool,
+    ) -> Result<Media> {
+        self.upload_parts(target, file_type, UploadData::Shared(data), srv_send_msg)
+            .await
+    }
+
+    async fn upload_parts(
+        &self,
+        target: MediaTarget<'_>,
+        file_type: u8,
+        source: UploadData<'_>,
+        srv_send_msg: bool,
+    ) -> Result<Media> {
         if !(1..=4).contains(&file_type) {
             return Err(SdkError::InvalidInput(
                 "file_type 必须为 1、2、3 或 4".into(),
             ));
         }
+        let data = source.as_slice();
         if data.is_empty() {
             return Err(SdkError::InvalidInput("上传文件不能为空".into()));
         }
         let file_name = format!("upload.{}", media_extension(file_type));
-        let md5 = Md5::digest(data);
-        let md5_10m = if data.len() > MD5_PREFIX_BYTES {
-            Md5::digest(&data[..MD5_PREFIX_BYTES])
-        } else {
-            md5
-        };
+        let (prefix, rest) = data.split_at(data.len().min(MD5_PREFIX_BYTES));
+        let mut md5 = Md5::new_with_prefix(prefix);
+        let md5_10m = (!rest.is_empty()).then(|| hex::encode(md5.clone().finalize()));
+        md5.update(rest);
+        let md5 = hex::encode(md5.finalize());
         let prepare_path = target.upload_path("upload_prepare");
-        let prepare_body = json!({
-            "file_type": file_type,
-            "file_size": data.len().to_string(),
-            "file_name": file_name,
-            "md5": hex::encode(md5),
-            "sha1": hex::encode(sha1::Sha1::digest(data)),
-            "md5_10m": hex::encode(md5_10m),
-        });
+        let prepare_body = UploadPrepareRequest {
+            file_type,
+            file_size: data.len().to_string(),
+            file_name: &file_name,
+            md5: &md5,
+            sha1: hex::encode(sha1::Sha1::digest(data)),
+            md5_10m: md5_10m.as_deref().unwrap_or(&md5),
+        };
         let prepare: UploadPrepareResponse = super::upload::UploadPolicy::from_config(None)?
             .run_locally_limited(|| {
                 self.client
@@ -90,53 +115,58 @@ impl<'a> MessageApi<'a> {
         let ranges = part_ranges(prepare.parts, data.len())?;
         let policy = super::upload::UploadPolicy::from_config(prepare.upload_config.as_ref())?;
         let finish_path = target.upload_path("upload_part_finish");
-        stream::iter(ranges)
-            .map(|(part, range)| {
-                let finish_path = &finish_path;
-                let upload_id = &prepare.upload_id;
-                let policy = &policy;
-                async move {
-                    let chunk = &data[range];
-                    {
-                        let upload = Bytes::copy_from_slice(chunk);
-                        policy
-                            .run(|| async {
-                                self.client
-                                    .http()
-                                    .put(&part.presigned_url)
-                                    .body(upload.clone())
-                                    .send()
-                                    .await?
-                                    .error_for_status()?;
-                                Ok(())
-                            })
-                            .await?;
-                    }
-                    let body = json!({
-                        "upload_id": upload_id,
-                        "part_index": part.index,
-                        "block_size": chunk.len().to_string(),
-                        "md5": hex::encode(Md5::digest(chunk)),
-                    });
+        use futures_util::{StreamExt, TryStreamExt, stream};
+        let uploads = ranges.into_iter().map(|(part, range)| {
+            let finish_path = &finish_path;
+            let upload_id = &prepare.upload_id;
+            let policy = &policy;
+            let source = &source;
+            async move {
+                let size = range.len();
+                let md5 = {
+                    let bytes = source.part(range);
                     policy
                         .run(|| async {
                             self.client
-                                .request_empty(Method::POST, finish_path, Some(&body))
-                                .await
+                                .http()
+                                .put(&part.presigned_url)
+                                .body(bytes.clone())
+                                .send()
+                                .await?
+                                .error_for_status()?;
+                            Ok(())
                         })
-                        .await
-                }
-            })
-            .buffer_unordered(policy.concurrency)
-            .try_for_each(|()| ready(Ok(())))
-            .await?;
-        let path = target.upload_path("files");
-        let body = json!({
-            "file_type": file_type,
-            "file_name": file_name,
-            "upload_id": &prepare.upload_id,
-            "srv_send_msg": srv_send_msg,
+                        .await?;
+                    hex::encode(Md5::digest(&bytes))
+                };
+                let body = UploadPartFinish {
+                    upload_id,
+                    part_index: part.index,
+                    block_size: size.to_string(),
+                    md5,
+                };
+                policy
+                    .run(|| async {
+                        self.client
+                            .request_empty(Method::POST, finish_path, Some(&body))
+                            .await
+                    })
+                    .await
+            }
         });
+        stream::iter(uploads)
+            .buffer_unordered(policy.concurrency)
+            .try_collect::<()>()
+            .await?;
+        drop(source);
+        let path = target.upload_path("files");
+        let body = MediaUploadRequest {
+            file_type: Some(file_type),
+            file_name: Some(file_name),
+            upload_id: Some(prepare.upload_id),
+            srv_send_msg: Some(srv_send_msg),
+            ..Default::default()
+        };
         policy
             .run_locally_limited(|| self.client.request_json(Method::POST, &path, Some(&body)))
             .await
@@ -161,7 +191,7 @@ impl<'a> MessageApi<'a> {
         if file_url_path(url).is_some() {
             let data = decode_or_read_media(url).await?;
             return self
-                .upload_media(target, file_type, &data, srv_send_msg)
+                .upload_media_bytes(target, file_type, data.into(), srv_send_msg)
                 .await;
         }
         if !is_http_url(url) {
@@ -202,11 +232,31 @@ impl<'a> MessageApi<'a> {
         data: &[u8],
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        let request = Self::build_media_message(message.into(), "send_media", "上传数据")?;
+        let request = Self::build_media_message(message, "send_media", "上传数据")?;
         self.send_with_media(
             target,
             request,
             self.upload_media(target, file_type, data, false),
+        )
+        .await
+    }
+
+    /// 上传已有的字节缓冲区并发送消息，上传时各分片共享该缓冲区。
+    ///
+    /// # 错误
+    /// 消息校验和上传错误同 [`Self::send_media`]。
+    pub async fn send_media_bytes(
+        &self,
+        target: MediaTarget<'_>,
+        file_type: u8,
+        data: Bytes,
+        message: impl Into<Sendable>,
+    ) -> Result<Message> {
+        let request = Self::build_media_message(message, "send_media", "上传数据")?;
+        self.send_with_media(
+            target,
+            request,
+            self.upload_media_bytes(target, file_type, data, false),
         )
         .await
     }
@@ -222,7 +272,7 @@ impl<'a> MessageApi<'a> {
         url: &str,
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        let request = Self::build_media_message(message.into(), "send_media_url", "上传地址")?;
+        let request = Self::build_media_message(message, "send_media_url", "上传地址")?;
         self.send_with_media(
             target,
             request,
@@ -231,12 +281,12 @@ impl<'a> MessageApi<'a> {
         .await
     }
 
-    fn build_media_message(
-        message: Sendable,
+    fn build_media_message<'m>(
+        message: impl Into<Sendable> + 'm,
         operation: &str,
         source: &str,
-    ) -> Result<MessageRequest> {
-        let built = message.build()?;
+    ) -> Result<Cow<'m, MessageRequest>> {
+        let built = Sendable::build(message)?;
         if built.raw.is_some() {
             return Err(SdkError::InvalidInput(format!(
                 "raw 不支持 {operation}，请直接发送原生请求体"
@@ -253,16 +303,37 @@ impl<'a> MessageApi<'a> {
     async fn send_with_media(
         &self,
         target: MediaTarget<'_>,
-        mut request: MessageRequest,
+        request: Cow<'_, MessageRequest>,
         upload: impl Future<Output = Result<Media>>,
     ) -> Result<Message> {
-        request.media = Some(upload.await?);
-        request.msg_type = Some(7);
-        match target {
-            MediaTarget::C2c(id) => self.send_c2c(id, request).await,
-            MediaTarget::Group(id) => self.send_group(id, request).await,
-        }
+        let media = upload.await?;
+        let mut body = RequestBody::from(request.as_ref());
+        body.media = Some(&media);
+        body.msg_type = Some(7);
+        let target = match target {
+            MediaTarget::C2c(id) => MessageTarget::C2c(id),
+            MediaTarget::Group(id) => MessageTarget::Group(id),
+        };
+        self.send_request(target, body, false).await
     }
+}
+
+#[derive(Serialize)]
+struct UploadPrepareRequest<'a> {
+    file_type: u8,
+    file_size: String,
+    file_name: &'a str,
+    md5: &'a str,
+    sha1: String,
+    md5_10m: &'a str,
+}
+
+#[derive(Serialize)]
+struct UploadPartFinish<'a> {
+    upload_id: &'a str,
+    part_index: u32,
+    block_size: String,
+    md5: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -318,7 +389,7 @@ fn media_extension(file_type: u8) -> &'static str {
 fn part_ranges(
     mut parts: Vec<UploadPart>,
     data_len: usize,
-) -> Result<Vec<(UploadPart, Range<usize>)>> {
+) -> Result<Vec<(UploadPart, std::ops::Range<usize>)>> {
     parts.sort_unstable_by_key(|part| part.index);
     let mut offset = 0usize;
     let mut ranges = Vec::with_capacity(parts.len());

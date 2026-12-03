@@ -1,8 +1,15 @@
-use napi::{Error, Result, bindgen_prelude::Buffer, threadsafe_function::ThreadsafeFunction};
+mod upload;
+
+use napi::{
+    Env, Error, Result, Unknown,
+    bindgen_prelude::{Buffer, FromNapiValue, PromiseRaw},
+    threadsafe_function::ThreadsafeFunction,
+};
 use napi_derive::napi;
 use qqbot_sdk_core::binding_api::{self, MediaTargetInput, sendable};
 use qqbot_sdk_core::{
     Bot, BotMode, ClientConfig, EventRouter, GatewayClient, GatewayConfig, Intents, SdkError,
+    binding_event,
 };
 use serde_json::Value;
 use std::sync::{
@@ -86,28 +93,16 @@ impl NodeBot {
         }
         let router = EventRouter::new();
         let callback = Arc::new(callback);
-        router
-            .on_raw(move |event, _| {
-                let callback = Arc::clone(&callback);
-                async move {
-                    let payload = Value::from_iter([
-                        ("id", Value::from(event.id)),
-                        ("name", Value::String(event.name)),
-                        (
-                            "sequence",
-                            Value::from(event.sequence.map(|value| value.to_string())),
-                        ),
-                        ("data", event.data),
-                    ]);
-                    callback
-                        .call_async(Ok(payload.to_string()))
-                        .await
-                        .map_err(|error| {
-                            SdkError::InvalidInput(format!("Node event callback failed: {error}"))
-                        })
-                }
-            })
-            .await;
+        binding_event::subscribe(&router, move |event| {
+            let callback = Arc::clone(&callback);
+            let payload = serde_json::to_string(&event);
+            async move {
+                callback.call_async(Ok(payload?)).await.map_err(|error| {
+                    SdkError::InvalidInput(format!("Node event callback failed: {error}"))
+                })
+            }
+        })
+        .await;
         let mut config = GatewayConfig::for_bot(&self.client);
         if let Some(bits) = self.intents {
             config.intents = Intents::from_bits(u64::from(bits));
@@ -128,70 +123,87 @@ impl NodeBot {
     }
 
     #[napi]
-    pub async fn upload_media(
+    pub fn upload_media<'env>(
         &self,
-        target: Value,
-        file_type: Value,
-        data: Buffer,
+        env: &'env Env,
+        #[napi(ts_arg_type = "any")] target: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] file_type: Unknown<'_>,
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
         srv_send_msg: bool,
-    ) -> Result<Value> {
-        let target = MediaTargetInput::parse(target).map_err(js_error)?;
-        let file_type = serde_json::from_value(file_type).map_err(js_error)?;
-        let result = self
-            .client
-            .api()
-            .messages()
-            .upload_media(
-                target.target().map_err(js_error)?,
-                file_type,
-                &data,
-                srv_send_msg,
-            )
-            .await
-            .map_err(js_error)?;
-        serde_json::to_value(result).map_err(js_error)
+    ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
+        let target = Value::from_unknown(target)?;
+        let file_type = Value::from_unknown(file_type)?;
+        let client = Arc::clone(&self.client);
+        env.spawn_future(async move {
+            let target = MediaTargetInput::parse(target).map_err(js_error)?;
+            let file_type = serde_json::from_value(file_type).map_err(js_error)?;
+            let result = client
+                .api()
+                .messages()
+                .upload_media_bytes(
+                    target.target().map_err(js_error)?,
+                    file_type,
+                    data,
+                    srv_send_msg,
+                )
+                .await
+                .map_err(js_error)?;
+            serde_json::to_value(result).map_err(js_error)
+        })
     }
 
     #[napi]
-    pub async fn send_media(
+    pub fn send_media<'env>(
         &self,
-        target: Value,
-        file_type: Value,
-        data: Buffer,
-        message: Value,
-    ) -> Result<Value> {
-        let target = MediaTargetInput::parse(target).map_err(js_error)?;
-        let file_type = serde_json::from_value(file_type).map_err(js_error)?;
-        let result = self
-            .client
-            .api()
-            .messages()
-            .send_media(
-                target.target().map_err(js_error)?,
-                file_type,
-                &data,
-                sendable(message).map_err(js_error)?,
-            )
-            .await
-            .map_err(js_error)?;
-        serde_json::to_value(result).map_err(js_error)
+        env: &'env Env,
+        #[napi(ts_arg_type = "any")] target: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] file_type: Unknown<'_>,
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
+        #[napi(ts_arg_type = "any")] message: Unknown<'_>,
+    ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
+        let target = Value::from_unknown(target)?;
+        let file_type = Value::from_unknown(file_type)?;
+        let message = Value::from_unknown(message)?;
+        let client = Arc::clone(&self.client);
+        env.spawn_future(async move {
+            let target = MediaTargetInput::parse(target).map_err(js_error)?;
+            let file_type = serde_json::from_value(file_type).map_err(js_error)?;
+            let result = client
+                .api()
+                .messages()
+                .send_media_bytes(
+                    target.target().map_err(js_error)?,
+                    file_type,
+                    data,
+                    sendable(message).map_err(js_error)?,
+                )
+                .await
+                .map_err(js_error)?;
+            serde_json::to_value(result).map_err(js_error)
+        })
     }
 
     #[napi]
-    pub async fn upload_material(
+    pub fn upload_material<'env>(
         &self,
+        env: &'env Env,
         file_name: String,
         content_type: String,
-        data: Buffer,
-    ) -> Result<Value> {
-        let result = self
-            .client
-            .api()
-            .materials()
-            .upload(&file_name, &content_type, &data)
-            .await
-            .map_err(js_error)?;
-        serde_json::to_value(result).map_err(js_error)
+        #[napi(ts_arg_type = "Buffer")] data: Unknown<'_>,
+    ) -> Result<PromiseRaw<'env, Value>> {
+        let data = upload::snapshot(env, data)?.into();
+        let client = Arc::clone(&self.client);
+        env.spawn_future(async move {
+            let result = client
+                .api()
+                .materials()
+                .upload_bytes(&file_name, &content_type, data)
+                .await
+                .map_err(js_error)?;
+            serde_json::to_value(result).map_err(js_error)
+        })
     }
 
     /// 原始请求体必须保持字节不变，验签成功后才返回事件。

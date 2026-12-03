@@ -1,10 +1,12 @@
 use super::{
     C2cMessageReceive, DirectMessageCreate, Event, EventContext, EventEnvelope,
-    GroupAtMessageCreate, GroupMessageCreate, MessageCreateEvent, handler::HandlerFuture,
+    GroupAtMessageCreate, GroupMessageCreate, MessageCreateEvent,
+    handler::{HandlerFuture, HandlerList},
 };
 use crate::{Bot, Message, Result, SdkError, Sendable};
 use std::{
-    collections::{HashMap, hash_map::Entry},
+    collections::{BTreeMap, HashMap, btree_map::Entry},
+    fmt,
     ops::Deref,
     sync::{
         Arc,
@@ -32,9 +34,11 @@ impl NamedHandler {
     }
 }
 
+type HandlersByName = BTreeMap<Arc<str>, HandlerList<NamedHandler>>;
+
 #[derive(Default)]
 pub(super) struct NamedHandlers {
-    by_name: HashMap<Arc<str>, Vec<Arc<NamedHandler>>>,
+    by_name: HandlersByName,
     names_by_id: HashMap<ListenerId, Arc<str>>,
 }
 
@@ -46,9 +50,13 @@ impl NamedHandlers {
         callback: impl Fn(BotEvent) -> HandlerFuture + Send + Sync + 'static,
     ) -> ListenerId {
         let id = ListenerId(NEXT_LISTENER_ID.fetch_add(1, Ordering::Relaxed));
-        let entry = self.by_name.entry(name.into());
-        self.names_by_id.insert(id, entry.key().clone());
-        entry.or_default().push(Arc::new(NamedHandler {
+        let name = self
+            .by_name
+            .get_key_value(name.as_str())
+            .map(|(name, _)| Arc::clone(name))
+            .unwrap_or_else(|| Arc::from(name));
+        self.names_by_id.insert(id, Arc::clone(&name));
+        Arc::make_mut(self.by_name.entry(name).or_default()).push(Arc::new(NamedHandler {
             id,
             callback: Box::new(callback),
             once_claimed: once.then(AtomicBool::default),
@@ -61,28 +69,38 @@ impl NamedHandlers {
             return false;
         };
         if let Entry::Occupied(mut entry) = self.by_name.entry(name) {
-            entry.get_mut().retain(|handler| handler.id != id);
-            if entry.get().is_empty() {
+            if entry.get().len() == 1 {
                 entry.remove();
+            } else {
+                Arc::make_mut(entry.get_mut()).retain(|handler| handler.id != id);
             }
         }
         true
     }
 
-    pub(super) fn for_name(&self, name: &str) -> &[Arc<NamedHandler>] {
-        self.by_name.get(name).map_or(&[], Vec::as_slice)
-    }
-
-    pub(super) fn is_empty(&self) -> bool {
-        self.by_name.is_empty()
+    pub(super) fn by_name(&self) -> &HandlersByName {
+        &self.by_name
     }
 }
 
 /// 字符串订阅收到的事件；通过字段访问官方名称、原始数据和网关元数据。
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct BotEvent {
+    inner: Arc<BotEventInner>,
+}
+
+struct BotEventInner {
     envelope: EventEnvelope,
-    context: EventContext,
+    bot: Arc<Bot>,
+}
+
+impl fmt::Debug for BotEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BotEvent")
+            .field("envelope", &self.inner.envelope)
+            .field("context", &self.context())
+            .finish()
+    }
 }
 
 /// 用于取消订阅的标识，同一进程内唯一。
@@ -93,19 +111,28 @@ impl Deref for BotEvent {
     type Target = EventEnvelope;
 
     fn deref(&self) -> &Self::Target {
-        &self.envelope
+        &self.inner.envelope
     }
 }
 
 impl BotEvent {
     pub(crate) fn new(envelope: EventEnvelope, bot: Arc<Bot>) -> Self {
-        let context = EventContext::new(&envelope, bot);
-        Self { envelope, context }
+        Self {
+            inner: Arc::new(BotEventInner { envelope, bot }),
+        }
+    }
+
+    fn context(&self) -> EventContext {
+        EventContext::new(self, self.bot())
     }
 
     /// 返回当前事件的 Bot，可用于创建群、用户、频道等会话实体。
     pub fn bot(&self) -> Arc<Bot> {
-        self.context.client()
+        Arc::clone(&self.inner.bot)
+    }
+
+    pub(super) fn router(&self) -> &super::EventRouter {
+        self.inner.bot.router()
     }
 
     /// 转为强类型事件，并保留回复等辅助方法需要的运行时上下文。
@@ -120,8 +147,12 @@ impl BotEvent {
                 T::NAME
             )));
         }
-        let mut event: T = serde_json::from_value(self.data.clone())?;
-        event.attach_context(self.context.clone());
+        self.parse_data()
+    }
+
+    pub(crate) fn parse_data<T: Event>(&self) -> Result<T> {
+        let mut event = T::deserialize(&self.data)?;
+        event.attach_context(self.context());
         Ok(event)
     }
 
@@ -130,7 +161,6 @@ impl BotEvent {
     /// # 错误
     /// 非消息事件返回参数错误；其他错误与对应强类型事件的 `reply` 一致。
     pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
-        let message = message.into();
         match self.name.as_str() {
             "GROUP_AT_MESSAGE_CREATE" => self.parse::<GroupAtMessageCreate>()?.reply(message).await,
             "GROUP_MESSAGE_CREATE" => self.parse::<GroupMessageCreate>()?.reply(message).await,

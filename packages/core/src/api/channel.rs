@@ -1,4 +1,4 @@
-use super::{optional_query, segment};
+use super::segment;
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
@@ -265,7 +265,7 @@ impl<'a> ChannelApi<'a> {
         channel_id: &str,
         since: Option<&str>,
     ) -> Result<Value> {
-        let query = optional_query([("since", since.map(str::to_owned))]);
+        let query = [("since", since)];
         self.client
             .request_json_query(
                 Method::GET,
@@ -391,10 +391,7 @@ impl<'a> ChannelApi<'a> {
         cookie: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("cookie", cookie.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("cookie", cookie), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,
@@ -423,7 +420,7 @@ impl<'a> ChannelApi<'a> {
         self.require_private("频道消息撤回")?;
         let value = if hide_tip { "true" } else { "false" };
         self.client
-            .request_json_query::<Value, Value, _>(
+            .request_json_query::<Value, crate::response::DiscardJson, _>(
                 Method::DELETE,
                 &format!(
                     "/channels/{}/messages/{}",

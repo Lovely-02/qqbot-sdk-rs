@@ -16,8 +16,10 @@ use tokio::sync::RwLock;
 use tracing::{Instrument, debug, error, info, info_span};
 
 pub(super) type HandlerFuture = BoxFuture<'static, Result<()>>;
-type HandlerFn = dyn Fn(&EventEnvelope, &Arc<QQBotClient>) -> HandlerFuture + Send + Sync;
-type HandlerMap = HashMap<String, Vec<Arc<HandlerFn>>>;
+type HandlerFn = dyn Fn(&BotEvent) -> HandlerFuture + Send + Sync;
+// 分发持有列表快照，订阅变更与分发重叠时才复制列表。
+pub(super) type HandlerList<H> = Arc<Vec<Arc<H>>>;
+type HandlerMap = HashMap<String, HandlerList<HandlerFn>>;
 
 /// 处理器运行时上下文。
 #[derive(Clone)]
@@ -49,8 +51,8 @@ impl EventContext {
         }
     }
 
-    pub(crate) fn client(&self) -> Arc<QQBotClient> {
-        self.client.clone()
+    pub(crate) fn client(&self) -> &QQBotClient {
+        &self.client
     }
 }
 
@@ -148,7 +150,7 @@ impl EventRouter {
     pub async fn add_handler<H: EventHandler + 'static>(&self, handler: H) {
         let handler = Arc::new(handler);
         self.on_raw(move |event, client| {
-            let handler = handler.clone();
+            let handler = Arc::clone(&handler);
             async move { handler.handle(event, client).await }
         })
         .await;
@@ -161,22 +163,13 @@ impl EventRouter {
         F: Fn(T) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        let wrapped: Arc<HandlerFn> =
-            Arc::new(move |envelope, client| {
-                match serde_json::from_value::<T>(envelope.data.clone()) {
-                    Ok(mut event) => {
-                        event.attach_context(EventContext::new(envelope, client.clone()));
-                        Box::pin(handler(event))
-                    }
-                    Err(error) => Box::pin(std::future::ready(Err(error.into()))),
-                }
-            });
+        let wrapped: Arc<HandlerFn> = Arc::new(move |event| match event.parse_data::<T>() {
+            Ok(parsed) => Box::pin(handler(parsed)),
+            Err(error) => Box::pin(std::future::ready(Err(error))),
+        });
         let mut handlers = self.handlers.write().await;
         for name in T::NAMES {
-            handlers
-                .entry((*name).into())
-                .or_default()
-                .push(wrapped.clone());
+            Arc::make_mut(handlers.entry((*name).into()).or_default()).push(Arc::clone(&wrapped));
         }
     }
 
@@ -186,14 +179,18 @@ impl EventRouter {
         F: Fn(EventEnvelope, Arc<QQBotClient>) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        self.handlers
-            .write()
-            .await
-            .entry("*".into())
-            .or_default()
-            .push(Arc::new(move |event, client| {
-                Box::pin(handler(event.clone(), client.clone()))
-            }));
+        self.on_raw_ref(move |event| handler(EventEnvelope::clone(event), event.bot()))
+            .await;
+    }
+
+    pub(crate) async fn on_raw_ref<F, Fut>(&self, handler: F)
+    where
+        F: Fn(&BotEvent) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<()>> + Send + 'static,
+    {
+        let mut handlers = self.handlers.write().await;
+        Arc::make_mut(handlers.entry("*".into()).or_default())
+            .push(Arc::new(move |event| Box::pin(handler(event))));
     }
 
     /// 分发事件，按注册顺序执行。
@@ -229,15 +226,11 @@ impl EventRouter {
             info!(target: EVENT_LOG_TARGET, "{}", event_log::format(&envelope, display_name));
         }
         let handlers = {
-            let registrations = self.handlers.read().await;
-            let typed = registrations
-                .get(&envelope.name)
-                .map_or(&[][..], Vec::as_slice);
-            let raw = registrations.get("*").map_or(&[][..], Vec::as_slice);
-            let mut handlers = Vec::with_capacity(typed.len() + raw.len());
-            handlers.extend_from_slice(typed);
-            handlers.extend_from_slice(raw);
-            handlers
+            let handlers = self.handlers.read().await;
+            [
+                handlers.get(&envelope.name).cloned(),
+                handlers.get("*").cloned(),
+            ]
         };
         let trace_id = crate::client::next_span_id();
         let span_id = crate::client::next_span_id();
@@ -249,47 +242,46 @@ impl EventRouter {
             trace_id,
             span_id
         );
-        for handler in handlers {
-            let result = async { handler(&envelope, &client).await }
+        let event = BotEvent::new(envelope, client);
+        for handler in handlers.iter().flatten().flat_map(|list| list.iter()) {
+            if let Err(error) = async { handler(&event).await }
                 .instrument(span.clone())
-                .await;
-            if let Err(error) = result {
+                .await
+            {
                 Self::handle_dispatch_error(policy, &mut first_error, error)?;
             }
         }
         // Bot 订阅同时适用于独立创建的网关路由器和 Webhook 路由器。
-        let bot_router = client.event_router();
-        let mut named = Vec::new();
-        self.snapshot_named(&envelope.name, &mut named).await;
+        let bot_router = event.router();
+        let mut matched = Vec::new();
+        self.snapshot_named(&event.name, &mut matched).await;
         if !Arc::ptr_eq(&self.named, &bot_router.named) {
-            let own_count = named.len();
-            bot_router.snapshot_named(&envelope.name, &mut named).await;
-            if own_count != 0 && own_count != named.len() {
-                // 同一主题先执行当前路由器，再执行 Bot 路由器，各自保持注册顺序。
-                named.sort_by_key(|(priority, _, _)| *priority);
+            let local_count = matched.len();
+            bot_router.snapshot_named(&event.name, &mut matched).await;
+            if local_count != 0 && local_count != matched.len() {
+                // 稳定排序保证同一主题先执行当前路由器，再执行 Bot 路由器。
+                matched.sort_by_key(|(priority, _, _)| *priority);
             }
         }
-        for (_, router, handler) in named {
-            match handler.claim_once() {
-                Some(false) => continue,
-                Some(true) => {
-                    router.off(handler.id).await;
+        for (_, router, group) in matched {
+            for handler in group.iter() {
+                match handler.claim_once() {
+                    Some(false) => continue,
+                    Some(true) => {
+                        router.off(handler.id).await;
+                    }
+                    None => {}
                 }
-                None => {}
-            }
-            let result = async {
-                handler
-                    .call(BotEvent::new(envelope.clone(), client.clone()))
+                if let Err(error) = async { handler.call(event.clone()).await }
+                    .instrument(span.clone())
                     .await
-            }
-            .instrument(span.clone())
-            .await;
-            if let Err(error) = result {
-                Self::handle_dispatch_error(policy, &mut first_error, error)?;
+                {
+                    Self::handle_dispatch_error(policy, &mut first_error, error)?;
+                }
             }
         }
         debug!(
-            event_type = %envelope.name,
+            event_type = %event.name,
             event_name = %display_name,
             "事件处理完成（调试详情）"
         );
@@ -299,19 +291,17 @@ impl EventRouter {
     async fn snapshot_named<'a>(
         &'a self,
         event: &str,
-        matched: &mut Vec<(usize, &'a Self, Arc<NamedHandler>)>,
+        matched: &mut Vec<(usize, &'a Self, HandlerList<NamedHandler>)>,
     ) {
         let registrations = self.named.read().await;
-        if registrations.is_empty() {
+        let groups = registrations.by_name();
+        if groups.is_empty() {
             return;
         }
         for (priority, name) in super::topics::subscription_names(event).enumerate() {
-            matched.extend(
-                registrations
-                    .for_name(name)
-                    .iter()
-                    .map(|handler| (priority, self, handler.clone())),
-            );
+            if let Some(group) = groups.get(name) {
+                matched.push((priority, self, Arc::clone(group)));
+            }
         }
     }
 

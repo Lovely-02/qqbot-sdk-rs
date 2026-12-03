@@ -1,4 +1,8 @@
-use std::{collections::HashMap, iter, sync::LazyLock};
+use std::{
+    collections::HashMap,
+    iter,
+    sync::{LazyLock, OnceLock},
+};
 
 /// 官方事件与分层订阅主题的映射。与 Node.js 包保持一致。
 pub const EVENT_TOPICS: &[(&str, &str)] = &[
@@ -78,7 +82,7 @@ pub const EVENT_TOPICS: &[(&str, &str)] = &[
 ];
 
 struct EventTopic {
-    alias: String,
+    alias: OnceLock<String>,
     topic: &'static str,
 }
 
@@ -86,28 +90,42 @@ static TOPICS_BY_EVENT: LazyLock<HashMap<&str, EventTopic>> = LazyLock::new(|| {
     EVENT_TOPICS
         .iter()
         .map(|&(name, topic)| {
-            let mut alias = String::with_capacity(name.len());
-            for (index, part) in name.split('_').enumerate() {
-                let mut chars = part.chars();
-                if let Some(first) = chars.next() {
-                    alias.push(if index == 0 {
-                        first.to_ascii_lowercase()
-                    } else {
-                        first.to_ascii_uppercase()
-                    });
-                    alias.extend(chars.map(|ch| ch.to_ascii_lowercase()));
-                }
-            }
-            (name, EventTopic { alias, topic })
+            (
+                name,
+                EventTopic {
+                    alias: OnceLock::new(),
+                    topic,
+                },
+            )
         })
         .collect()
 });
 
 pub(super) fn subscription_names(name: &str) -> impl Iterator<Item = &str> {
     let topic = TOPICS_BY_EVENT.get(name);
+    let alias = topic.map(|topic| {
+        topic
+            .alias
+            .get_or_init(|| {
+                let mut alias = String::with_capacity(name.len());
+                for (index, part) in name.split('_').enumerate() {
+                    let mut chars = part.chars();
+                    if let Some(first) = chars.next() {
+                        alias.push(if index == 0 {
+                            first.to_ascii_lowercase()
+                        } else {
+                            first.to_ascii_uppercase()
+                        });
+                        alias.extend(chars.map(|ch| ch.to_ascii_lowercase()));
+                    }
+                }
+                alias
+            })
+            .as_str()
+    });
     ["event", name]
         .into_iter()
-        .chain(topic.map(|topic| topic.alias.as_str()))
+        .chain(alias)
         .chain(iter::successors(topic.map(|topic| topic.topic), |name| {
             name.rsplit_once('.').map(|(parent, _)| parent)
         }))

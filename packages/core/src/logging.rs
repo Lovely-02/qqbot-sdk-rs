@@ -1,7 +1,7 @@
 //! 日志配置。
 
 use crate::error::{Result, SdkError};
-use std::{fmt as stdfmt, io::Write, path::PathBuf};
+use std::{borrow::Cow, fmt as stdfmt, io::Write, path::PathBuf};
 use time::OffsetDateTime;
 use time::macros::format_description;
 use tracing::{
@@ -32,7 +32,7 @@ struct TextEventFormatter;
 #[derive(Default)]
 struct EventFields {
     message: Option<String>,
-    fields: Vec<(String, String)>,
+    fields: Vec<(&'static str, String)>,
 }
 
 impl EventFields {
@@ -40,16 +40,20 @@ impl EventFields {
         if field.name() == "message" {
             self.message = Some(value);
         } else {
-            self.fields.push((field.name().to_owned(), value));
+            self.fields.push((field.name(), value));
         }
     }
 
     fn debug_value(value: &dyn stdfmt::Debug) -> String {
         let value = format!("{value:?}");
-        value
+        if let Some(unquoted) = value
             .strip_prefix('"')
             .and_then(|value| value.strip_suffix('"'))
-            .map_or(value.clone(), str::to_owned)
+        {
+            unquoted.to_owned()
+        } else {
+            value
+        }
     }
 }
 
@@ -64,8 +68,13 @@ impl Visit for EventFields {
 }
 
 /// 将日志正文压成一行。
-fn one_line(value: &str) -> String {
-    value.replace(['\r', '\n'], " ").trim().to_owned()
+fn one_line(value: &str) -> Cow<'_, str> {
+    let value = value.trim();
+    if value.contains(['\r', '\n']) {
+        Cow::Owned(value.replace(['\r', '\n'], " "))
+    } else {
+        Cow::Borrowed(value)
+    }
 }
 
 impl<S, N> FormatEvent<S, N> for TextEventFormatter

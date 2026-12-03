@@ -1,5 +1,5 @@
 import { createApi, type BotApi } from './api';
-import { parseMediaSource, readMaterialSource } from './upload-source';
+import { nativeUploadBuffer, parseMediaSource, readMaterialSource } from './upload-source';
 export type { UploadSource } from './upload-source';
 export type { BotApi, MediaTarget } from './api';
 import { EventEmitter } from 'node:events';
@@ -81,18 +81,18 @@ export class Bot extends EventEmitter<BotEvents> {
     this.api = createApi(
       (operation, args) => this.#native.apiCall(operation, args),
       async (fileName, contentType, source) => {
-        const data = await readMaterialSource(source);
+        const data = nativeUploadBuffer(source, true) ?? await readMaterialSource(source);
         return this.#native.uploadMaterial(fileName, contentType, data);
       },
       {
         uploadMedia: async (target, fileType, source, sendMessage) => {
-          const parsed = parseMediaSource(source);
+          const parsed = nativeUploadBuffer(source) ?? parseMediaSource(source);
           return typeof parsed === 'string'
             ? this.api.messages.uploadMediaUrl(target, fileType, parsed, sendMessage)
             : this.#native.uploadMedia(target, fileType, parsed, sendMessage);
         },
         sendMedia: async (target, fileType, source, message) => {
-          const parsed = parseMediaSource(source);
+          const parsed = nativeUploadBuffer(source) ?? parseMediaSource(source);
           return typeof parsed === 'string'
             ? this.api.messages.sendMediaUrl(target, fileType, parsed, message)
             : this.#native.sendMedia(target, fileType, parsed, message);

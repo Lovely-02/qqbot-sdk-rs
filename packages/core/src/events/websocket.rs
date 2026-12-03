@@ -278,8 +278,6 @@ impl GatewayClient {
         let router = self.router.clone();
         let client = self.client.clone();
         let state = self.state.clone();
-        let dispatch_failure = Arc::new(Mutex::new(None::<String>));
-        let dispatch_failure_for_task = dispatch_failure.clone();
         let running = running.clone();
         let dispatcher = tokio::spawn(async move {
             let _running = running;
@@ -295,8 +293,7 @@ impl GatewayClient {
                             }
                             Err(error) => {
                                 warn!(%error, sequence = ?sequence, "事件处理失败，保留序列号并停止分发");
-                                *dispatch_failure_for_task.lock().await = Some(error.to_string());
-                                break;
+                                return Some(format!("事件处理失败: {error}"));
                             }
                         }
                     }
@@ -305,54 +302,26 @@ impl GatewayClient {
                     }
                 }
             }
+            None
         });
 
         let _dispatcher_guard = DispatcherGuard(dispatcher.abort_handle());
-        let result = self
-            .run_connection_loop(&event_tx, &dispatch_failure, discovered_url)
-            .await;
+        let result = self.run_connection_loop(&event_tx, discovered_url).await;
         if result.as_ref().is_err_and(|failure| failure.clear_session) {
             // 必须在排空队列的第一个 await 之前保存，供取消后的下一次运行处理。
             self.session_invalidated.store(true, Ordering::Release);
         }
         let barrier_completed = QueuedItem::drain(&event_tx, Duration::from_secs(30)).await;
-        if result.as_ref().is_err_and(|failure| !failure.retry) {
-            // 分发器失败不能把封禁、权限等不可恢复的协议错误改成重试。
+        let fatal = result.as_ref().is_err_and(|failure| !failure.retry);
+        if !barrier_completed || fatal {
             dispatcher.abort();
-            let _ = dispatcher.await;
-            return result;
-        }
-        if !barrier_completed {
-            if let Some(error) = dispatch_failure.lock().await.clone() {
-                dispatcher.abort();
-                let _ = dispatcher.await;
-                return Err(GatewayFailure {
-                    error: SdkError::WebSocket(format!("事件处理失败: {error}")),
-                    retry: true,
-                    clear_session: false,
-                    authenticated: true,
-                });
-            }
-            // 清理处理器，避免断线任务悬挂。
-            dispatcher.abort();
-            let _ = dispatcher.await;
-            return result;
-        }
-        if let Some(error) = dispatch_failure.lock().await.clone() {
-            dispatcher.abort();
-            let _ = dispatcher.await;
-            return Err(GatewayFailure {
-                error: SdkError::WebSocket(format!("事件处理失败: {error}")),
-                retry: true,
-                clear_session: false,
-                authenticated: true,
-            });
         }
         drop(event_tx);
-        let _ = dispatcher.await;
-        if let Some(error) = dispatch_failure.lock().await.clone() {
+        let dispatch_result = dispatcher.await;
+        // 封禁、权限等不可恢复的网关错误优先返回。
+        if !fatal && let Ok(Some(error)) = dispatch_result {
             return Err(GatewayFailure {
-                error: SdkError::WebSocket(format!("事件处理失败: {error}")),
+                error: SdkError::WebSocket(error),
                 retry: true,
                 clear_session: false,
                 authenticated: true,
@@ -364,7 +333,6 @@ impl GatewayClient {
     async fn run_connection_loop(
         &self,
         event_tx: &mpsc::Sender<QueuedItem>,
-        dispatch_failure: &Arc<Mutex<Option<String>>>,
         discovered_url: &tokio::sync::OnceCell<String>,
     ) -> std::result::Result<(), GatewayFailure> {
         let url = match &self.coordinated_url {
@@ -431,8 +399,8 @@ impl GatewayClient {
                         let incoming = incoming.ok_or_else(|| SdkError::WebSocket("网关连接已关闭".into()))?;
                         let incoming = incoming.map_err(|error| SdkError::WebSocket(error.to_string()))?;
                         let text = match incoming {
-                            WsMessage::Text(text) => text.to_string(),
-                            WsMessage::Binary(bytes) => String::from_utf8(bytes.to_vec())
+                            WsMessage::Text(ref text) => text.as_str(),
+                            WsMessage::Binary(ref bytes) => std::str::from_utf8(bytes)
                                 .map_err(|error| SdkError::WebSocket(error.to_string()))?,
                             WsMessage::Ping(data) => {
                                 socket
@@ -452,7 +420,8 @@ impl GatewayClient {
                         };
 
                         debug!(raw_content = %text, "原始内容");
-                        let payload: Payload<Value> = serde_json::from_str(&text)?;
+                        let payload: Payload<Value> = serde_json::from_str(text)?;
+                        drop(incoming);
                         match OpCode::from_u8(payload.op) {
                             Some(OpCode::Hello) => {
                                 if received_hello {
@@ -478,12 +447,12 @@ impl GatewayClient {
                                 heartbeat_ack_pending = false;
 
                                 let resume = resume_session.is_some();
-                                let token = self.client.auth().token().await?;
+                                let authorization = self.client.auth().authorization().await?;
                                 let auth_payload = if let Some((session_id, sequence)) = &resume_session {
                                     json!({
                                         "op": OpCode::Resume as u8,
                                         "d": {
-                                            "token": format!("QQBot {token}"),
+                                            "token": authorization,
                                             "session_id": session_id,
                                             "seq": sequence,
                                         }
@@ -492,7 +461,7 @@ impl GatewayClient {
                                     json!({
                                         "op": OpCode::Identify as u8,
                                         "d": {
-                                            "token": format!("QQBot {token}"),
+                                            "token": authorization,
                                             "intents": self.config.intents.bits(),
                                             "shard": [self.config.shard.0, self.config.shard.1],
                                             "properties": {
@@ -540,14 +509,7 @@ impl GatewayClient {
                                 event_tx
                                     .send(QueuedItem::Event(envelope))
                                     .await
-                                    .map_err(|_| {
-                                        let failure = dispatch_failure
-                                            .try_lock()
-                                            .ok()
-                                            .and_then(|value| value.clone())
-                                            .unwrap_or_else(|| "事件分发器已停止".into());
-                                        SdkError::WebSocket(format!("事件处理失败: {failure}"))
-                                    })?;
+                                    .map_err(|_| dispatcher_stopped())?;
                             }
                             Some(OpCode::Heartbeat) => {
                                 let sequence = self.state.lock().await.sequence;
@@ -582,13 +544,8 @@ impl GatewayClient {
                         }
                     }
                     _ = event_tx.closed() => {
-                        let error = dispatch_failure
-                            .lock()
-                            .await
-                            .clone()
-                            .unwrap_or_else(|| "事件分发器已停止".into());
                         return Err(GatewayFailure {
-                            error: SdkError::WebSocket(format!("事件处理失败: {error}")),
+                            error: dispatcher_stopped(),
                             retry: true,
                             clear_session: false,
                             authenticated,
@@ -600,6 +557,10 @@ impl GatewayClient {
         .instrument(span)
         .await
     }
+}
+
+fn dispatcher_stopped() -> SdkError {
+    SdkError::WebSocket("事件处理失败: 事件分发器已停止".into())
 }
 
 fn close_failure(code: Option<u16>, reason: String, authenticated: bool) -> GatewayFailure {

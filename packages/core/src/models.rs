@@ -478,24 +478,7 @@ where
 }
 
 /// QQ API 业务错误响应。
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct ApiErrorBody {
-    pub trace_id: Option<String>,
-    pub data: Option<Value>,
-    #[serde(deserialize_with = "deserialize_opt_i64", default)]
-    pub code: Option<i64>,
-    pub message: Option<String>,
-    #[serde(deserialize_with = "deserialize_opt_i64", default)]
-    pub err_code: Option<i64>,
-}
-
-impl ApiErrorBody {
-    pub(crate) fn nonzero_code(&self) -> Option<i64> {
-        self.err_code
-            .filter(|code| *code != 0)
-            .or_else(|| self.code.filter(|code| *code != 0))
-    }
-}
+pub type ApiErrorBody = crate::response::ApiErrorBody<String, Value>;
 
 pub(crate) fn deserialize_i64<'de, D>(deserializer: D) -> Result<i64, D::Error>
 where
@@ -504,7 +487,7 @@ where
     deserialize_opt_i64(deserializer)?.ok_or_else(|| D::Error::custom("必须为整数或整数字符串"))
 }
 
-fn deserialize_opt_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+pub(crate) fn deserialize_opt_i64<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
 where
     D: Deserializer<'de>,
 {

@@ -1,4 +1,4 @@
-use super::{optional_query, segment};
+use super::segment;
 use crate::{
     client::QQBotClient,
     error::Result,
@@ -261,10 +261,7 @@ impl<'a> GuildApi<'a> {
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("after", after.map(str::to_owned)),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("after", after), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,
@@ -348,10 +345,7 @@ impl<'a> GuildApi<'a> {
         start_index: Option<u16>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = optional_query([
-            ("start_index", start_index.map(|value| value.to_string())),
-            ("limit", limit.map(|value| value.to_string())),
-        ]);
+        let query = (("start_index", start_index), ("limit", limit));
         self.client
             .request_json_query(
                 Method::GET,

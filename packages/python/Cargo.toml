@@ -14,6 +14,7 @@ test = false
 doctest = false
 
 [dependencies]
+bytes = "1.9"
 pyo3 = { version = "0.30", features = ["abi3-py310"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 pythonize = "0.30"

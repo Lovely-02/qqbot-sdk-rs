@@ -15,6 +15,7 @@ categories = ["api-bindings", "asynchronous", "web-programming::websocket"]
 async-trait = "0.1"
 base64 = "0.22"
 bytes = "1"
+castaway = "0.2"
 ed25519-dalek = "2"
 futures-util = "0.3"
 hex = "0.4"
@@ -30,4 +31,5 @@ tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json", "ansi", "time"] }
 time = { version = "0.3", features = ["formatting", "macros"] }
+typeid = "1"
 urlencoding = "2.1"
