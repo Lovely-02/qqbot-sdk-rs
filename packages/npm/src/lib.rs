@@ -2,7 +2,7 @@ mod upload;
 
 use napi::{
     Env, Error, Result, Unknown,
-    bindgen_prelude::{Buffer, FromNapiValue, PromiseRaw},
+    bindgen_prelude::{Buffer, FromNapiValue, PromiseRaw, ToNapiValue},
     threadsafe_function::ThreadsafeFunction,
 };
 use napi_derive::napi;
@@ -13,6 +13,7 @@ use qqbot_sdk_core::{
     binding_event,
 };
 use serde_json::Value;
+use std::future::Future;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -21,6 +22,25 @@ use tokio::sync::watch;
 
 fn js_error(error: impl std::fmt::Display) -> Error {
     Error::from_reason(error.to_string())
+}
+
+fn api_future(
+    env: &Env,
+    future: impl Future<Output = qqbot_sdk_core::Result<Value>> + Send + 'static,
+) -> Result<PromiseRaw<'_, Value>> {
+    env.spawn_future_with_callback(async move { Ok(future.await) }, |env, result| {
+        result.map_err(|error| match error {
+            SdkError::Api { code, .. } => {
+                let structured = (|| {
+                    let mut exception = env.create_error(js_error(&error))?;
+                    exception.set("apiCode", serde_json::Value::from(code))?;
+                    Ok::<_, Error>(Error::from(exception.into_unknown(env)?))
+                })();
+                structured.unwrap_or_else(|_| js_error(error))
+            }
+            _ => js_error(error),
+        })
+    })
 }
 
 #[napi(object)]
@@ -122,10 +142,16 @@ impl NodeBot {
     }
 
     #[napi]
-    pub async fn api_call(&self, operation: String, args: Vec<Value>) -> Result<Value> {
-        binding_api::call(&self.client, &operation, args)
-            .await
-            .map_err(js_error)
+    pub fn api_call<'env>(
+        &self,
+        env: &'env Env,
+        operation: String,
+        args: Vec<Value>,
+    ) -> Result<PromiseRaw<'env, Value>> {
+        let client = Arc::clone(&self.client);
+        api_future(env, async move {
+            binding_api::call(&client, &operation, args).await
+        })
     }
 
     #[napi]
@@ -141,21 +167,15 @@ impl NodeBot {
         let target = Value::from_unknown(target)?;
         let file_type = Value::from_unknown(file_type)?;
         let client = Arc::clone(&self.client);
-        env.spawn_future(async move {
-            let target = MediaTargetInput::parse(target).map_err(js_error)?;
-            let file_type = serde_json::from_value(file_type).map_err(js_error)?;
+        api_future(env, async move {
+            let target = MediaTargetInput::parse(target)?;
+            let file_type = serde_json::from_value(file_type)?;
             let result = client
                 .api()
                 .messages()
-                .upload_media_bytes(
-                    target.target().map_err(js_error)?,
-                    file_type,
-                    data,
-                    srv_send_msg,
-                )
-                .await
-                .map_err(js_error)?;
-            serde_json::to_value(result).map_err(js_error)
+                .upload_media_bytes(target.target()?, file_type, data, srv_send_msg)
+                .await?;
+            Ok(serde_json::to_value(result)?)
         })
     }
 
@@ -173,21 +193,15 @@ impl NodeBot {
         let file_type = Value::from_unknown(file_type)?;
         let message = Value::from_unknown(message)?;
         let client = Arc::clone(&self.client);
-        env.spawn_future(async move {
-            let target = MediaTargetInput::parse(target).map_err(js_error)?;
-            let file_type = serde_json::from_value(file_type).map_err(js_error)?;
+        api_future(env, async move {
+            let target = MediaTargetInput::parse(target)?;
+            let file_type = serde_json::from_value(file_type)?;
             let result = client
                 .api()
                 .messages()
-                .send_media_bytes(
-                    target.target().map_err(js_error)?,
-                    file_type,
-                    data,
-                    sendable(message).map_err(js_error)?,
-                )
-                .await
-                .map_err(js_error)?;
-            serde_json::to_value(result).map_err(js_error)
+                .send_media_bytes(target.target()?, file_type, data, sendable(message)?)
+                .await?;
+            Ok(serde_json::to_value(result)?)
         })
     }
 
@@ -201,14 +215,13 @@ impl NodeBot {
     ) -> Result<PromiseRaw<'env, Value>> {
         let data = upload::snapshot(env, data)?.into();
         let client = Arc::clone(&self.client);
-        env.spawn_future(async move {
+        api_future(env, async move {
             let result = client
                 .api()
                 .materials()
                 .upload_bytes(&file_name, &content_type, data)
-                .await
-                .map_err(js_error)?;
-            serde_json::to_value(result).map_err(js_error)
+                .await?;
+            Ok(serde_json::to_value(result)?)
         })
     }
 
@@ -228,21 +241,29 @@ impl NodeBot {
     }
 
     #[napi]
-    pub async fn send(&self, kind: String, id: String, body: Value) -> Result<Value> {
-        if id.trim().is_empty() {
-            return Err(Error::from_reason("target id must not be empty"));
-        }
-        let message = sendable(body).map_err(js_error)?;
-        let api = self.client.api();
-        let messages = api.messages();
-        let result = match kind.as_str() {
-            "user" => messages.send_c2c(&id, message).await,
-            "group" => messages.send_group(&id, message).await,
-            "channel" => messages.send_channel(&id, message).await,
-            "direct" => messages.send_dm(&id, message).await,
-            _ => return Err(Error::from_reason("unknown target kind")),
-        }
-        .map_err(js_error)?;
-        serde_json::to_value(result).map_err(js_error)
+    pub fn send<'env>(
+        &self,
+        env: &'env Env,
+        kind: String,
+        id: String,
+        body: Value,
+    ) -> Result<PromiseRaw<'env, Value>> {
+        let client = Arc::clone(&self.client);
+        api_future(env, async move {
+            if id.trim().is_empty() {
+                return Err(SdkError::InvalidInput("target id must not be empty".into()));
+            }
+            let message = sendable(body)?;
+            let api = client.api();
+            let messages = api.messages();
+            let result = match kind.as_str() {
+                "user" => messages.send_c2c(&id, message).await,
+                "group" => messages.send_group(&id, message).await,
+                "channel" => messages.send_channel(&id, message).await,
+                "direct" => messages.send_dm(&id, message).await,
+                _ => return Err(SdkError::InvalidInput("unknown target kind".into())),
+            }?;
+            Ok(serde_json::to_value(result)?)
+        })
     }
 }

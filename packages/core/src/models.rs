@@ -123,10 +123,12 @@ pub struct MessageReference {
     pub ignore_get_message_error: Option<bool>,
 }
 
-/// C2C/群聊输入状态通知。
+/// 单聊输入状态通知。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct InputNotify {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub input_type: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub input_second: Option<u32>,
 }
 

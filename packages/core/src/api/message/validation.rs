@@ -145,13 +145,14 @@ pub(super) fn normalize_request(
                 ));
             }
             if let Some(input) = request.input_notify.as_ref()
-                && (input.input_type != Some(1)
+                && (input.input_type.is_some_and(|kind| kind != 1)
                     || input
                         .input_second
-                        .is_none_or(|seconds| !(1..=60).contains(&seconds)))
+                        .is_some_and(|seconds| !(1..=60).contains(&seconds)))
             {
                 return Err(SdkError::InvalidInput(
-                    "input_notify 必须使用 input_type=1，input_second 范围为 1..=60".into(),
+                    "input_notify 提供 input_type 时必须为 1，提供 input_second 时必须在 1..=60 内"
+                        .into(),
                 ));
             }
             if request.input_notify.is_some()
@@ -301,6 +302,43 @@ mod tests {
             assert!(
                 matches!(normalize_request(target, false, Attachment::None, &mut request), Err(SdkError::InvalidInput(message)) if message.contains("msg_type 与消息内容字段不匹配"))
             );
+        }
+    }
+
+    #[test]
+    fn input_status_omits_unspecified_fields() {
+        for (input, expected) in [
+            (InputNotify::default(), serde_json::json!({})),
+            (
+                InputNotify {
+                    input_type: Some(1),
+                    input_second: None,
+                },
+                serde_json::json!({"input_type": 1}),
+            ),
+            (
+                InputNotify {
+                    input_type: None,
+                    input_second: Some(60),
+                },
+                serde_json::json!({"input_second": 60}),
+            ),
+        ] {
+            let input = MessageRequest {
+                input_notify: Some(input),
+                ..MessageRequest::default()
+            };
+            let mut request = RequestBody::from(&input);
+            normalize_request(
+                MessageTarget::C2c("user"),
+                false,
+                Attachment::None,
+                &mut request,
+            )
+            .unwrap();
+            let payload = serde_json::to_value(&request).unwrap();
+            assert_eq!(payload["msg_type"], 6);
+            assert_eq!(payload["input_notify"], expected);
         }
     }
 

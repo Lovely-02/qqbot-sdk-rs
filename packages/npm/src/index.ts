@@ -31,6 +31,10 @@ export interface MessageRequest {
 }
 export type Message = string | MessageRequest;
 export type MessageResponse = Record<string, unknown>;
+/** QQ 平台返回的业务错误。 */
+export interface ApiError extends Error {
+  apiCode: number;
+}
 export interface Target {
   id: string;
   send(message: Message): Promise<MessageResponse>;

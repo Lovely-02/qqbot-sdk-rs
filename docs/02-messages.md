@@ -194,7 +194,7 @@ SDK 会先校验消息的字段组合，再读取和上传富媒体。
 
 ## 输入状态通知 ⌨️ 🌸
 
-`segment::input_notify(input_type, input_second)` 会自动设置 `msg_type = 6`，用于 C2C 单聊输入状态。当前官方接口要求 `input_type=1`，持续时间为 1 到 60 秒；它不应与普通文本或其他消息类型混在同一请求中。
+`segment::input_notify(input_type, input_second)` 会自动设置 `msg_type = 6`，用于 C2C 单聊输入状态。用 `MessageRequest.input_notify` 构造请求时可以省略任一子字段。填写 `input_type` 时取值为 `1`，填写 `input_second` 时取值为 1 到 60 秒。输入状态消息需单独发送。
 
 单聊和群聊 Markdown 还支持 `force_verify_image_resource`：设为 `true` 时，图片资源转存失败会让整条消息失败，默认值为 `false`。需要直接控制该字段时，可在 `MessageRequest` 中设置它，SDK 会把字段放入官方的 `markdown` 对象。
 

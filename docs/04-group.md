@@ -60,7 +60,7 @@ async fn main() -> Result<()> {
 | `40064009` | 消息已被其他成员撤回 |
 | `40064010` | 消息已被当前机器人撤回，重复撤回会返回此错误 |
 
-Rust 可匹配 `SdkError::Api { code, .. }` 读取错误码，Python 可捕获 `ApiError` 后读取 `exc.code`。权限和其他错误码见[官方撤回群聊消息文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html)。
+Rust 可匹配 `SdkError::Api { code, .. }` 读取错误码，Python 可捕获 `ApiError` 后读取 `exc.code`，Node.js 可读取异常上的 `apiCode`。权限和其他错误码见[官方撤回群聊消息文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html)。
 
 ## 群聊回复与标识小卡片 ⏳
 
