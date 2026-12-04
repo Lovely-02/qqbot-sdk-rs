@@ -11,6 +11,25 @@
 - 补充消息／审核事件字段，保留业务错误链路和异步审核数据。
 - 同步官方接口、字段覆盖清单与示例。
 
+## [0.5.1](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.5.0...qqbot-sdk-rs-v0.5.1) (2026-12-04)
+
+
+### 🐛 Bug 修复
+
+* 修复网关事件积压与富媒体发送校验 ([a088cce](https://github.com/Lovely-02/qqbot-sdk-rs/commit/a088cce122277e3d5230ad42c041fa6143d6987b))
+* 暴露平台错误码并放宽单聊输入状态校验 ([08de751](https://github.com/Lovely-02/qqbot-sdk-rs/commit/08de75143518c71caa27fb6bc359001fefafa6d1))
+
+
+### ⚡ 性能优化
+
+* 减少消息发送、上传和事件分发的内存分配 ([#15](https://github.com/Lovely-02/qqbot-sdk-rs/issues/15)) ([a9ac20d](https://github.com/Lovely-02/qqbot-sdk-rs/commit/a9ac20d401ddf854a4743f8e256976635f7e31d0))
+* 单分片上传复用 MD5，URL 上传借用地址 ([#17](https://github.com/Lovely-02/qqbot-sdk-rs/issues/17)) ([ff3cdc2](https://github.com/Lovely-02/qqbot-sdk-rs/commit/ff3cdc2f69211571a2a8c86264e3c3fa8449451d))
+
+
+### 📝 文档
+
+* 补充群消息撤回错误码 ([0850b20](https://github.com/Lovely-02/qqbot-sdk-rs/commit/0850b202953caa916cb192c9d59fed3f6482ec79))
+
 ## [0.5.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.4.2...qqbot-sdk-rs-v0.5.0) (2026-12-02)
 
 
