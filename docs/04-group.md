@@ -51,6 +51,17 @@ async fn main() -> Result<()> {
 
 事件处理器里应优先使用 `event.reply(...)`，它会自动把当前事件的 `msg_id` 或 `event_id` 带入请求。
 
+## 撤回群消息
+
+通过 `bot.group(group_openid).recall(message_id)` 撤回群消息。平台要求在消息发出后 2 分钟内撤回，并通过以下错误码区分消息由谁撤回。
+
+| 平台错误码 | 含义 |
+| ---------- | ---- |
+| `40064009` | 消息已被其他成员撤回 |
+| `40064010` | 消息已被当前机器人撤回，重复撤回会返回此错误 |
+
+Rust 可匹配 `SdkError::Api { code, .. }` 读取错误码，Python 可捕获 `ApiError` 后读取 `exc.code`。权限和其他错误码见[官方撤回群聊消息文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html)。
+
 ## 群聊回复与标识小卡片 ⏳
 
 群聊被动回复有效期为消息发出后 **60 分钟**，每条消息通常最多回复 **5 次**。机器人账号的管理员为该群群主或管理员时，上限为 **50 次**。群内回复与私聊回复共用原群消息的额度，SDK 按 `msg_id` 分配递增序号。私聊回复用法与重试规则见 [消息手册](02-messages.md)。
