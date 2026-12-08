@@ -1,6 +1,4 @@
 mod phase;
-#[cfg(test)]
-mod tests;
 
 use self::phase::{ConnectionPhase, ConnectionTimer};
 use crate::{

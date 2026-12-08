@@ -9,7 +9,7 @@ publish = false
 [lib]
 name = "_native"
 crate-type = ["cdylib"]
-# Exercise the extension from Python without embedding an interpreter in a Rust test binary.
+# The extension is loaded by Python and does not provide a Rust test harness.
 test = false
 doctest = false
 

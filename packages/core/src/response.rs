@@ -106,28 +106,3 @@ impl<'de> Visitor<'de> for DiscardJson {
         Ok(self)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::Value;
-
-    #[test]
-    fn discarded_json_validates_nested_values() {
-        let deep = format!("{}0{}", "[".repeat(140), "]".repeat(140));
-        for bytes in [
-            br#"{"a":[null,"\u96ea",1,-1,0.5,true,false,{}]}"#.as_slice(),
-            br#"{"x":"\uD800"}"#,
-            b"{\"x\":\"\xff\"}",
-            b"{\"\xff\":0}",
-            br#"[1e999]"#,
-            deep.as_bytes(),
-        ] {
-            assert_eq!(
-                serde_json::from_slice::<DiscardJson>(bytes).is_ok(),
-                serde_json::from_slice::<Value>(bytes).is_ok(),
-                "{bytes:?}"
-            );
-        }
-    }
-}

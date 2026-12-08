@@ -55,9 +55,9 @@ async fn main() -> Result<()> {
 
 通过 `bot.group(group_openid).recall(message_id)` 撤回群消息。平台要求在消息发出后 2 分钟内撤回，并通过以下错误码区分消息由谁撤回。
 
-| 平台错误码 | 含义 |
-| ---------- | ---- |
-| `40064009` | 消息已被其他成员撤回 |
+| 平台错误码 | 含义                                         |
+| ---------- | -------------------------------------------- |
+| `40064009` | 消息已被其他成员撤回                         |
 | `40064010` | 消息已被当前机器人撤回，重复撤回会返回此错误 |
 
 Rust 可匹配 `SdkError::Api { code, .. }` 读取错误码，Python 可捕获 `ApiError` 后读取 `exc.code`，Node.js 可读取异常上的 `apiCode`。权限和其他错误码见[官方撤回群聊消息文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html)。

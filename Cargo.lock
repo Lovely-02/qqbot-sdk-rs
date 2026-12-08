@@ -1073,7 +1073,6 @@ name = "qqbot-sdk-rs"
 version = "0.5.1"
 dependencies = [
  "qqbot-sdk-core",
- "serde_json",
  "tokio",
  "tracing",
 ]

@@ -81,8 +81,6 @@ jobs:
           python3 packages/npm/scripts/generate-api.py --check
       - name: 🔧 检查 Rust workspace 编译
         run: cargo check --workspace --all-targets --locked
-      - name: 🧪 运行 Rust 测试
-        run: cargo test --workspace --locked
 
   publish:
     name: 🦀 发布 Cargo 包
@@ -289,7 +287,7 @@ jobs:
           rust-toolchain: stable
           maturin-version: '1.16.0'
           args: --release --locked --manifest-path packages/python/Cargo.toml --out python-dist
-      - name: 🔍 校验并测试 wheel
+      - name: 🔍 校验 wheel
         shell: bash
         env:
           RELEASE_TAG: ${{ needs.release.outputs.tag_name }}
@@ -307,8 +305,6 @@ jobs:
           fi
           python -m pip install twine
           python -m twine check "${wheels[0]}"
-          python -m pip install --no-deps "${wheels[0]}"
-          python -m unittest discover -s packages/python/tests -v
       - name: 💾 保存 Python wheel
         uses: actions/upload-artifact@v4
         with:

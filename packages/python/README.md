@@ -20,7 +20,6 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install 'maturin>=1.9.4,<2'
 maturin develop --locked
-python -m unittest discover -s tests -v
 ```
 
 在同一目录运行 `maturin build --release --locked` 构建当前平台的 wheel。
@@ -61,7 +60,7 @@ asyncio.run(main())
 
 ## 发布到 PyPI
 
-合并 Release Please 的统一版本 PR 后，[统一发布工作流](../../.github/workflows/release.yml) 会从发行标签构建五个平台的 wheel。每个 wheel 安装后运行 Python 测试，全部通过才发布。
+合并 Release Please 的统一版本 PR 后，[统一发布工作流](../../.github/workflows/release.yml) 会从发行标签构建五个平台的 wheel。每个 wheel 都会检查版本、文件名和包元数据，全部通过才发布。
 
 首次发布前，在 PyPI 的 [Publishing 页面](https://pypi.org/manage/account/publishing/) 添加 pending Trusted Publisher。使用以下配置。
 

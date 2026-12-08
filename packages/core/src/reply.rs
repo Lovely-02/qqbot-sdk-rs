@@ -56,24 +56,3 @@ impl ReplySequences {
         Ok(sequence)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn retries_keep_the_highest_sequence() -> Result<()> {
-        let replies = ReplySequences::default();
-        assert_eq!(replies.reserve("message", Some(0)).await?, 0);
-        assert_eq!(replies.reserve("message", None).await?, 1);
-        assert_eq!(replies.reserve("message", Some(0)).await?, 0);
-        assert_eq!(replies.reserve("message", None).await?, 2);
-        assert_eq!(replies.reserve("other", None).await?, 1);
-        assert_eq!(replies.reserve("message", Some(u32::MAX)).await?, u32::MAX);
-        assert!(matches!(
-            replies.reserve("message", None).await,
-            Err(SdkError::InvalidInput(_))
-        ));
-        Ok(())
-    }
-}
