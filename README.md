@@ -1,7 +1,7 @@
 # qqbot-sdk-rs 🌸
 
 [![crates.io](https://img.shields.io/crates/v/qqbot-sdk-rs.svg)](https://crates.io/crates/qqbot-sdk-rs)
-[![npm: GitHub Packages](https://img.shields.io/badge/npm-GitHub%20Packages-CB3837.svg)](https://github.com/Lovely-02/qqbot-sdk-rs/pkgs/npm/qqbot-sdk-js)
+[![npm](https://img.shields.io/npm/v/qqbot-sdk-js)](https://www.npmjs.com/package/qqbot-sdk-js)
 [![PyPI](https://img.shields.io/pypi/v/qqbot-sdk-python.svg)](https://pypi.org/project/qqbot-sdk-python/)
 [![docs.rs](https://docs.rs/qqbot-sdk-rs/badge.svg)](https://docs.rs/qqbot-sdk-rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -39,7 +39,7 @@ async fn main() -> Result<()> {
 
 ## Node.js 也能一起玩 🍡
 
-Node.js 包为 `@lovely-02/qqbot-sdk-js`，从 GitHub Packages 安装；认证、构建和 TypeScript 示例见 [Node.js 指南](docs/13-nodejs.md)。
+Node.js 包为 `qqbot-sdk-js`，从 npmjs.com 安装；安装、构建和 TypeScript 示例见 [Node.js 指南](docs/13-nodejs.md)。
 
 ## Python SDK
 

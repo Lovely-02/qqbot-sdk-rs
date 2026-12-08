@@ -75,4 +75,4 @@ asyncio.run(main())
 
 在 GitHub 仓库的 Settings → Environments 中创建 `pypi` 环境，并将允许部署的分支设为 `main`。工作流通过 GitHub OIDC 获取上传权限，无需配置 PyPI API Token。
 
-重试时，在 Actions → 统一发布 → Run workflow 选择 `main`，填入已有的 `qqbot-sdk-rs-vX.Y.Z` 标签，选择 `target=python`。选择 `all` 会同时重试三个包仓库，选择 `both` 会重试 crates.io 和 GitHub Packages。
+重试时，在 Actions → 统一发布 → Run workflow 选择 `main`，填入已有的 `qqbot-sdk-rs-vX.Y.Z` 标签，选择 `target=python`。选择 `all` 会同时重试三个包仓库，选择 `both` 会重试 crates.io 和 npmjs.com。

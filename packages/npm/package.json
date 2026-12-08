@@ -1,5 +1,5 @@
 {
-  "name": "@lovely-02/qqbot-sdk-js",
+  "name": "qqbot-sdk-js",
   "version": "0.5.1",
   "private": true,
   "description": "Node.js native bindings for qqbot-sdk-rs",
@@ -51,6 +51,6 @@
   },
   "publishConfig": {
     "access": "public",
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://registry.npmjs.org"
   }
 }

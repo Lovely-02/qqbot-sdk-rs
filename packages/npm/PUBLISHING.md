@@ -1,8 +1,8 @@
 # npm 发布工房：把小助手送到大家手里 📦
 
-本项目使用 Release Please 管理统一版本，并在发布前构建五个平台的原生模块。npm 包名为 `@lovely-02/qqbot-sdk-js`。
+本项目使用 Release Please 管理统一版本，并在发布前构建五个平台的原生模块。npm 包名为 `qqbot-sdk-js`。
 
-统一发版涵盖 crates.io、GitHub Packages 和 PyPI。Python 的发布配置见 [Python SDK 指南](../python/README.md#发布到-pypi)。每个原生 `.node` 文件随对应的平台子包发布。工作流中的 `native-*` artifacts 用于在构建和发布 job 之间传递文件。
+统一发版涵盖 crates.io、npmjs.com 和 PyPI。Python 的发布配置见 [Python SDK 指南](../python/README.md#发布到-pypi)。每个原生 `.node` 文件随对应的平台子包发布。工作流中的 `native-*` artifacts 用于在构建和发布 job 之间传递文件。
 
 ## 自动发布链路 📦
 
@@ -10,7 +10,7 @@
 2. `.github/workflows/release.yml` 运行 Release Please，创建统一版本 PR，更新 core、Rust 入口、Node.js 绑定、npm 包、全部本地包锁文件及根目录 VERSION、CHANGELOG 和 manifest。
 3. 合并版本 PR 后，Release Please 创建 `qqbot-sdk-rs-vX.Y.Z` 标签和 GitHub Release。
 4. 同一次工作流按标签检出源码，在 Windows、Linux 和 macOS runner 上构建原生模块。
-5. Rust 发布 job 先发布共享的 `qqbot-sdk-core`，再发布同一标签的 `qqbot-sdk-rs` 到 crates.io。npm 发布 job 检查统一版本，将主包和五个平台子包保存到 `npm-package` artifact，随后通过 GitHub Packages 先发布平台子包，再发布主包。各包仓库可以分别重试。
+5. Rust 发布 job 先发布共享的 `qqbot-sdk-core`，再发布同一标签的 `qqbot-sdk-rs` 到 crates.io。npm 发布 job 检查统一版本，将主包和五个平台子包保存到 `npm-package` artifact，随后先在 npmjs.com 发布平台子包，再发布主包。各包仓库可以分别重试。
 
 发布步骤直接依赖 Release Please 的输出，不依赖 GITHUB_TOKEN 创建标签后再次触发工作流。
 
@@ -32,7 +32,7 @@ Rust SDK、Node.js 和 Python 绑定共用版本号，统一版本由 `VERSION` 
 | macOS        | Intel x64           | `qqbot-sdk.darwin-x64.node`      |
 | macOS        | Apple Silicon arm64 | `qqbot-sdk.darwin-arm64.node`    |
 
-主包通过 `optionalDependencies` 引用同版本的平台子包，例如 `@lovely-02/qqbot-sdk-js-win32-x64-msvc`。npm 根据 `os`、`cpu` 和 Linux 的 `libc` 选择平台子包，每个子包包含一份原生二进制。安装时使用默认的可选依赖设置即可，无需 Rust。Linux x64 使用 Ubuntu 22.04，arm64 使用 Ubuntu 24.04 构建，运行环境需要对应或更新的 glibc。当前支持范围见上表。
+主包通过 `optionalDependencies` 引用同版本的平台子包，例如 `qqbot-sdk-js-win32-x64-msvc`。npm 根据 `os`、`cpu` 和 Linux 的 `libc` 选择平台子包，每个子包包含一份原生二进制。安装时使用默认的可选依赖设置即可，无需 Rust。Linux x64 使用 Ubuntu 22.04，arm64 使用 Ubuntu 24.04 构建，运行环境需要对应或更新的 glibc。当前支持范围见上表。
 
 ## 首次配置 📦
 
@@ -42,13 +42,17 @@ Rust SDK、Node.js 和 Python 绑定共用版本号，统一版本由 `VERSION` 
 
 仓库地址默认使用 `Lovely-02/qqbot-sdk-rs`。如果迁移仓库，同时修改 `packages/npm/package.json` 中的 repository、homepage 和 bugs。
 
-### GitHub Packages 📦
+### npmjs.com 📦
 
-npm 包名为 `@lovely-02/qqbot-sdk-js`，registry 为 `https://npm.pkg.github.com`。工作流使用自动提供的 `GITHUB_TOKEN` 和 `packages: write` 权限，无需 npm 账号或 NPM_TOKEN。首次发布后可在 GitHub 包设置中调整可见性。
+主包和五个平台子包均通过 `https://registry.npmjs.org` 公开发布。工作流通过 GitHub Actions OIDC 认证并附带 provenance。
 
-在已通过检查的提交上创建并推送 `github-packages-vX.Y.Z` 标签，可以只构建、发布当前统一版本的 npm 包，不会发布 Cargo 包。标签版本必须与 VERSION 一致；后续正常统一发版仍由 Release Please 触发。
+首发可在 Actions 的 `npm-package` artifact 下载六个 tarball，用有发布权限的 npm 账号执行 `npm login --registry=https://registry.npmjs.org`。逐一执行 `npm publish <tarball> --access=public --registry=https://registry.npmjs.org` 并完成双重验证，先发五个平台包，最后发主包。artifact 在自动发布步骤前上传，即使该步骤认证失败也可下载。
 
-安装方法见 README；用户需要具有 `read:packages` 的 classic Token。请勿提交 Token。
+首次发布后，在 npmjs.com 为六个包分别配置 GitHub Actions Trusted Publisher。Organization or user 填 `Lovely-02`，Repository 填 `qqbot-sdk-rs`，Workflow filename 填 `release.yml`，允许 `npm publish`。Environment name 留空，并在配置后的两天内通过工作流发布新版本以验证关联。[npm Trusted Publishing 文档](https://docs.npmjs.com/trusted-publishers/)
+
+在已通过检查的提交上创建并推送 `npm-vX.Y.Z` 标签，可以只构建、发布当前统一版本的 npm 包，不会发布 Cargo 包。标签版本必须与 VERSION 一致；后续正常统一发版仍由 Release Please 触发。
+
+公开包的安装命令为 `npm install qqbot-sdk-js`。
 
 ## 日常操作 📦
 
@@ -70,11 +74,11 @@ npm pack --dry-run
 
 ## 失败后重试 📦
 
-如果发布步骤失败且目标仓库尚未发布该版本：GitHub Actions → 🚀 统一发布 → Run workflow，选择 `main`，在 `tag` 中填写已有的统一发布标签，例如 `qqbot-sdk-rs-vX.Y.Z`。`target` 选择 `npm` 只重试 npm、`rust` 只重试 crates.io、`both` 重试 crates.io 和 GitHub Packages，`python` 只重试 PyPI，`all` 重试三个仓库。工作流会从该标签重新构建并发布，不会创建新版本 PR。已在某一仓库发布成功的版本不必重试该仓库。旧标签若不包含 Node.js 绑定，不能用于 npm 首发。
+如果发布步骤失败且目标仓库尚未发布该版本：GitHub Actions → 🚀 统一发布 → Run workflow，选择 `main`，在 `tag` 中填写已有的统一发布标签，例如 `qqbot-sdk-rs-vX.Y.Z`。`target` 选择 `npm` 只重试 npm、`rust` 只重试 crates.io、`both` 重试 crates.io 和 npmjs.com，`python` 只重试 PyPI，`all` 重试三个仓库。工作流会从该标签重新构建并发布，不会创建新版本 PR。已在某一仓库发布成功的版本不必重试该仓库。首次发布 `qqbot-sdk-js` 时，使用包含新包名的提交创建 `npm-vX.Y.Z` 标签。
 
 - Rust core 已发布而 Rust 入口失败：手动重试时选择 `target=rust`，勾选 `skip-core`，继续发布 Rust 入口；正常发版保持该选项关闭。
 - 平台子包部分发布成功：重试会跳过已发布的同版本子包，发布剩余子包后再发布主包。如果主包已发布，有代码变更时需要发布新版本。
-- 身份或权限错误：检查工作流的 `packages: write` 和包的仓库访问权限。
+- 身份或权限错误：检查 npm scope 的发布权限和各包的 Trusted Publisher 配置。
 - 构建失败：修复源码或构建配置并发布新版本；手动重试仍使用标签处的源码，不能包含标签之后的修复。
 - 缺少二进制：检查五个平台的 build job 和 `native-*` artifacts；只有全部成功后才进入发布步骤。
 

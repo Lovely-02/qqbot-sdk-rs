@@ -3,7 +3,7 @@ name: 🚀 统一发布
 on:
   push:
     branches: [main]
-    tags: [github-packages-v*]
+    tags: [npm-v*]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -34,15 +34,15 @@ jobs:
   release:
     name: 📝 准备统一版本
     needs: check
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/github-packages-v'))
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/npm-v'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
       issues: write
     outputs:
-      release_created: ${{ steps.release.outputs.release_created || startsWith(github.ref, 'refs/tags/github-packages-v') }}
-      tag_name: ${{ steps.release.outputs.tag_name || inputs.tag || (startsWith(github.ref, 'refs/tags/github-packages-v') && github.ref_name) }}
+      release_created: ${{ steps.release.outputs.release_created || startsWith(github.ref, 'refs/tags/npm-v') }}
+      tag_name: ${{ steps.release.outputs.tag_name || inputs.tag || (startsWith(github.ref, 'refs/tags/npm-v') && github.ref_name) }}
     steps:
       - name: 📝 创建统一版本 PR 与发布记录
         if: inputs.tag == '' && github.ref == 'refs/heads/main'
@@ -184,17 +184,17 @@ jobs:
           if-no-files-found: error
 
   npm-publish:
-    name: 📦 发布 GitHub Packages
+    name: 📦 发布 npmjs.com
     needs: [check, release, npm-build]
     if: >-
       github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/github-packages-v')) &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/npm-v')) &&
       needs['npm-build'].result == 'success' &&
       (needs.release.outputs.release_created == 'true' || (inputs.tag != '' && (inputs.target == 'npm' || inputs.target == 'both' || inputs.target == 'all')))
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
+      id-token: write
     defaults:
       run:
         working-directory: packages/npm
@@ -204,11 +204,11 @@ jobs:
         with:
           ref: ${{ needs.release.outputs.tag_name }}
       - name: ⚙️ 配置 Node.js 环境
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version: 24
-          registry-url: https://npm.pkg.github.com
-          scope: '@lovely-02'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
       - name: 📚 安装 npm 依赖
         run: npm ci --registry=https://registry.npmjs.org
       - name: 📥 汇总多平台构建产物
@@ -234,17 +234,15 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p "require('./package.json').version")
-          registry=https://npm.pkg.github.com
-          for archive in ./release-packages/lovely-02-qqbot-sdk-js-*"-$version.tgz"; do
+          registry=https://registry.npmjs.org
+          for archive in ./release-packages/qqbot-sdk-js-*"-$version.tgz" \
+            "./release-packages/qqbot-sdk-js-$version.tgz"; do
             name=$(tar -xOf "$archive" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).name")
             published=$(npm view "$name@$version" version --registry="$registry") || published=''
             if [[ "$published" != "$version" ]]; then
-              npm publish "$archive" --registry="$registry"
+              npm publish "$archive" --registry="$registry" --provenance --access=public
             fi
           done
-          npm publish "./release-packages/lovely-02-qqbot-sdk-js-$version.tgz" --registry="$registry"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   python-build:
     name: 🐍 构建 Python wheel（${{ matrix.target }}）

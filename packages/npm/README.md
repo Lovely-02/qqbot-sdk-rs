@@ -4,15 +4,13 @@
 
 ## 安装与起步 🪄
 
-包名为 `@lovely-02/qqbot-sdk-js`，发布到 GitHub Packages。先完成仓库认证，再安装：
+包名为 `qqbot-sdk-js`，在 npmjs.com 公开发布。
 
 ```powershell
-npm login --scope=@lovely-02 --registry=https://npm.pkg.github.com --auth-type=legacy
-npm config set @lovely-02:registry https://npm.pkg.github.com
-npm install @lovely-02/qqbot-sdk-js
+npm install qqbot-sdk-js
 ```
 
-登录所需权限、环境变量、完整 TypeScript 示例、事件主题、Webhook 和源码构建，都收在 [Node.js 开发指南](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/13-nodejs.md) 里啦。📚
+环境变量、完整 TypeScript 示例、事件主题、Webhook 和源码构建，都收在 [Node.js 开发指南](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/13-nodejs.md) 里啦。📚
 
 ## 继续冒险 ✨
 

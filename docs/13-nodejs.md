@@ -1,20 +1,18 @@
 # 13 Node.js：和小助手一起写 TypeScript 🍡
 
-TypeScript 小伙伴也来集合！从安装认证到事件订阅，再到管理 API 与 Webhook，这一章带你把 Node.js 小助手接起来。🍡
+TypeScript 小伙伴也来集合！从安装到事件订阅，再到管理 API 与 Webhook，这一章带你把 Node.js 小助手接起来。🍡
 
 通过 napi-rs 调用本仓库 Rust SDK。需要 Node.js 22+、Rust 工具链，以及本机 C/C++ 链接工具（Windows 使用 Visual Studio Build Tools 的 C++ 桌面开发组件）。当前依赖采用 napi-rs 3，Rust 版本要求以 Cargo 的依赖检查为准；建议使用最新 stable 工具链。
 
 ## 安装发行包 🌸
 
-包名为 `@lovely-02/qqbot-sdk-js`，发布到 GitHub Packages。安装前使用具有 `read:packages` 权限的 GitHub Personal Access Token（classic）登录：
+包名为 `qqbot-sdk-js`，在 npmjs.com 公开发布。
 
 ```powershell
-npm login --scope=@lovely-02 --registry=https://npm.pkg.github.com --auth-type=legacy
-npm config set @lovely-02:registry https://npm.pkg.github.com
-npm install @lovely-02/qqbot-sdk-js
+npm install qqbot-sdk-js
 ```
 
-登录时密码填写 Token，公开包同样需要认证。发行包用户无需 Rust 工具链。
+发行包用户无需 Rust 工具链。
 
 ## 从源码构建 🌸
 
@@ -36,7 +34,7 @@ npm install 你的仓库路径/packages/npm
 ```
 
 ```ts
-import { Bot, Intents } from '@lovely-02/qqbot-sdk-js'
+import { Bot, Intents } from 'qqbot-sdk-js'
 
 const bot = new Bot({
 	appId: process.env.QQ_APP_ID ?? '',
@@ -135,7 +133,7 @@ bot.on('system.resumed', () => console.log('会话已恢复'))
 - 事件遵循 Node EventEmitter 语义，异步处理器可以并发执行；Promise 拒绝和同步处理器异常会转交 `error` 事件，请注册错误处理器。
 - 主动发送受 QQ 平台权限和限频规则约束。绑定同时提供消息收发、管理 API、WebSocket 与 Webhook，具体入口见下文。
 
-自动发布采用 Release Please + GitHub Actions。工作流先构建并发布五个平台的原生子包，再将主包发布到 GitHub Packages。安装主包时，npm 会选择与当前环境匹配的原生子包。首次配置、日常发版和失败重试见 [npm 发布流程](../packages/npm/PUBLISHING.md)。
+自动发布采用 Release Please + GitHub Actions。工作流先构建并发布五个平台的原生子包，再将主包发布到 npmjs.com。安装主包时，npm 会选择与当前环境匹配的原生子包。首次配置、日常发版和失败重试见 [npm 发布流程](../packages/npm/PUBLISHING.md)。
 
 ### 完整 HTTP API 与管理能力 🪄
 
