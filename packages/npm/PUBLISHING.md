@@ -1,6 +1,6 @@
 # npm 发布工房：把小助手送到大家手里 📦
 
-本项目使用 Release Please 管理统一版本，并在发布前构建五个平台的原生模块。npm 包名为 `qqbot-sdk-js`。
+本项目使用 Release Please 管理统一版本，并在发布前构建五个平台的原生模块。主包 `qqbot-sdk-js` 和五个平台子包仅在 [npmjs.com](https://www.npmjs.com/package/qqbot-sdk-js) 公开发布。
 
 统一发版涵盖 crates.io、npmjs.com 和 PyPI。Python 的发布配置见 [Python SDK 指南](../python/README.md#发布到-pypi)。每个原生 `.node` 文件随对应的平台子包发布。工作流中的 `native-*` artifacts 用于在构建和发布 job 之间传递文件。
 
@@ -78,7 +78,7 @@ npm pack --dry-run
 
 - Rust core 已发布而 Rust 入口失败：手动重试时选择 `target=rust`，勾选 `skip-core`，继续发布 Rust 入口；正常发版保持该选项关闭。
 - 平台子包部分发布成功：重试会跳过已发布的同版本子包，发布剩余子包后再发布主包。如果主包已发布，有代码变更时需要发布新版本。
-- 身份或权限错误：检查 npm scope 的发布权限和各包的 Trusted Publisher 配置。
+- 身份或权限错误：检查 npm 账号对相关包的发布权限和各包的 Trusted Publisher 配置。
 - 构建失败：修复源码或构建配置并发布新版本；手动重试仍使用标签处的源码，不能包含标签之后的修复。
 - 缺少二进制：检查五个平台的 build job 和 `native-*` artifacts；只有全部成功后才进入发布步骤。
 

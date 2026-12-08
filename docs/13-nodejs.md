@@ -6,7 +6,7 @@ TypeScript 小伙伴也来集合！从安装到事件订阅，再到管理 API �
 
 ## 安装发行包 🌸
 
-包名为 `qqbot-sdk-js`，在 npmjs.com 公开发布。
+包名为 `qqbot-sdk-js`，仅在 [npmjs.com](https://www.npmjs.com/package/qqbot-sdk-js) 公开发布。
 
 ```powershell
 npm install qqbot-sdk-js

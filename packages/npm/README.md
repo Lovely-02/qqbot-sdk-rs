@@ -4,7 +4,7 @@
 
 ## 安装与起步 🪄
 
-包名为 `qqbot-sdk-js`，在 npmjs.com 公开发布。
+包名为 `qqbot-sdk-js`，仅在 [npmjs.com](https://www.npmjs.com/package/qqbot-sdk-js) 公开发布。
 
 ```powershell
 npm install qqbot-sdk-js

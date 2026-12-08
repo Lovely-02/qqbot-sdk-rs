@@ -37,7 +37,7 @@ async fn main() -> Result<()> {
 
 ## Node.js 也能一起玩 🍡
 
-Node.js 包为 `qqbot-sdk-js`，从 npmjs.com 安装；安装、构建和 TypeScript 示例见 [Node.js 指南](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/13-nodejs.md)。
+Node.js 包名为 `qqbot-sdk-js`，仅在 [npmjs.com](https://www.npmjs.com/package/qqbot-sdk-js) 公开发布。安装、构建和 TypeScript 示例见 [Node.js 指南](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/13-nodejs.md)。
 
 ## 开发者的小书架 📚
 
