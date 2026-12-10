@@ -46,7 +46,7 @@ jobs:
     steps:
       - name: 📝 创建统一版本 PR 与发布记录
         if: inputs.tag == '' && github.ref == 'refs/heads/main'
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         id: release
         with:
           config-file: .release-please-config.json
@@ -150,7 +150,7 @@ jobs:
       - name: 🔍 检查 npm 包内容
         run: npm pack --dry-run
       - name: 📤 上传多平台构建产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: native-${{ matrix.target }}
           path: |
@@ -183,12 +183,11 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: 📚 安装 npm 依赖
         run: npm ci --registry=https://registry.npmjs.org
       - name: 📥 汇总多平台构建产物
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: native-*
           merge-multiple: true
@@ -198,7 +197,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.release.outputs.tag_name }}
       - name: 💾 保存 npm 包构建产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: npm-package
           path: packages/npm/release-packages/*.tgz
@@ -207,6 +206,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          npm --version
           version=$(node -p "require('./package.json').version")
           registry=https://registry.npmjs.org
           for archive in ./release-packages/qqbot-sdk-js-*"-$version.tgz" \
@@ -214,6 +214,7 @@ jobs:
             name=$(tar -xOf "$archive" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).name")
             published=$(npm view "$name@$version" version --registry="$registry") || published=''
             if [[ "$published" != "$version" ]]; then
+              # npm Trusted Publishing is configured separately for each package.
               npm publish "$archive" --registry="$registry" --provenance --access=public
             fi
           done
@@ -252,7 +253,7 @@ jobs:
           ref: ${{ needs.release.outputs.tag_name || github.sha }}
           persist-credentials: false
       - name: ⚙️ 配置 Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.10'
       - name: 🐍 构建 wheel
@@ -282,7 +283,7 @@ jobs:
           python -m pip install twine
           python -m twine check "${wheels[0]}"
       - name: 💾 保存 Python wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: python-wheel-${{ matrix.target }}
           path: python-dist/*.whl
@@ -304,7 +305,7 @@ jobs:
       id-token: write
     steps:
       - name: 📥 汇总 Python wheel
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: python-wheel-*
           merge-multiple: true
