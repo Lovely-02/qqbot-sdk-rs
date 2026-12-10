@@ -1,77 +1,29 @@
-# QQ Bot Python SDK
+# qqbot-sdk-python
 
-Python 3.10+ 原生绑定，通过 PyO3 复用 Rust SDK 的鉴权、限频和消息 API。JSON API 与 Node.js 共用 Rust 分发层。
+QQ 机器人 Python SDK，支持消息收发、事件订阅和管理接口。
 
-## 从 PyPI 安装
+使用 `bot.mode`、`bot.guild_mode`、`bot.event_transport` 和 `bot.default_intents` 读取接入配置。可以通过 `await bot.auth.app_id()` 读取 AppID。
 
-```sh
-pip install qqbot-sdk-python
-```
+- `WebhookVerifier.from_secret(secret)` 和 `WebhookVerifier.from_hex(public_key)` 支持独立验签。传入原始 `bytes`，解析结果中的事件序号保留为十进制字符串。
+- `RateLimiter(limit, period_ms)` 创建按键限频器。使用 `await limiter.acquire(key)` 消耗配额。
+- `await GatewayShardManager.create(app_id, app_secret, shard_count=count)` 创建分片管理器。省略分片数时使用服务端推荐值，可通过 `shard_count` 读取实际数量，并在 `manager.bot` 上注册事件后调用 `run()`。
+- `GatewayClient.from_bot(bot, router)` 和 `await GatewayShardManager.from_bot(bot, count)` 可复用已有 Bot 的客户端、Token 缓存和命名订阅。各连接可以独立停止。Intents 支持无符号 64 位整数，实际掩码可用 `bot.gateway_intents` 读取。
+- `Intents.from_bits(mask)` 构建订阅掩码，`mask.insert(bits)` 返回合并后的值，`mask.contains(bits)` 检查订阅位。
+- 两个网关入口都支持 `overrides`，用于覆盖该连接的 Intents、重连策略和延迟。单网关还可覆盖分片编号与总数，分片管理器统一分配编号。
+- `init_logging(options)` 初始化进程日志。保留返回的守卫，结束时调用 `close()` 刷新日志。
+- `await event.parse("GuildMemberAdd")` 按 Rust 模型校验事件。`parsed.data` 提供带类型声明的原始字段，`await parsed.context.member()` 返回成员句柄。事件字段类型定义在 `qqbot_sdk_python.event_models`。
+- `router.on_model(kind, listener)` 注册类型化处理器，自动匹配 Rust 模型对应的事件名。还可以用 `on_raw(listener)` 或 `add_handler(handler)` 接收原始事件及 Bot。分发顺序为类型化处理器、原始处理器、按名称订阅的监听器。
+- `router.on_custom_model(names, parse, listener)` 注册自定义事件模型。解析器接收事件数据和 `BotEvent`，返回值决定监听器的参数类型。
+- `await event.parse(CustomEventModel(names, parse))` 可直接解析单个自定义事件。使用 `MessageRequest.text(content)` 或 `MessageRequest.from_segments(segments)` 构造请求。
+- `api.messages.upload_media()` 和 `send_media()` 支持原始 Base64 字符串和 Base64 数据 URL。
+- SDK 错误通过 `error.kind` 暴露稳定分类，例如 `rate_limited`、`timeout` 和 `auth`。使用 `MessageScene.msg_idx(scene)` 等方法读取消息场景扩展，使用 `MessageCard.tuwen(content)` 构造图文卡片。
+- 解析 `InteractionCreate` 后，可以用 `await event.context.respond(body)` 确认按钮互动，用 `await event.context.reply(message)` 回复群聊或单聊互动。可用的会话取决于事件携带的 ID。
+- `parse_payload(json)` 解析原始网关载荷，序号保留为十进制字符串。`OpCode` 提供协议操作码。
+- `image_upload_request_from_bytes(name, mime, data)` 校验图片并计算素材申请所需的哈希。`AccessTokenManager` 支持单独获取、缓存和失效 Token。
+- `api.users.upload_prepare()` 和 `api.groups.upload_prepare()` 返回 `UploadPrepareResponse`，保留平台返回的数字或字符串分片大小。
+- `AccessTokenManager(app_id, app_secret, http_client=client)` 可注入并复用 `HttpClient(timeout_ms=..., user_agent=..., proxy_url=...)`。注入时使用该客户端的超时配置。
 
-首次发布完成后即可安装，导入名为 `qqbot_sdk_python`。预编译 wheel 支持 CPython 3.10+，覆盖 Linux x86_64/ARM64、macOS Intel/Apple Silicon 和 Windows x64。
-
-## 从源码安装
-
-在仓库根目录运行，需要 Rust 工具链和 Python。
-
-```sh
-cd packages/python
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install 'maturin>=1.9.4,<2'
-maturin develop --locked
-```
-
-在同一目录运行 `maturin build --release --locked` 构建当前平台的 wheel。
-
-## 使用
-
-```python
-import asyncio
-import os
-
-from qqbot_sdk_python import Bot
-
-async def main():
-    bot = Bot(os.environ["QQBOT_APP_ID"], os.environ["QQBOT_APP_SECRET"])
-    print(await bot.api.bot.me())
-    user = bot.user(os.environ["QQBOT_USER_OPENID"])
-    message = await user.send("你好")
-    print(message["id"])
-
-asyncio.run(main())
-```
-
-被动回复时可传入 `await user.send("你好", msg_id=收到的消息ID)`。发送权限和额度取决于 QQ 开放平台的配置。
-
-`bot.user(id)`、`bot.group(id)`、`bot.channel(id)` 和 `bot.direct(id)` 都提供 `send` 与 `recall`。发送时也可以传入使用 QQ 原生字段名的字典。权限检查与 Rust SDK 一致。
-
-`bot.api` 与 Rust 和 Node.js 共用 11 个分组，包含 `bot`、`messages`、`users`、`groups`、`guilds`、`channels`、`materials`、`interactions`、`menu`、`panels` 和 `utility`。Python 使用和 Rust 相同的下划线方法名，参数顺序与 Node.js 一致。分页可选参数可省略，例如 `await bot.api.bot.guilds(limit=20)`。
-
-二进制上传使用 `bot.api.materials.upload(...)`、`bot.api.messages.upload_media(...)` 和 `bot.api.messages.send_media(...)`，文件内容以 `bytes` 传入。两个消息富媒体方法也接受 URL 字符串。
-
-分组和方法由共享核心生成。修改核心 API 后，在仓库根目录运行 `python3 packages/npm/scripts/generate-api.py` 更新 Rust 分发、TypeScript 声明和 Python 方法。
-
-网关模式下使用 `await bot.run(callback)` 接收事件，调用 `bot.stop()` 结束。每个实例可启动一次。同步回调在 asyncio 循环中按顺序执行，每次回调结束后才派发下一条事件。回调异常由 asyncio 的异常处理器报告，停止后会跳过尚未开始的回调。Webhook 模式下，`bot.handle_webhook(timestamp, signature, raw_body)` 验证原始字节，返回 `response` 和可选的 `event`。HTTP 处理器应把 `response` 写回 QQ。
-
-请求失败会抛出 `BotError`。平台业务错误是其子类 `ApiError`，提供 `status`、`code`、`message`、`trace_id` 和 `data`。无效参数会抛出 `ValueError`。
-
-`Bot(..., api_base_url=...)` 可接入测试服务器。鉴权请求会把 App ID 和 App Secret 发送到该地址。
-
-## 发布到 PyPI
-
-合并 Release Please 的统一版本 PR 后，[统一发布工作流](../../.github/workflows/release.yml) 会从发行标签构建五个平台的 wheel。每个 wheel 都会检查版本、文件名和包元数据，全部通过才发布。
-
-首次发布前，在 PyPI 的 [Publishing 页面](https://pypi.org/manage/account/publishing/) 添加 pending Trusted Publisher。使用以下配置。
-
-| 字段             | 值                 |
-| ---------------- | ------------------ |
-| PyPI 项目名      | `qqbot-sdk-python` |
-| GitHub owner     | `Lovely-02`        |
-| Repository       | `qqbot-sdk-rs`     |
-| Workflow name    | `release.yml`      |
-| Environment name | `pypi`             |
-
-在 GitHub 仓库的 Settings → Environments 中创建 `pypi` 环境，并将允许部署的分支设为 `main`。工作流通过 GitHub OIDC 获取上传权限，无需配置 PyPI API Token。
-
-重试时，在 Actions → 统一发布 → Run workflow 选择 `main`，填入已有的 `qqbot-sdk-rs-vX.Y.Z` 标签，选择 `target=python`。选择 `all` 会同时重试三个包仓库，选择 `both` 会重试 crates.io 和 npmjs.com。
+- [安装与快速上手](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/pypi/README.md)
+- [消息段与回复](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/pypi/02-messages.md)
+- [事件、网关与 Webhook](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/pypi/06-events.md)
+- [HTTP API](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/docs/pypi/10-api-coverage.md)
