@@ -322,7 +322,7 @@ pub struct MessageRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_notify: Option<InputNotify>,
     /// 图片转存失败时是否终止 Markdown 发送。
-    #[serde(skip)]
+    #[serde(skip_serializing)]
     pub force_verify_image_resource: Option<bool>,
 }
 

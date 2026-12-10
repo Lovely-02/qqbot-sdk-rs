@@ -1,3 +1,4 @@
+import { classifyError, invalidInput } from './errors';
 import { Buffer } from 'node:buffer';
 
 // Match the core SDK's image size limit before allocating or downloading the payload.
@@ -25,12 +26,12 @@ function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | UR
   if (source instanceof URL || (typeof source === 'string' && /^https?:\/\//i.test(source))) {
     const url = new URL(source);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new TypeError('Upload URL must use HTTP or HTTPS');
+      throw invalidInput(new TypeError('Upload URL must use HTTP or HTTPS'));
     }
     return url;
   }
   if (typeof source !== 'string') {
-    throw new TypeError('Upload source must be a Buffer, Base64 string or HTTP(S) URL');
+    throw invalidInput(new TypeError('Upload source must be a Buffer, Base64 string or HTTP(S) URL'));
   }
 
   return decodeBase64(source, maxBytes);
@@ -52,12 +53,12 @@ export function nativeUploadBuffer(source: UploadSource, material = false): Buff
 function decodeBase64(source: string, maxBytes?: number): Buffer {
   const base64 = source.trim().replace(/^data:[\w.+-]+\/[\w.+-]+;base64,/i, '').replace(/[\t\n\r ]/g, '');
   if (maxBytes !== undefined && base64.length > Math.ceil(maxBytes / 3) * 4) {
-    throw new RangeError(`Decoded upload exceeds ${maxBytes} bytes`);
+    throw invalidInput(new RangeError(`Decoded upload exceeds ${maxBytes} bytes`));
   }
   const bytes = Buffer.from(base64, 'base64');
   const encoded = bytes.toString('base64');
   if (!bytes.length || (base64 !== encoded && base64 !== encoded.replace(/=+$/, ''))) {
-    throw new TypeError('Invalid Base64 upload data');
+    throw invalidInput(new TypeError('Invalid Base64 upload data'));
   }
   checkSize(bytes.length, maxBytes);
   return bytes;
@@ -65,7 +66,7 @@ function decodeBase64(source: string, maxBytes?: number): Buffer {
 
 function checkSize(size: number, maxBytes?: number): void {
   if (maxBytes !== undefined && size > maxBytes) {
-    throw new RangeError(`Upload data must not exceed ${maxBytes} bytes`);
+    throw invalidInput(new RangeError(`Upload data must not exceed ${maxBytes} bytes`));
   }
 }
 
@@ -73,7 +74,7 @@ async function downloadMaterial(url: URL): Promise<Buffer> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw new Error(`Material download failed (HTTP ${response.status})`);
+    throw classifyError(new Error(`Material download failed (HTTP ${response.status})`), "http");
   }
 
   const reader = response.body.getReader();

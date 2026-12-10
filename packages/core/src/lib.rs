@@ -7,6 +7,12 @@ pub mod binding_api;
 #[doc(hidden)]
 pub mod binding_event;
 #[doc(hidden)]
+pub mod binding_http;
+#[doc(hidden)]
+pub mod binding_logging;
+#[doc(hidden)]
+pub mod binding_message;
+#[doc(hidden)]
 pub mod binding_webhook;
 pub mod client;
 mod endpoint_limits;

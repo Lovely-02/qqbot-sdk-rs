@@ -43,5 +43,24 @@ pub enum SdkError {
     Timeout(String),
 }
 
+impl SdkError {
+    /// Stable error category shared by all SDK bindings.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Http(error) if error.is_timeout() => "timeout",
+            Self::Http(_) => "http",
+            Self::Serialization(_) => "serialization",
+            Self::Api { .. } => "api",
+            Self::Auth(_) => "auth",
+            Self::WebSocket(_) => "websocket",
+            Self::InvalidSignature => "invalid_signature",
+            Self::InvalidInput(_) => "invalid_input",
+            Self::RateLimited(_) => "rate_limited",
+            Self::Logging(_) => "logging",
+            Self::Timeout(_) => "timeout",
+        }
+    }
+}
+
 /// SDK 公开方法使用的结果别名。
 pub type Result<T> = std::result::Result<T, SdkError>;

@@ -3,16 +3,51 @@
 
 from __future__ import annotations
 
+import builtins
 from typing import Any, Literal, TypedDict
 
 from ._native import Bot as _NativeBot
+from ._upload_source import parse_media_source
+from .event_models import (
+    ChannelFields,
+    GroupFields,
+    GuildFields,
+    ImageUploadPreparationFields,
+    MaterialImageFields,
+    MaterialImagePageFields,
+    MediaFields,
+    MessageFields,
+    StreamMessageResponseFields,
+    UserFields,
+    ImageUploadRequestFields,
+    ImageUploadCompletionFields,
+    MediaUploadRequestFields,
+    StreamMessageRequestFields,
+    MessageRequestFields,
+    UploadPrepareResponseFields,
+)
 
-Message = str | dict[str, Any]
+from .segment import MessageSegment
+
+Message = str | dict[str, Any] | MessageRequestFields | MessageSegment | list[MessageSegment | str] | tuple[MessageSegment | str, ...]
 
 
 class MediaTarget(TypedDict):
     kind: Literal["user", "group"]
     id: str
+
+
+class SessionStartLimit(TypedDict):
+    total: int
+    remaining: int
+    reset_after: int
+    max_concurrency: int
+
+
+class GatewayBotResponse(TypedDict):
+    url: str
+    shards: int
+    session_start_limit: SessionStartLimit
 
 
 class _ApiGroup:
@@ -21,7 +56,7 @@ class _ApiGroup:
 
 
 class BotMethods(_ApiGroup):
-    async def me(self) -> dict[str, Any]:
+    async def me(self) -> UserFields:
         return await self._client._call("bot.me")
 
     async def guilds(
@@ -29,21 +64,30 @@ class BotMethods(_ApiGroup):
         before: str | None = None,
         after: str | None = None,
         limit: int | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[GuildFields]:
         return await self._client._call("bot.guilds", before, after, limit)
 
     async def create_dm(self, body: dict[str, Any]) -> Any:
         return await self._client._call("bot.createDm", body)
 
+    async def gateway_url(self) -> str:
+        return await self._client._call("bot.gatewayUrl")
+
+    async def gateway_url_bot(self) -> str:
+        return await self._client._call("bot.gatewayUrlBot")
+
+    async def gateway_bot(self) -> GatewayBotResponse:
+        return await self._client._call("bot.gatewayBot")
+
 
 class ChannelsMethods(_ApiGroup):
-    async def get(self, channel_id: str) -> dict[str, Any]:
+    async def get(self, channel_id: str) -> ChannelFields:
         return await self._client._call("channels.get", channel_id)
 
-    async def list(self, guild_id: str) -> list[dict[str, Any]]:
+    async def list(self, guild_id: str) -> builtins.list[ChannelFields]:
         return await self._client._call("channels.list", guild_id)
 
-    async def update(self, channel_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def update(self, channel_id: str, body: dict[str, Any]) -> ChannelFields:
         return await self._client._call("channels.update", channel_id, body)
 
     async def delete(self, channel_id: str) -> None:
@@ -170,7 +214,7 @@ class ChannelsMethods(_ApiGroup):
 
 
 class GroupsMethods(_ApiGroup):
-    async def get(self, openid: str) -> dict[str, Any]:
+    async def get(self, openid: str) -> GroupFields:
         return await self._client._call("groups.get", openid)
 
     async def bot_state(self, group_openid: str) -> Any:
@@ -271,7 +315,11 @@ class GroupsMethods(_ApiGroup):
     ) -> Any:
         return await self._client._call("groups.whitelistJoinApprovalStrategy", strategy_id, body)
 
-    async def upload_prepare(self, group_id: str, body: dict[str, Any]) -> Any:
+    async def upload_prepare(
+        self,
+        group_id: str,
+        body: dict[str, Any],
+    ) -> UploadPrepareResponseFields:
         return await self._client._call("groups.uploadPrepare", group_id, body)
 
     async def upload_part_finish(self, group_id: str, body: dict[str, Any]) -> Any:
@@ -279,13 +327,13 @@ class GroupsMethods(_ApiGroup):
 
 
 class GuildsMethods(_ApiGroup):
-    async def get(self, guild_id: str) -> dict[str, Any]:
+    async def get(self, guild_id: str) -> GuildFields:
         return await self._client._call("guilds.get", guild_id)
 
-    async def channels(self, guild_id: str) -> list[dict[str, Any]]:
+    async def channels(self, guild_id: str) -> builtins.list[ChannelFields]:
         return await self._client._call("guilds.channels", guild_id)
 
-    async def create_channel(self, guild_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def create_channel(self, guild_id: str, body: dict[str, Any]) -> ChannelFields:
         return await self._client._call("guilds.createChannel", guild_id, body)
 
     async def create_announcement(self, guild_id: str, body: dict[str, Any]) -> Any:
@@ -386,19 +434,32 @@ class InteractionsMethods(_ApiGroup):
 
 
 class MaterialsMethods(_ApiGroup):
-    async def prepare(self, request: dict[str, Any]) -> dict[str, Any]:
+    async def prepare(self, request: ImageUploadRequestFields) -> ImageUploadPreparationFields:
         return await self._client._call("materials.prepare", request)
 
-    async def complete(self, request: dict[str, Any]) -> dict[str, Any]:
+    async def complete(self, request: ImageUploadCompletionFields) -> MaterialImageFields:
         return await self._client._call("materials.complete", request)
 
-    async def list(self, cursor: str | None = None) -> dict[str, Any]:
+    async def list(self, cursor: str | None = None) -> MaterialImagePageFields:
         return await self._client._call("materials.list", cursor)
 
     async def delete(self, image_id: str) -> None:
         return await self._client._call("materials.delete", image_id)
 
-    async def upload(self, file_name: str, content_type: str, source: bytes) -> dict[str, Any]:
+    async def upload(
+        self,
+        file_name: str,
+        content_type: str,
+        source: bytes,
+    ) -> MaterialImageFields:
+        return await self._client._upload_material(file_name, content_type, source)
+
+    async def upload_bytes(
+        self,
+        file_name: str,
+        content_type: str,
+        source: bytes,
+    ) -> MaterialImageFields:
         return await self._client._upload_material(file_name, content_type, source)
 
 
@@ -411,7 +472,11 @@ class MenuMethods(_ApiGroup):
 
 
 class MessagesMethods(_ApiGroup):
-    async def upload_media_with(self, target: MediaTarget, body: dict[str, Any]) -> dict[str, Any]:
+    async def upload_media_with(
+        self,
+        target: MediaTarget,
+        body: MediaUploadRequestFields,
+    ) -> MediaFields:
         return await self._client._call("messages.uploadMediaWith", target, body)
 
     async def upload_media(
@@ -420,7 +485,16 @@ class MessagesMethods(_ApiGroup):
         file_type: int,
         source: bytes | str,
         srv_send_msg: bool,
-    ) -> dict[str, Any]:
+    ) -> MediaFields:
+        return await self._upload_media(target, file_type, source, srv_send_msg)
+
+    async def upload_media_bytes(
+        self,
+        target: MediaTarget,
+        file_type: int,
+        source: bytes,
+        srv_send_msg: bool,
+    ) -> MediaFields:
         return await self._upload_media(target, file_type, source, srv_send_msg)
 
     async def upload_media_url(
@@ -429,14 +503,10 @@ class MessagesMethods(_ApiGroup):
         file_type: int,
         url: str,
         srv_send_msg: bool,
-    ) -> dict[str, Any]:
+    ) -> MediaFields:
         return await self._client._call("messages.uploadMediaUrl", target, file_type, url, srv_send_msg)
 
-    async def upload_media_request(
-        self,
-        target: MediaTarget,
-        body: dict[str, Any],
-    ) -> dict[str, Any]:
+    async def upload_media_request(self, target: MediaTarget, body: dict[str, Any]) -> MediaFields:
         return await self._client._call("messages.uploadMediaRequest", target, body)
 
     async def send_media(
@@ -445,7 +515,16 @@ class MessagesMethods(_ApiGroup):
         file_type: int,
         source: bytes | str,
         message: Message,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
+        return await self._send_media(target, file_type, source, message)
+
+    async def send_media_bytes(
+        self,
+        target: MediaTarget,
+        file_type: int,
+        source: bytes,
+        message: Message,
+    ) -> MessageFields:
         return await self._send_media(target, file_type, source, message)
 
     async def send_media_url(
@@ -454,10 +533,10 @@ class MessagesMethods(_ApiGroup):
         file_type: int,
         url: str,
         message: Message,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
         return await self._client._call("messages.sendMediaUrl", target, file_type, url, message)
 
-    async def send_c2c(self, user_openid: str, message: Message) -> dict[str, Any]:
+    async def send_c2c(self, user_openid: str, message: Message) -> MessageFields:
         return await self._client._call("messages.sendC2c", user_openid, message)
 
     async def reply_c2c(
@@ -466,10 +545,10 @@ class MessagesMethods(_ApiGroup):
         message: Message,
         msg_id: str | None = None,
         event_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
         return await self._client._call("messages.replyC2c", user_openid, message, msg_id, event_id)
 
-    async def send_group(self, group_openid: str, message: Message) -> dict[str, Any]:
+    async def send_group(self, group_openid: str, message: Message) -> MessageFields:
         return await self._client._call("messages.sendGroup", group_openid, message)
 
     async def reply_group(
@@ -478,10 +557,10 @@ class MessagesMethods(_ApiGroup):
         message: Message,
         msg_id: str | None = None,
         event_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
         return await self._client._call("messages.replyGroup", group_openid, message, msg_id, event_id)
 
-    async def send_channel(self, channel_id: str, message: Message) -> dict[str, Any]:
+    async def send_channel(self, channel_id: str, message: Message) -> MessageFields:
         return await self._client._call("messages.sendChannel", channel_id, message)
 
     async def reply_channel(
@@ -490,10 +569,10 @@ class MessagesMethods(_ApiGroup):
         message: Message,
         msg_id: str | None = None,
         event_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
         return await self._client._call("messages.replyChannel", channel_id, message, msg_id, event_id)
 
-    async def send_dm(self, guild_id: str, message: Message) -> dict[str, Any]:
+    async def send_dm(self, guild_id: str, message: Message) -> MessageFields:
         return await self._client._call("messages.sendDm", guild_id, message)
 
     async def reply_dm(
@@ -502,7 +581,7 @@ class MessagesMethods(_ApiGroup):
         message: Message,
         msg_id: str | None = None,
         event_id: str | None = None,
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
         return await self._client._call("messages.replyDm", guild_id, message, msg_id, event_id)
 
     async def delete_channel(self, channel_id: str, message_id: str) -> None:
@@ -519,7 +598,8 @@ class MessagesMethods(_ApiGroup):
 
     async def _upload_media(
         self, target: MediaTarget, file_type: int, source: bytes | str, srv_send_msg: bool
-    ) -> dict[str, Any]:
+    ) -> MediaFields:
+        source = parse_media_source(source)
         if isinstance(source, str):
             return await self.upload_media_url(target, file_type, source, srv_send_msg)
         return await self._client._upload_media(
@@ -528,7 +608,8 @@ class MessagesMethods(_ApiGroup):
 
     async def _send_media(
         self, target: MediaTarget, file_type: int, source: bytes | str, message: Message
-    ) -> dict[str, Any]:
+    ) -> MessageFields:
+        source = parse_media_source(source)
         if isinstance(source, str):
             return await self.send_media_url(target, file_type, source, message)
         return await self._client._send_media(
@@ -565,13 +646,17 @@ class PanelsMethods(_ApiGroup):
 
 
 class UsersMethods(_ApiGroup):
-    async def get(self, user_openid: str) -> dict[str, Any]:
+    async def get(self, user_openid: str) -> UserFields:
         return await self._client._call("users.get", user_openid)
 
-    async def send_stream(self, user_openid: str, body: dict[str, Any]) -> dict[str, Any]:
+    async def send_stream(
+        self,
+        user_openid: str,
+        body: StreamMessageRequestFields,
+    ) -> StreamMessageResponseFields:
         return await self._client._call("users.sendStream", user_openid, body)
 
-    async def me(self) -> dict[str, Any]:
+    async def me(self) -> UserFields:
         return await self._client._call("users.me")
 
     async def guilds(
@@ -579,13 +664,17 @@ class UsersMethods(_ApiGroup):
         before: str | None = None,
         after: str | None = None,
         limit: int | None = None,
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[GuildFields]:
         return await self._client._call("users.guilds", before, after, limit)
 
     async def upload_file(self, user_openid: str, body: dict[str, Any]) -> Any:
         return await self._client._call("users.uploadFile", user_openid, body)
 
-    async def upload_prepare(self, user_id: str, body: dict[str, Any]) -> Any:
+    async def upload_prepare(
+        self,
+        user_id: str,
+        body: dict[str, Any],
+    ) -> UploadPrepareResponseFields:
         return await self._client._call("users.uploadPrepare", user_id, body)
 
     async def upload_part_finish(self, user_id: str, body: dict[str, Any]) -> Any:
@@ -600,6 +689,17 @@ class UtilityMethods(_ApiGroup):
         return await self._client._call("utility.generateUrlLink", body)
 
 
+class AuthMethods(_ApiGroup):
+    async def token(self) -> str:
+        return await self._client._call("auth.token")
+
+    async def invalidate(self) -> None:
+        return await self._client._call("auth.invalidate")
+
+    async def app_id(self) -> str:
+        return await self._client._call("auth.appId")
+
+
 class BotApi:
     bot: BotMethods
     channels: ChannelsMethods
@@ -612,6 +712,7 @@ class BotApi:
     panels: PanelsMethods
     users: UsersMethods
     utility: UtilityMethods
+    auth: AuthMethods
 
     def __init__(self, client: _NativeBot) -> None:
         self.bot = BotMethods(client)
@@ -625,3 +726,4 @@ class BotApi:
         self.panels = PanelsMethods(client)
         self.users = UsersMethods(client)
         self.utility = UtilityMethods(client)
+        self.auth = AuthMethods(client)

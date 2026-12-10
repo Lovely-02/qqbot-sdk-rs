@@ -4,8 +4,7 @@ const bot = new Bot({
   appSecret: process.env.QQ_APP_SECRET ?? '',
   intents: Intents.GUILDS | Intents.PUBLIC_GUILD_MESSAGES | Intents.GROUP_AND_C2C_EVENT,
 });
-bot.on('error', console.error);
-bot.on('ready', () => console.log('机器人已连接'));
+bot.on('system.online', () => console.log('机器人已连接'));
 bot.on('message.group', async (event) => {
   await event.reply('收到啦！这里是 Node.js 小助手');
 });

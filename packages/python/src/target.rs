@@ -1,11 +1,10 @@
 use std::sync::Arc;
 
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use qqbot_sdk_core::{Bot, binding_api};
+use qqbot_sdk_core::{Bot, binding_api, segment};
 use serde_json::{Map, Value};
 
-use crate::bridge::{future_response, value_from_python};
+use crate::bridge::{future_response, invalid_input, value_from_python};
 
 #[derive(Clone, Copy)]
 pub(super) enum TargetKind {
@@ -18,6 +17,19 @@ pub(super) enum TargetKind {
 #[pyclass(name = "Target", module = "qqbot_sdk_python._native", subclass)]
 pub(super) struct PythonTarget {
     target: Arc<Target>,
+}
+
+#[pyclass(name = "ImageSegment", module = "qqbot_sdk_python._native", frozen)]
+pub(super) struct PythonImageSegment {
+    source: String,
+}
+
+#[pymethods]
+impl PythonImageSegment {
+    #[new]
+    fn new(source: String) -> Self {
+        Self { source }
+    }
 }
 
 struct Target {
@@ -48,32 +60,45 @@ impl PythonTarget {
         msg_id: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
         if self.id().trim().is_empty() {
-            return Err(PyValueError::new_err("target id must not be empty"));
+            return Err(invalid_input("target id must not be empty"));
         }
-        let mut message = value_from_python(content)?;
-        if let Some(id) = msg_id {
-            let mut body = match message {
-                Value::String(_) => Map::from_iter([("content".into(), message)]),
-                Value::Object(body) => body,
-                _ => {
-                    return Err(PyValueError::new_err(
-                        "message must be text or a MessageRequest object",
-                    ));
+        let (message, reply_id) = if let Ok(image) = content.cast::<PythonImageSegment>() {
+            (
+                Ok(segment::image(image.get().source.clone()).into()),
+                msg_id,
+            )
+        } else {
+            let mut message = value_from_python(content)?;
+            let mut reply_id = msg_id;
+            if let Some(id) = &reply_id {
+                match &mut message {
+                    Value::String(_) => {
+                        message = Value::Object(Map::from_iter([
+                            ("content".into(), message),
+                            ("msg_id".into(), Value::String(id.clone())),
+                        ]));
+                        reply_id = None;
+                    }
+                    Value::Object(body) if !body.contains_key("__qqbot_segment") => {
+                        body.insert("msg_id".into(), Value::String(id.clone()));
+                        reply_id = None;
+                    }
+                    _ => {}
                 }
-            };
-            body.insert("msg_id".into(), Value::String(id));
-            message = Value::Object(body);
-        }
+            }
+            (binding_api::sendable(message), reply_id)
+        };
         let target = Arc::clone(&self.target);
         future_response(content.py(), async move {
-            let message = binding_api::sendable(message)?;
+            let message = message?;
             let messages = target.client.api().messages();
             let id = &target.id;
+            let reply_id = reply_id.as_deref();
             let response = match target.kind {
-                TargetKind::User => messages.send_c2c(id, message).await?,
-                TargetKind::Group => messages.send_group(id, message).await?,
-                TargetKind::Channel => messages.send_channel(id, message).await?,
-                TargetKind::Direct => messages.send_dm(id, message).await?,
+                TargetKind::User => messages.reply_c2c(id, message, reply_id, None).await?,
+                TargetKind::Group => messages.reply_group(id, message, reply_id, None).await?,
+                TargetKind::Channel => messages.reply_channel(id, message, reply_id, None).await?,
+                TargetKind::Direct => messages.reply_dm(id, message, reply_id, None).await?,
             };
             Ok(serde_json::to_value(response)?)
         })
@@ -106,3 +131,53 @@ impl PythonTarget {
 
 #[pyclass(name = "User", module = "qqbot_sdk_python._native", extends = PythonTarget)]
 pub(super) struct PythonUser;
+
+#[pymethods]
+impl PythonUser {
+    fn info<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.user(&target.id).info().await
+        })
+    }
+}
+
+#[pyclass(name = "Group", module = "qqbot_sdk_python._native", extends = PythonTarget)]
+pub(super) struct PythonGroup;
+
+#[pymethods]
+impl PythonGroup {
+    fn info<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.group(&target.id).info().await
+        })
+    }
+
+    fn members<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.group(&target.id).members().await
+        })
+    }
+
+    fn member<'py>(slf: PyRef<'py, Self>, member_openid: String) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.group(&target.id).member(&member_openid).await
+        })
+    }
+}
+
+#[pyclass(name = "Channel", module = "qqbot_sdk_python._native", extends = PythonTarget)]
+pub(super) struct PythonChannel;
+
+#[pymethods]
+impl PythonChannel {
+    fn info<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.channel(&target.id).info().await
+        })
+    }
+}

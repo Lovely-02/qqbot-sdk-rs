@@ -3,25 +3,42 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3_async_runtimes::tokio as py_tokio;
-use qqbot_sdk_core::binding_event::{self, BindingEvent};
-use qqbot_sdk_core::{Bot, EventRouter, GatewayClient, GatewayConfig, Intents, Result, SdkError};
+use qqbot_sdk_core::binding_event::{self, BindingEvent, BindingGateway, BindingGatewayOverrides};
+use qqbot_sdk_core::{Bot, GatewayConfig, Result, SdkError};
 use tokio::sync::{Mutex, OwnedMutexGuard, oneshot, watch};
 
-use crate::bridge::{BotError, sdk_error};
+use crate::bridge::sdk_error;
 
 pub(super) struct PythonGateway {
-    intents: Option<u32>,
+    gateway: Arc<BindingGateway>,
     started: AtomicBool,
     shutdown: watch::Sender<bool>,
 }
 
 impl PythonGateway {
-    pub(super) fn new(intents: Option<u32>) -> Self {
+    pub(super) fn fork(
+        &self,
+        sharded: bool,
+        shard_count: Option<u32>,
+        overrides: BindingGatewayOverrides,
+    ) -> Self {
         Self {
-            intents,
+            gateway: Arc::new(self.gateway.fork(sharded, shard_count, overrides)),
+            started: AtomicBool::new(false),
+            shutdown: watch::channel(false).0,
+        }
+    }
+
+    pub(super) fn intents(&self) -> u64 {
+        self.gateway.intents()
+    }
+
+    pub(super) fn new(config: GatewayConfig, sharded: bool, shard_count: Option<u32>) -> Self {
+        Self {
+            gateway: Arc::new(BindingGateway::new(config, sharded, shard_count)),
             started: AtomicBool::new(false),
             shutdown: watch::channel(false).0,
         }
@@ -33,7 +50,9 @@ impl PythonGateway {
         callback: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyAny>> {
         if client.mode().is_webhook() {
-            return Err(PyValueError::new_err("Use handle_webhook in webhook mode"));
+            return Err(sdk_error(SdkError::InvalidInput(
+                "Use handle_webhook in webhook mode".into(),
+            )));
         }
         if !callback.is_callable() {
             return Err(PyTypeError::new_err("callback must be callable"));
@@ -42,40 +61,55 @@ impl PythonGateway {
         let event_loop = py_tokio::get_current_loop(py)?.unbind();
         let callback = callback.clone().unbind();
         if self.started.swap(true, Ordering::AcqRel) {
-            return Err(BotError::new_err(
-                "Bot already started; create a new Bot after stop",
-            ));
+            return Err(sdk_error(SdkError::WebSocket(
+                "Bot already started; create a new Bot after stop".into(),
+            )));
         }
         let mut shutdown = self.shutdown.subscribe();
         let client = Arc::new(client.clone());
-        let intents = self.intents;
+        let gateway = Arc::clone(&self.gateway);
         let completed = py.None();
         py_tokio::future_into_py(py, async move {
             if *shutdown.borrow_and_update() {
                 return Ok(completed);
             }
-            let router = EventRouter::new();
             let bridge = Arc::new(CallbackBridge {
                 event_loop,
                 callback,
                 shutdown: shutdown.clone(),
                 slot: Arc::new(Mutex::new(())),
             });
-            binding_event::subscribe(&router, move |event| {
-                let bridge = Arc::clone(&bridge);
+            let listener = Arc::downgrade(&bridge);
+            binding_event::subscribe(gateway.router(), move |event| {
+                let bridge = listener.upgrade();
                 let event = CallbackBridge::pythonize(event);
-                async move { bridge.deliver(event?).await }
+                async move {
+                    match bridge {
+                        Some(bridge) => bridge.deliver(event?).await,
+                        None => Ok(()),
+                    }
+                }
             })
             .await;
-            let mut config = GatewayConfig::for_bot(&client);
-            if let Some(bits) = intents {
-                config.intents = Intents::from_bits(u64::from(bits));
-            }
-            let gateway = GatewayClient::new(client, router, config).map_err(sdk_error)?;
-            tokio::select! {
-                result = gateway.run() => result.map_err(sdk_error).map(|()| completed),
+            let run = gateway.run(client);
+            let result = tokio::select! {
+                result = run => result.map_err(sdk_error).map(|()| completed),
                 _ = shutdown.changed() => Ok(completed),
-            }
+            };
+            drop(bridge);
+            result
+        })
+    }
+
+    pub(super) fn shard_count<'py>(
+        &self,
+        py: Python<'py>,
+        client: &Bot,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let gateway = Arc::clone(&self.gateway);
+        let client = Arc::new(client.clone());
+        py_tokio::future_into_py(py, async move {
+            gateway.shard_count(client).await.map_err(sdk_error)
         })
     }
 
@@ -128,12 +162,12 @@ impl CallbackBridge {
         })?;
         delivery.await.map_err(|_| {
             SdkError::InvalidInput("Python event loop dropped a scheduled callback".into())
-        })
+        })?
     }
 }
 
 struct PendingCallback {
-    completed: oneshot::Sender<()>,
+    completed: oneshot::Sender<Result<()>>,
     shutdown: watch::Receiver<bool>,
     _slot: OwnedMutexGuard<()>,
 }
@@ -152,9 +186,41 @@ impl ScheduledCallback {
         if *pending.shutdown.borrow() || pending.completed.is_closed() {
             return Ok(());
         }
-        let result = callback.call1((event,));
-        // Let asyncio report callback exceptions while allowing the Rust dispatcher to continue.
-        let _ = pending.completed.send(());
-        result.map(|_| ())
+        let callback_error =
+            |error| SdkError::InvalidInput(format!("Python event callback failed: {error}"));
+        let result = (|| {
+            let value = callback.call1((event,))?;
+            let is_awaitable = event
+                .py()
+                .import("inspect")?
+                .call_method1("isawaitable", (&value,))?
+                .is_truthy()?;
+            is_awaitable
+                .then(|| py_tokio::into_future(value))
+                .transpose()
+        })();
+        match result {
+            Ok(Some(future)) => {
+                py_tokio::get_runtime().spawn(async move {
+                    let PendingCallback {
+                        mut completed,
+                        _slot,
+                        ..
+                    } = pending;
+                    tokio::select! {
+                        result = future => {
+                            let _ = completed.send(result.map(|_| ()).map_err(callback_error));
+                        }
+                        _ = completed.closed() => {}
+                    }
+                });
+            }
+            result => {
+                let _ = pending
+                    .completed
+                    .send(result.map(|_| ()).map_err(callback_error));
+            }
+        }
+        Ok(())
     }
 }

@@ -13,33 +13,41 @@ create_exception!(qqbot_sdk_python, BotError, PyException);
 create_exception!(qqbot_sdk_python, ApiError, BotError);
 
 pub(super) fn sdk_error(error: SdkError) -> PyErr {
-    match error {
-        SdkError::InvalidInput(message) => PyValueError::new_err(message),
-        SdkError::Api {
-            status,
-            code,
-            ref message,
-            ref trace_id,
-            ref data,
-        } => Python::attach(|py| {
-            let exception = ApiError::new_err(error.to_string());
+    Python::attach(|py| {
+        let exception = match &error {
+            SdkError::InvalidInput(message) => PyValueError::new_err(message.clone()),
+            SdkError::Api { .. } => ApiError::new_err(error.to_string()),
+            _ => BotError::new_err(error.to_string()),
+        };
+        let set_details = || -> PyResult<()> {
             let instance = exception.value(py);
-            let set_details = || -> PyResult<()> {
+            instance.setattr("kind", error.kind())?;
+            if let SdkError::Api {
+                status,
+                code,
+                message,
+                trace_id,
+                data,
+            } = &error
+            {
                 instance.setattr("status", status)?;
                 instance.setattr("code", code)?;
                 instance.setattr("message", message.as_str())?;
                 instance.setattr("trace_id", trace_id.as_deref())?;
                 instance.setattr("data", pythonize::pythonize(py, data)?)?;
-                Ok(())
-            };
-            set_details().err().unwrap_or(exception)
-        }),
-        _ => BotError::new_err(error.to_string()),
-    }
+            }
+            Ok(())
+        };
+        set_details().err().unwrap_or(exception)
+    })
+}
+
+pub(super) fn invalid_input(message: impl Into<String>) -> PyErr {
+    sdk_error(SdkError::InvalidInput(message.into()))
 }
 
 pub(super) fn value_from_python(value: &Bound<'_, PyAny>) -> PyResult<Value> {
-    pythonize::depythonize(value).map_err(|error| PyValueError::new_err(error.to_string()))
+    pythonize::depythonize(value).map_err(|error| invalid_input(error.to_string()))
 }
 
 pub(super) fn extract_upload_bytes(value: &Bound<'_, PyAny>) -> PyResult<Bytes> {
