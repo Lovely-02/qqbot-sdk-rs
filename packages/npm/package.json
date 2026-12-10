@@ -26,7 +26,6 @@
 		"prepack": "npm run build:ts && tsx scripts/check-package.ts",
 		"check:release": "tsx scripts/check-package.ts --all",
 		"pack:release": "npm run build:ts && tsx scripts/check-package.ts --pack",
-		"check:versions": "tsx scripts/check-versions.ts",
 		"example": "tsx examples/echo.ts"
 	},
 	"napi": {

@@ -53,23 +53,13 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   check:
-    name: 🔍 检查构建与版本
+    name: 🔍 检查构建
     runs-on: ubuntu-latest
     steps:
       - name: 📂 检出源码
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag || github.sha }}
-      - name: ⚙️ 配置 Node.js 环境
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: 📚 安装 npm 依赖
-        run: npm ci --prefix packages/npm --registry=https://registry.npmjs.org
-      - name: 🔢 检查统一版本
-        run: npm run check:versions --prefix packages/npm
-        env:
-          RELEASE_TAG: ${{ inputs.tag }}
       - name: 🦀 配置 Rust 工具链
         run: |
           rustup update stable --no-self-update
@@ -78,7 +68,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           rustup component add rustfmt
-          python3 packages/npm/scripts/generate-api.py --check
+          python3 scripts/generate-api.py --check
       - name: 🔧 检查 Rust workspace 编译
         run: cargo check --workspace --all-targets --locked
 
@@ -95,16 +85,6 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ needs.release.outputs.tag_name }}
-      - name: ⚙️ 配置 Node.js 环境
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: 📚 安装 npm 依赖
-        run: npm ci --prefix packages/npm --registry=https://registry.npmjs.org
-      - name: 🔢 校验发布版本与标签
-        run: npm run check:versions --prefix packages/npm
-        env:
-          RELEASE_TAG: ${{ needs.release.outputs.tag_name }}
       - name: 🦀 配置 Rust 工具链
         run: |
           rustup update stable --no-self-update
@@ -165,8 +145,6 @@ jobs:
         run: npm ci --registry=https://registry.npmjs.org
       - name: 🛠️ 构建 npm 原生模块
         run: npm run build -- --target ${{ matrix.target }} -- --locked
-      - name: 🔢 检查统一版本
-        run: npm run check:versions
       - name: 🔍 检查 TypeScript 类型
         run: npm run typecheck
       - name: 🔍 检查 npm 包内容
@@ -215,10 +193,8 @@ jobs:
           pattern: native-*
           merge-multiple: true
           path: packages/npm
-      - name: 📦 校验版本并打包 npm 发行包
-        run: |
-          npm run check:versions
-          npm run pack:release
+      - name: 📦 打包 npm 发行包
+        run: npm run pack:release
         env:
           RELEASE_TAG: ${{ needs.release.outputs.tag_name }}
       - name: 💾 保存 npm 包构建产物

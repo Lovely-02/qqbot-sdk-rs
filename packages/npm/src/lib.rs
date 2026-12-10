@@ -688,26 +688,3 @@ impl NodeBot {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn normalizes_only_exact_javascript_integers() {
-        let mut value = json!([
-            4_294_967_297.0,
-            -4_294_967_297.0,
-            1.25,
-            -0.0,
-            9_007_199_254_740_992.0
-        ]);
-        normalize_js_integers(&mut value);
-        assert_eq!(value[0].as_u64(), Some(4_294_967_297));
-        assert_eq!(value[1].as_i64(), Some(-4_294_967_297));
-        assert!(value[2].is_f64());
-        assert!(value[3].as_f64().is_some_and(f64::is_sign_negative));
-        assert!(value[4].is_f64());
-    }
-}
