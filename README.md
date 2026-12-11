@@ -2,6 +2,8 @@
 
 > **项目总览** · 小助手报到！用 Rust、Node.js 或 Python 接入 QQ 机器人，收发消息、订阅事件，也能管理群聊和频道。
 
+**[在线开发文档](https://lovely-02.github.io/qqbot-sdk-rs/)**
+
 ## ✨ 随身技能包
 
 - 💌 **消息收发** · 单聊、群聊、频道消息，支持 Markdown、富媒体和图文卡片。
@@ -13,16 +15,16 @@
 
 ### 📦 准备工作
 
-在对应指南中查看依赖、凭据和平台权限。
+在[平台与权限指南](https://lovely-02.github.io/qqbot-sdk-rs/guide/console.html)中查看机器人凭据和权限，再按语言指南安装 SDK 并运行示例。
 
 ### 💌 使用指南
 
 | 小伙伴 | 包名 | 文档入口 |
 | --- | --- | --- |
-| 🦀 Rust | `qqbot-sdk-rs` | [Rust 开发指南](docs/cargo/README.md) |
-| 🍡 Node.js | `qqbot-sdk-js` | [Node.js 开发指南](docs/npm/README.md) |
-| 🐍 Python | `qqbot-sdk-python` | [Python 开发指南](docs/pypi/README.md) |
-| 💎 共享核心 | `qqbot-sdk-core` | [工程与排错](docs/cargo/07-operations.md) |
+| 🦀 Rust | `qqbot-sdk-rs` | [Rust 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/rust/) |
+| 🍡 Node.js | `qqbot-sdk-js` | [Node.js 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/node/) |
+| 🐍 Python | `qqbot-sdk-python` | [Python 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/python/) |
+| 💎 共享核心 | `qqbot-sdk-core` | [共享核心说明](packages/core/README.md) |
 
 ## 📚 开发者书架
 
@@ -32,7 +34,7 @@
 [![docs.rs](https://docs.rs/qqbot-sdk-rs/badge.svg)](https://docs.rs/qqbot-sdk-rs)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-从 [开发手册](docs/DEVELOPMENT.md) 按专题查阅三套文档。共享核心维护入口见 [Cargo 工程与排错](docs/cargo/07-operations.md#本地开发补给包)。
+在线文档还提供[配置指南](https://lovely-02.github.io/qqbot-sdk-rs/guide/configuration.html)、[API 参考](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html)和[事件参考](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html)。
 
 协议和类型可查 [QQ 机器人官方文档](https://bot.q.qq.com/wiki/develop/api-v2/) 与 [Rust API 文档](https://docs.rs/qqbot-sdk-rs)。
 
