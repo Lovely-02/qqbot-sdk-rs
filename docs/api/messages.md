@@ -1,0 +1,217 @@
+---
+outline: 2
+---
+
+# 消息发送、撤回与上传
+
+按会话选择目标 ID。手工被动回复填写 `msg_id` 或 `event_id`，撤回时使用机器人自己发出后返回的 ID。Rust `MediaTarget` 分为 `C2c` 和 `Group`。Node.js 与 Python 使用含 `kind`（`user` 或 `group`）和 `id` 的对象。
+
+| Rust | Node.js | Python |
+| --- | --- | --- |
+| `bot.api().messages()` | `bot.api.messages` | `bot.api.messages` |
+
+## 调用示例
+
+在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+
+::: code-group
+
+~~~rust [Rust]
+let result = bot.api().messages().reply_group(group_openid, "收到", Some(msg_id), None).await?;
+~~~
+
+~~~js [Node.js]
+const result = await bot.api.messages.replyGroup(groupOpenid, '收到', msgId);
+~~~
+
+~~~python [Python]
+result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_id)
+~~~
+
+:::
+
+[富媒体专题](../guide/media) · [平台时效和频率](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)
+
+## 方法与参数
+
+签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+
+### `upload_media_with`
+
+类型化富媒体上传，保留 file_name、file_data 等官方字段。
+
+- Rust · `upload_media_with(target: MediaTarget<'_>, body: &crate::models::MediaUploadRequest) -> Result<Media>`。
+- Node.js · `uploadMediaWith(target: MediaTarget, body: MediaUploadRequestFields): Promise<MediaFields>`。
+- Python · `upload_media_with(target: MediaTarget, body: MediaUploadRequestFields) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media`
+
+按官方分片流程上传富媒体并返回 `file_info`。
+
+- Rust · `upload_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMedia(target: MediaTarget, file_type: number, source: UploadSource, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media(target: MediaTarget, file_type: int, source: bytes | str, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_bytes`
+
+上传已有的字节缓冲区。分片共享其存储，持有 `Vec<u8>` 时可传入 `data.into()`。
+
+- Rust · `upload_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMediaBytes(target: MediaTarget, file_type: number, source: Buffer, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media_bytes(target: MediaTarget, file_type: int, source: bytes, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_url`
+
+上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
+
+- Rust · `upload_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMediaUrl(target: MediaTarget, file_type: number, url: string, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media_url(target: MediaTarget, file_type: int, url: str, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_request`
+
+按官方请求体上传富媒体，支持 URL 直传和分片合并字段。
+
+- Rust · `upload_media_request(target: MediaTarget<'_>, body: &Value) -> Result<Media>`。
+- Node.js · `uploadMediaRequest(target: MediaTarget, body: Record<string, unknown>): Promise<MediaFields>`。
+- Python · `upload_media_request(target: MediaTarget, body: dict[str, Any]) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `send_media`
+
+上传富媒体并立即发送，适用于图片、视频、语音和文件。
+
+- Rust · `send_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMedia(target: MediaTarget, file_type: number, source: UploadSource, message: Message): Promise<MessageFields>`。
+- Python · `send_media(target: MediaTarget, file_type: int, source: bytes | str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_media_bytes`
+
+上传已有的字节缓冲区并发送消息，上传时各分片共享该缓冲区。
+
+- Rust · `send_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMediaBytes(target: MediaTarget, file_type: number, source: Buffer, message: Message): Promise<MessageFields>`。
+- Python · `send_media_bytes(target: MediaTarget, file_type: int, source: bytes, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_media_url`
+
+上传 HTTP(S) 或 `file://` URL 指定的富媒体并立即发送。
+
+- Rust · `send_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMediaUrl(target: MediaTarget, file_type: number, url: string, message: Message): Promise<MessageFields>`。
+- Python · `send_media_url(target: MediaTarget, file_type: int, url: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_c2c`
+
+向单聊用户发送主动消息。
+
+- Rust · `send_c2c(user_openid: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendC2c(user_openid: string, message: Message): Promise<MessageFields>`。
+- Python · `send_c2c(user_openid: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `reply_c2c`
+
+回复单聊事件，要求携带 `msg_id` 或 `event_id`。
+
+- Rust · `reply_c2c(user_openid: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
+- Node.js · `replyC2c(user_openid: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
+- Python · `reply_c2c(user_openid: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_group`
+
+向群发送主动消息。
+
+- Rust · `send_group(group_openid: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendGroup(group_openid: string, message: Message): Promise<MessageFields>`。
+- Python · `send_group(group_openid: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `reply_group`
+
+回复群事件，要求携带 `msg_id` 或 `event_id`。
+
+- Rust · `reply_group(group_openid: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
+- Node.js · `replyGroup(group_openid: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
+- Python · `reply_group(group_openid: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_channel`
+
+向子频道发送消息。
+
+- Rust · `send_channel(channel_id: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendChannel(channel_id: string, message: Message): Promise<MessageFields>`。
+- Python · `send_channel(channel_id: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `reply_channel`
+
+回复子频道事件，要求携带 `msg_id` 或 `event_id`。
+
+- Rust · `reply_channel(channel_id: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
+- Node.js · `replyChannel(channel_id: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
+- Python · `reply_channel(channel_id: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_dm`
+
+向频道私信发送消息。`guild_id` 是频道私信会话标识。
+
+- Rust · `send_dm(guild_id: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendDm(guild_id: string, message: Message): Promise<MessageFields>`。
+- Python · `send_dm(guild_id: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `reply_dm`
+
+回复频道私信事件，要求携带 `msg_id` 或 `event_id`。
+
+- Rust · `reply_dm(guild_id: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
+- Node.js · `replyDm(guild_id: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
+- Python · `reply_dm(guild_id: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `delete_channel`
+
+撤回子频道中的一条消息。
+
+- Rust · `delete_channel(channel_id: &str, message_id: &str) -> Result<()>`。
+- Node.js · `deleteChannel(channel_id: string, message_id: string): Promise<void>`。
+- Python · `delete_channel(channel_id: str, message_id: str) -> None`。
+- 返回 · 无响应数据。
+
+### `delete_c2c`
+
+撤回单聊中的一条消息（若机器人权限和平台能力允许）。
+
+- Rust · `delete_c2c(user_openid: &str, message_id: &str) -> Result<()>`。
+- Node.js · `deleteC2c(user_openid: string, message_id: string): Promise<void>`。
+- Python · `delete_c2c(user_openid: str, message_id: str) -> None`。
+- 返回 · 无响应数据。
+
+### `delete_group`
+
+撤回群中的一条消息（若机器人权限和平台能力允许）。
+
+- Rust · `delete_group(group_openid: &str, message_id: &str) -> Result<()>`。
+- Node.js · `deleteGroup(group_openid: string, message_id: string): Promise<void>`。
+- Python · `delete_group(group_openid: str, message_id: str) -> None`。
+- 返回 · 无响应数据。
+
+### `delete_dm`
+
+撤回频道私信中的一条消息。
+
+- Rust · `delete_dm(guild_id: &str, message_id: &str, hide_tip: bool) -> Result<()>`。
+- Node.js · `deleteDm(guild_id: string, message_id: string, hide_tip: boolean): Promise<void>`。
+- Python · `delete_dm(guild_id: str, message_id: str, hide_tip: bool) -> None`。
+- 返回 · 无响应数据。

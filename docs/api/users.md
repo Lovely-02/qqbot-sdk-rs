@@ -1,0 +1,109 @@
+---
+outline: 2
+---
+
+# 好友资料与流式消息
+
+用户 OpenID 从本应用的单聊事件获取。发送流式消息时，首片携带回复上下文，后续片使用首片响应的 `id` 作为 `stream_msg_id`，递增 `index`；结束片的 `input_state` 为 10。
+
+| Rust | Node.js | Python |
+| --- | --- | --- |
+| `bot.api().users()` | `bot.api.users` | `bot.api.users` |
+
+## 调用示例
+
+在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+
+::: code-group
+
+~~~rust [Rust]
+let result = bot.api().users().get(user_openid).await?;
+~~~
+
+~~~js [Node.js]
+const result = await bot.api.users.get(userOpenid);
+~~~
+
+~~~python [Python]
+result = await bot.api.users.get(user_openid)
+~~~
+
+:::
+
+[单聊事件](../events/single) · [流式消息示例](https://github.com/Lovely-02/qqbot-sdk-rs/blob/qqbot-sdk-rs-v0.6.0/packages/rust/examples/stream.rs)
+
+## 方法与参数
+
+签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+
+### `get`
+
+获取单聊用户基本信息，包括昵称、头像及主动推送开关。
+
+- Rust · `get(user_openid: &str) -> Result<User>`。
+- Node.js · `get(user_openid: string): Promise<UserFields>`。
+- Python · `get(user_openid: str) -> UserFields`。
+- 返回 · 用户对象。
+
+### `send_stream`
+
+使用类型化请求发送单聊流式消息；原始字段入口为 `send_stream_message`。
+
+- Rust · `send_stream(user_openid: &str, body: &crate::models::StreamMessageRequest) -> Result<crate::models::StreamMessageResponse>`。
+- Node.js · `sendStream(user_openid: string, body: StreamMessageRequestFields): Promise<StreamMessageResponseFields>`。
+- Python · `send_stream(user_openid: str, body: StreamMessageRequestFields) -> StreamMessageResponseFields`。
+- 返回 · 流式消息响应。
+
+### `me`
+
+获取机器人自身信息。
+
+- Rust · `me() -> Result<User>`。
+- Node.js · `me(): Promise<UserFields>`。
+- Python · `me() -> UserFields`。
+- 返回 · 用户对象。
+
+### `guilds`
+
+获取机器人加入的频道列表。
+
+- Rust · `guilds(before: Option<&str>, after: Option<&str>, limit: Option<u16>) -> Result<Vec<crate::models::Guild>>`。
+- Node.js · `guilds(before?: string | null, after?: string | null, limit?: number | null): Promise<GuildFields[]>`。
+- Python · `guilds(before: str | None = None, after: str | None = None, limit: int | None = None) -> builtins.list[GuildFields]`。
+- 返回 · `GuildFields[]`。
+
+### `upload_file`
+
+用户富媒体上传。
+
+- Rust · `upload_file(user_openid: &str, body: &Value) -> Result<Value>`。
+- Node.js · `uploadFile(user_openid: string, body: Record<string, unknown>): Promise<any>`。
+- Python · `upload_file(user_openid: str, body: dict[str, Any]) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
+
+### `upload_prepare`
+
+用户分片上传准备。
+
+- Rust · `upload_prepare(user_id: &str, body: &Value) -> Result<Value>`。
+- Node.js · `uploadPrepare(user_id: string, body: Record<string, unknown>): Promise<UploadPrepareResponseFields>`。
+- Python · `upload_prepare(user_id: str, body: dict[str, Any]) -> UploadPrepareResponseFields`。
+- 返回 · 上传配置和分片列表。
+
+### `upload_part_finish`
+
+用户分片上传完成。
+
+- Rust · `upload_part_finish(user_id: &str, body: &Value) -> Result<Value>`。
+- Node.js · `uploadPartFinish(user_id: string, body: Record<string, unknown>): Promise<any>`。
+- Python · `upload_part_finish(user_id: str, body: dict[str, Any]) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
+
+### `send_stream_message`
+
+向用户发送流式消息片段。
+
+- Rust · `send_stream_message(user_openid: &str, body: &Value) -> Result<Value>`。
+- Node.js · `sendStreamMessage(user_openid: string, body: Record<string, unknown>): Promise<any>`。
+- Python · `send_stream_message(user_openid: str, body: dict[str, Any]) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
