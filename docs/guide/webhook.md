@@ -1,19 +1,28 @@
 # 📬 Webhook 回调
 
-QQ 平台通过 HTTPS POST 推送事件。SDK 处理验签、地址验证和事件路由，应用负责启动 HTTP 服务。以下示例单独运行，复用对应平台快速上手的 SDK 依赖和 [环境变量](./#领取机器人凭据)。
+应用已有公网 HTTPS 服务？把 `/qq/callback` 接到服务上，QQ 就能把事件送过来。下面三个例子都只监听 `GROUP_AT_MESSAGE_CREATE`。在测试群里 @ 机器人，它会回一句「收到你的 @ 啦！」。
+
+选一个框架就好 · [🦀 Axum](#rust) · [🍡 Express](#node-js) · [🐍 FastAPI](#python)
 
 ## 配置和验证
 
-1. 运行下面任一服务，路径统一为 `/qq/callback`。
-2. 将你的公网 HTTPS 反向代理指向服务（常用 443 端口）。在开放平台填写完整回调地址并订阅测试事件，例如群聊 @。
-3. 平台的地址验证请求为 `op=13`。验签后返回含 `plain_token` 与 `signature` 的 JSON。普通事件分发成功后返回 `{"op":12}`。
-4. 在测试群 @ 机器人。看到回复后可逐个开启其余事件，按 [事件主题表](../reference/events) 添加监听器。
+1. [设置应用凭据](/guide/#领取机器人凭据)，按下文任选一种语言安装依赖并启动服务。示例监听 `127.0.0.1:3000`，无需启动 WebSocket。
+2. 将公网 HTTPS 地址通过反向代理转发到本机的 `/qq/callback`。在开放平台填写完整回调 URL，例如 `https://bot.example.com/qq/callback`，换成自己的域名。
+3. 完成地址验证，在控制台订阅群聊 @ 事件，核对[测试账号和测试群](/guide/console)。
+4. 进入测试群，从提及列表中选中机器人发一条消息，查看是否收到回复。
 
-从请求头读取 `X-Signature-Timestamp` 与 `X-Signature-Ed25519`，把收到的原始请求体传给 SDK。验签前应保留字节内容与顺序，避免 JSON 解析后重新序列化。正式服务可将耗时业务交给后台任务，以事件 ID 做幂等处理。参阅 [QQ 官方事件接入说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
+| 请求 | 处理结果 |
+| --- | --- |
+| 地址验证 `op=13` | 校验签名后，返回包含 `plain_token` 和 `signature` 的 JSON |
+| 普通事件 | 验签并分发给监听器，成功后返回 `{"op":12}` |
+
+::: warning 📨 给 SDK 的信封要保持原样
+把 `X-Signature-Timestamp`、`X-Signature-Ed25519` 和**原始请求体字节**一起传给 SDK。先解析为 JSON 再序列化可能改变空格或字段顺序，导致签名校验失败。
+:::
 
 ## Rust
 
-在 [Rust 项目](../rust/) 中安装 Axum 和 JSON 依赖，将示例保存到 `src/main.rs`。
+在[已安装 SDK 与 Tokio 的 Rust 项目](/rust/)中添加依赖，将下面的代码保存为 `src/main.rs`。`Webhook::parse` 负责验签和解析，回调函数分别处理地址验证和普通事件。
 
 ~~~sh
 cargo add axum@0.8 serde_json@1
@@ -46,8 +55,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &secret,
         BotMode::Webhook,
     )?);
-    bot.on("message.group", |event| async move {
-        event.reply("回调收到啦！🦀").await?;
+    bot.on("GROUP_AT_MESSAGE_CREATE", |event| async move {
+        event.reply("收到你的 @ 啦！🦀").await?;
         Ok(())
     })
     .await;
@@ -114,11 +123,11 @@ async fn callback(
 }
 ~~~
 
-运行 `cargo run`。若已有路由，普通事件也可通过 `Webhook::dispatch` 验签并分发，地址验证仍需单独响应。
+运行 `cargo run`。已有路由的应用也能用 `Webhook::dispatch` 直接验签并分发普通事件，仍需为地址验证请求单独生成响应。
 
 ## Node.js
 
-在 [Node.js 项目](../node/) 中执行 `npm install express@5`，保存为 `webhook.mjs`。
+在[已安装 SDK 的 Node.js 项目](/node/)中运行 `npm install express@5`，保存为 `webhook.mjs`。`bot.handleWebhook` 会返回可直接作为 JSON 响应的对象。
 
 ~~~js
 import express from 'express';
@@ -129,8 +138,8 @@ const appSecret = process.env.QQ_APP_SECRET;
 if (!appId || !appSecret) throw new Error('请设置 QQ_APP_ID 和 QQ_APP_SECRET');
 
 const bot = new Bot({ appId, appSecret, mode: 'webhook' });
-bot.on('message.group', async (event) => {
-  await event.reply('回调收到啦！🍡');
+bot.on('GROUP_AT_MESSAGE_CREATE', async (event) => {
+  await event.reply('收到你的 @ 啦！🍡');
 });
 
 const app = express();
@@ -144,9 +153,9 @@ app.post('/qq/callback', express.raw({ type: 'application/json' }), async (req, 
     const response = await bot.handleWebhook(timestamp, signature, req.body);
     res.json(response);
   } catch (error) {
-    if (error.kind === 'invalid_signature') return res.sendStatus(401);
-    if (error.kind === 'serialization') return res.sendStatus(400);
-    console.error('回调处理失败', error.kind);
+    if (error?.kind === 'invalid_signature') return res.sendStatus(401);
+    if (error?.kind === 'serialization') return res.sendStatus(400);
+    console.error('回调处理失败', error?.kind);
     res.sendStatus(500);
   }
 });
@@ -154,11 +163,11 @@ app.post('/qq/callback', express.raw({ type: 'application/json' }), async (req, 
 app.listen(3000, '127.0.0.1');
 ~~~
 
-运行 `node webhook.mjs`。若项目已有 `express.json()`，把此回调路由注册在 JSON 中间件前。
+运行 `node webhook.mjs`。如果项目已经使用 `express.json()`，把这个回调路由注册在 JSON 中间件**之前**，保证 `req.body` 是 `Buffer`。
 
 ## Python
 
-在 [Python 虚拟环境](../python/) 安装 `python -m pip install fastapi uvicorn`，保存为 `webhook_app.py`。
+在[已安装 SDK 的 Python 虚拟环境](/python/)中运行 `python -m pip install fastapi uvicorn`，保存为 `webhook_app.py`。`request.body()` 取得原始字节，`bot.handle_webhook` 返回响应字典。
 
 ~~~python
 import os
@@ -171,10 +180,10 @@ bot = Bot(os.environ["QQ_APP_ID"], os.environ["QQ_APP_SECRET"], mode="webhook")
 
 
 async def reply(event: BotEvent) -> None:
-    await event.reply("回调收到啦！🐍")
+    await event.reply("收到你的 @ 啦！🐍")
 
 
-bot.on("message.group", reply)
+bot.on("GROUP_AT_MESSAGE_CREATE", reply)
 
 
 @app.post("/qq/callback")
@@ -193,4 +202,14 @@ async def callback(request: Request):
         raise HTTPException(status_code=500, detail="回调处理失败") from error
 ~~~
 
-执行 `python -m uvicorn webhook_app:app --host 127.0.0.1 --port 3000`。未激活 Windows 虚拟环境时，用 `.\.venv\Scripts\python.exe` 替换 `python`。
+~~~sh
+python -m uvicorn webhook_app:app --host 127.0.0.1 --port 3000
+~~~
+
+若 Windows 虚拟环境还未激活，将命令中的 `python` 换成 `.\.venv\Scripts\python.exe`。
+
+## 收到回调以后
+
+这三个例子都会等监听器处理完再响应。实际接入时，把耗时的业务交给后台任务，使用可用的事件 ID 避免重复处理。要复用 [`/ping` 命令](/guide/projects)，只需把对应语言的命令判断放进群聊监听器。
+
+[🔔 更多事件与订阅名](/reference/events) · [🍵 回调排错](/guide/operations#常见现象) · [QQ 官方事件接入说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)

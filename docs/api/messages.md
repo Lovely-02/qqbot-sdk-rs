@@ -2,111 +2,56 @@
 outline: 2
 ---
 
-# 消息发送、撤回与上传
+# 💬 消息发送、撤回与上传 {#消息发送、撤回与上传}
 
-按会话选择目标 ID。手工被动回复填写 `msg_id` 或 `event_id`，撤回时使用机器人自己发出后返回的 ID。Rust `MediaTarget` 分为 `C2c` 和 `Group`。Node.js 与 Python 使用含 `kind`（`user` 或 `group`）和 `id` 的对象。
+先确定消息要发到哪里，再选择主动发送、被动回复或撤回。手上已有消息事件时，可以直接用 [`event.reply`](/guide/message-format) 让 SDK 代填会话和回复信息。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | `bot.api().messages()` | `bot.api.messages` | `bot.api.messages` |
 
+## 按会话选方法
+
+| 会话与目标 ID | 发送 | 回复 | 撤回 |
+| --- | --- | --- | --- |
+| [单聊](/events/single) · `user_openid` | [`send_c2c`](#send-c2c) | [`reply_c2c`](#reply-c2c) | [`delete_c2c`](#delete-c2c) |
+| [群聊](/events/group) · `group_openid` | [`send_group`](#send-group) | [`reply_group`](#reply-group) | [`delete_group`](#delete-group) |
+| [子频道](/events/channel) · `channel_id` | [`send_channel`](#send-channel) | [`reply_channel`](#reply-channel) | [`delete_channel`](#delete-channel) |
+| [频道私信](/events/direct) · 会话 `guild_id` | [`send_dm`](#send-dm) | [`reply_dm`](#reply-dm) | [`delete_dm`](#delete-dm) |
+
+::: tip 📨 哪个消息 ID 才对？
+回复时带上收到的 `msg_id` 或 `event_id`。要撤回机器人发出的消息，请保存**发送结果的 `id`**，把它传给撤回接口的 `message_id`。频道私信使用[私信会话的 `guild_id`](/api/bot#create-dm)。
+:::
+
 ## 调用示例
 
-在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+给群里的原消息回复一句话。示例里的 `msg_id` 取自收到的群消息，`group_openid` 取自同一条事件。
 
 ::: code-group
 
 ~~~rust [Rust]
-let result = bot.api().messages().reply_group(group_openid, "收到", Some(msg_id), None).await?;
+let sent = bot.api().messages().reply_group(group_openid, "收到啦 🌸", Some(msg_id), None).await?;
 ~~~
 
 ~~~js [Node.js]
-const result = await bot.api.messages.replyGroup(groupOpenid, '收到', msgId);
+const sent = await bot.api.messages.replyGroup(groupOpenid, '收到啦 🌸', msgId);
 ~~~
 
 ~~~python [Python]
-result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_id)
+sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id=msg_id)
 ~~~
 
 :::
 
-[富媒体专题](../guide/media) · [平台时效和频率](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)
+[消息段速查](/reference/segments) · [富媒体上传](/guide/media) · [平台时效和频率](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)
 
 ## 方法与参数
 
-签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+[三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
-### `upload_media_with`
+[好友单聊与群聊](#好友单聊与群聊) · [子频道与频道私信](#子频道与频道私信) · [消息撤回](#消息撤回) · [上传富媒体](#上传富媒体) · [上传后立即发送](#上传后立即发送)
 
-类型化富媒体上传，保留 file_name、file_data 等官方字段。
-
-- Rust · `upload_media_with(target: MediaTarget<'_>, body: &crate::models::MediaUploadRequest) -> Result<Media>`。
-- Node.js · `uploadMediaWith(target: MediaTarget, body: MediaUploadRequestFields): Promise<MediaFields>`。
-- Python · `upload_media_with(target: MediaTarget, body: MediaUploadRequestFields) -> MediaFields`。
-- 返回 · 富媒体上传响应。
-
-### `upload_media`
-
-按官方分片流程上传富媒体并返回 `file_info`。
-
-- Rust · `upload_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], srv_send_msg: bool) -> Result<Media>`。
-- Node.js · `uploadMedia(target: MediaTarget, file_type: number, source: UploadSource, srv_send_msg: boolean): Promise<MediaFields>`。
-- Python · `upload_media(target: MediaTarget, file_type: int, source: bytes | str, srv_send_msg: bool) -> MediaFields`。
-- 返回 · 富媒体上传响应。
-
-### `upload_media_bytes`
-
-上传已有的字节缓冲区。分片共享其存储，持有 `Vec<u8>` 时可传入 `data.into()`。
-
-- Rust · `upload_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, srv_send_msg: bool) -> Result<Media>`。
-- Node.js · `uploadMediaBytes(target: MediaTarget, file_type: number, source: Buffer, srv_send_msg: boolean): Promise<MediaFields>`。
-- Python · `upload_media_bytes(target: MediaTarget, file_type: int, source: bytes, srv_send_msg: bool) -> MediaFields`。
-- 返回 · 富媒体上传响应。
-
-### `upload_media_url`
-
-上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
-
-- Rust · `upload_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, srv_send_msg: bool) -> Result<Media>`。
-- Node.js · `uploadMediaUrl(target: MediaTarget, file_type: number, url: string, srv_send_msg: boolean): Promise<MediaFields>`。
-- Python · `upload_media_url(target: MediaTarget, file_type: int, url: str, srv_send_msg: bool) -> MediaFields`。
-- 返回 · 富媒体上传响应。
-
-### `upload_media_request`
-
-按官方请求体上传富媒体，支持 URL 直传和分片合并字段。
-
-- Rust · `upload_media_request(target: MediaTarget<'_>, body: &Value) -> Result<Media>`。
-- Node.js · `uploadMediaRequest(target: MediaTarget, body: Record<string, unknown>): Promise<MediaFields>`。
-- Python · `upload_media_request(target: MediaTarget, body: dict[str, Any]) -> MediaFields`。
-- 返回 · 富媒体上传响应。
-
-### `send_media`
-
-上传富媒体并立即发送，适用于图片、视频、语音和文件。
-
-- Rust · `send_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], message: impl Into<Sendable>) -> Result<Message>`。
-- Node.js · `sendMedia(target: MediaTarget, file_type: number, source: UploadSource, message: Message): Promise<MessageFields>`。
-- Python · `send_media(target: MediaTarget, file_type: int, source: bytes | str, message: Message) -> MessageFields`。
-- 返回 · 消息响应。
-
-### `send_media_bytes`
-
-上传已有的字节缓冲区并发送消息，上传时各分片共享该缓冲区。
-
-- Rust · `send_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, message: impl Into<Sendable>) -> Result<Message>`。
-- Node.js · `sendMediaBytes(target: MediaTarget, file_type: number, source: Buffer, message: Message): Promise<MessageFields>`。
-- Python · `send_media_bytes(target: MediaTarget, file_type: int, source: bytes, message: Message) -> MessageFields`。
-- 返回 · 消息响应。
-
-### `send_media_url`
-
-上传 HTTP(S) 或 `file://` URL 指定的富媒体并立即发送。
-
-- Rust · `send_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, message: impl Into<Sendable>) -> Result<Message>`。
-- Node.js · `sendMediaUrl(target: MediaTarget, file_type: number, url: string, message: Message): Promise<MessageFields>`。
-- Python · `send_media_url(target: MediaTarget, file_type: int, url: str, message: Message) -> MessageFields`。
-- 返回 · 消息响应。
+## 好友单聊与群聊
 
 ### `send_c2c`
 
@@ -144,6 +89,8 @@ result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_i
 - Python · `reply_group(group_openid: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
 - 返回 · 消息响应。
 
+## 子频道与频道私信
+
 ### `send_channel`
 
 向子频道发送消息。
@@ -180,14 +127,9 @@ result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_i
 - Python · `reply_dm(guild_id: str, message: Message, msg_id: str | None = None, event_id: str | None = None) -> MessageFields`。
 - 返回 · 消息响应。
 
-### `delete_channel`
+## 消息撤回
 
-撤回子频道中的一条消息。
-
-- Rust · `delete_channel(channel_id: &str, message_id: &str) -> Result<()>`。
-- Node.js · `deleteChannel(channel_id: string, message_id: string): Promise<void>`。
-- Python · `delete_channel(channel_id: str, message_id: str) -> None`。
-- 返回 · 无响应数据。
+撤回子频道消息时，想控制是否隐藏提示，使用 [`channels.recall_message`](/api/channels#recall-message)。频道私信则在 [`delete_dm`](#delete-dm) 里传 `hide_tip`。
 
 ### `delete_c2c`
 
@@ -207,6 +149,15 @@ result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_i
 - Python · `delete_group(group_openid: str, message_id: str) -> None`。
 - 返回 · 无响应数据。
 
+### `delete_channel`
+
+撤回子频道中的一条消息。
+
+- Rust · `delete_channel(channel_id: &str, message_id: &str) -> Result<()>`。
+- Node.js · `deleteChannel(channel_id: string, message_id: string): Promise<void>`。
+- Python · `delete_channel(channel_id: str, message_id: str) -> None`。
+- 返回 · 无响应数据。
+
 ### `delete_dm`
 
 撤回频道私信中的一条消息。
@@ -215,3 +166,83 @@ result = await bot.api.messages.reply_group(group_openid, "收到", msg_id=msg_i
 - Node.js · `deleteDm(guild_id: string, message_id: string, hide_tip: boolean): Promise<void>`。
 - Python · `delete_dm(guild_id: str, message_id: str, hide_tip: bool) -> None`。
 - 返回 · 无响应数据。
+
+## 上传富媒体
+
+群聊和单聊使用 `MediaTarget`。Rust 传 `MediaTarget::Group(group_openid)` 或 `MediaTarget::C2c(user_openid)`。Node.js 和 Python 传含 `kind` 与 `id` 的对象，`kind` 分别为 `group` 或 `user`。
+
+只上传、稍后再发时，把 `srv_send_msg` 设为 `false`，Python 用 `False`。拿到 `file_info` 后，按[富媒体示例](/guide/media)在对应会话中使用。
+
+### `upload_media`
+
+按官方分片流程上传富媒体并返回 `file_info`。
+
+- Rust · `upload_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMedia(target: MediaTarget, file_type: number, source: UploadSource, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media(target: MediaTarget, file_type: int, source: bytes | str, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_bytes`
+
+上传已有的字节缓冲区。分片共享其存储，持有 `Vec<u8>` 时可传入 `data.into()`。
+
+- Rust · `upload_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMediaBytes(target: MediaTarget, file_type: number, source: Buffer, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media_bytes(target: MediaTarget, file_type: int, source: bytes, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_url`
+
+上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
+
+- Rust · `upload_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, srv_send_msg: bool) -> Result<Media>`。
+- Node.js · `uploadMediaUrl(target: MediaTarget, file_type: number, url: string, srv_send_msg: boolean): Promise<MediaFields>`。
+- Python · `upload_media_url(target: MediaTarget, file_type: int, url: str, srv_send_msg: bool) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_with`
+
+使用类型化请求上传富媒体，保留 `file_name`、`file_data` 等平台字段。
+
+- Rust · `upload_media_with(target: MediaTarget<'_>, body: &crate::models::MediaUploadRequest) -> Result<Media>`。
+- Node.js · `uploadMediaWith(target: MediaTarget, body: MediaUploadRequestFields): Promise<MediaFields>`。
+- Python · `upload_media_with(target: MediaTarget, body: MediaUploadRequestFields) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+### `upload_media_request`
+
+按官方请求体上传富媒体，支持 URL 直传和分片合并字段。
+
+- Rust · `upload_media_request(target: MediaTarget<'_>, body: &Value) -> Result<Media>`。
+- Node.js · `uploadMediaRequest(target: MediaTarget, body: Record<string, unknown>): Promise<MediaFields>`。
+- Python · `upload_media_request(target: MediaTarget, body: dict[str, Any]) -> MediaFields`。
+- 返回 · 富媒体上传响应。
+
+## 上传后立即发送
+
+### `send_media`
+
+上传富媒体并立即发送，适用于图片、视频、语音和文件。
+
+- Rust · `send_media(target: MediaTarget<'_>, file_type: u8, data: &[u8], message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMedia(target: MediaTarget, file_type: number, source: UploadSource, message: Message): Promise<MessageFields>`。
+- Python · `send_media(target: MediaTarget, file_type: int, source: bytes | str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_media_bytes`
+
+上传已有的字节缓冲区并发送消息，上传时各分片共享该缓冲区。
+
+- Rust · `send_media_bytes(target: MediaTarget<'_>, file_type: u8, data: Bytes, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMediaBytes(target: MediaTarget, file_type: number, source: Buffer, message: Message): Promise<MessageFields>`。
+- Python · `send_media_bytes(target: MediaTarget, file_type: int, source: bytes, message: Message) -> MessageFields`。
+- 返回 · 消息响应。
+
+### `send_media_url`
+
+上传 HTTP(S) 或 `file://` URL 指定的富媒体并立即发送。
+
+- Rust · `send_media_url(target: MediaTarget<'_>, file_type: u8, url: &str, message: impl Into<Sendable>) -> Result<Message>`。
+- Node.js · `sendMediaUrl(target: MediaTarget, file_type: number, url: string, message: Message): Promise<MessageFields>`。
+- Python · `send_media_url(target: MediaTarget, file_type: int, url: str, message: Message) -> MessageFields`。
+- 返回 · 消息响应。

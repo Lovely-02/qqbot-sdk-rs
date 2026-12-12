@@ -1,10 +1,10 @@
 # 🦀 Rust · Cargo 快速上手
 
-使用 `qqbot-sdk-rs` 与 Tokio 创建 QQ 机器人。这个示例会在收到群聊 @ 消息时回复一句问候。
+在测试群里 @ 一下，看看小螃蟹能不能举起钳子打个招呼！本篇用 `qqbot-sdk-rs` 0.6 和 Tokio 连接公域 WebSocket，只回应群里的 @ 消息。
 
 ## 安装依赖
 
-安装 [Rust 工具链](https://rustup.rs/)，使用 Rust **1.88 或更高版本**。Windows 使用 MSVC 工具链时，请安装 Visual Studio Build Tools 的「使用 C++ 的桌面开发」工作负载。
+准备 [Rust 1.88 或更新版本](https://rustup.rs/)。使用 Windows MSVC 工具链时，还需要 Visual Studio Build Tools 的「使用 C++ 的桌面开发」工作负载。
 
 ~~~sh
 rustc --version
@@ -14,15 +14,17 @@ cargo add qqbot-sdk-rs@0.6
 cargo add tokio@1 --features macros,rt-multi-thread
 ~~~
 
-安装源为 [crates.io](https://crates.io/crates/qqbot-sdk-rs)。Tokio 提供示例用到的异步运行时和 `#[tokio::main]`。
+Cargo 从 [crates.io](https://crates.io/crates/qqbot-sdk-rs) 安装 SDK。代码中用下划线导入 `qqbot_sdk_rs`，Tokio 提供异步运行时和 `#[tokio::main]`。
 
 ## 准备凭据与权限
 
-按 [接入准备](../guide/) 设置 `QQ_APP_ID` 和 `QQ_APP_SECRET`，在 QQ 开放平台开通群聊事件与回复能力。WebSocket 匹配 `PublicWebSocket` / `PrivateWebSocket`，Webhook 用法见 [回调指南](../guide/webhook)。
+1. 在[开放平台](/guide/console)确认应用已开通 WebSocket、群聊 @ 事件和回复能力，把机器人加入测试群。
+2. 在运行 `cargo run` 的终端设置 [`QQ_APP_ID` 和 `QQ_APP_SECRET`](/guide/#领取机器人凭据)。
+3. 如果应用使用 HTTPS 回调，安装依赖后直接看 [Axum 接入示例](/guide/webhook#rust)。
 
 ## 写一个回声机器人
 
-将下面的内容保存到 `src/main.rs`。
+把下面的代码保存到 `src/main.rs`。`bot.once` 只打印一次上线提示，`bot.on` 会持续处理每条匹配的群 @ 消息。
 
 ~~~rust
 use qqbot_sdk_rs::{Bot, BotMode, GatewayClient, GatewayConfig, Intents};
@@ -42,8 +44,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     })
     .await;
 
-    bot.on("message.group", |event| async move {
-        event.reply("收到啦！这里是 Rust 小助手 🦀").await?;
+    bot.on("GROUP_AT_MESSAGE_CREATE", |event| async move {
+        event.reply("收到啦！小螃蟹向你挥挥钳子 🦀").await?;
         Ok(())
     })
     .await;
@@ -56,14 +58,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ~~~
 
+## 收到第一条回复
+
 ~~~sh
 cargo run
 ~~~
 
-运行后在测试群里 @ 机器人。用 `Ctrl+C` 结束示例。仅调用 HTTP API 时，创建 Bot 后可以直接 `await` 例如 `bot.api().bot().me()`，无须运行网关。
+终端出现「🌸 机器人上线啦」后，在测试群选择机器人并发出 `@机器人 你好`。看到小螃蟹的问候就成功了。按 `Ctrl+C` 退出。
 
-::: tip 分清订阅名和 Intents
-`message.group` 控制本地监听，`GROUP_AND_C2C_EVENT` 是向网关声明的权限位。要收频道 @ 消息，可组合 `Intents::GUILDS | Intents::PUBLIC_GUILD_MESSAGES`，再监听 `message.guild.at`。
+::: tip 🐾 上线了，怎么没动静？
+`GROUP_AND_C2C_EVENT` 告诉网关要推送哪类事件，`GROUP_AT_MESSAGE_CREATE` 决定本地回调处理哪一种。两处都对的话，再检查[测试群和账号范围](/guide/operations)。
 :::
 
-[消息与富媒体](./messages) · [事件与网关](./events) · [HTTP API](../reference/api) · [docs.rs](https://docs.rs/qqbot-sdk-rs/0.6.0/qqbot_sdk_rs/)
+想让它识别指令？接着写 [`/ping` 机器人](/rust/project)。如果只想[查询机器人资料](/api/bot)，创建 `bot` 后直接调用 `bot.api().bot().me().await?`，无需启动网关。
+
+[消息与图片](/rust/messages) · [事件与网关](/rust/events) · [Rust 类型文档](https://docs.rs/qqbot-sdk-rs/0.6.0/qqbot_sdk_rs/)

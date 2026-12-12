@@ -1,31 +1,36 @@
-# 公域与私域频道消息
+# 📣 公域与私域频道消息 {#公域与私域频道消息}
 
-公域场景接收 `AT_MESSAGE_CREATE`（`message.guild.at`），配置 `GUILDS` 与 `PUBLIC_GUILD_MESSAGES`。私域有权限时接收 `MESSAGE_CREATE`（`message.guild.normal`），配置 `GUILDS` 与 `GUILD_MESSAGES` 并使用私域模式。以 Webhook 接入时在平台选择可用事件。
+频道是一个社区，子频道是消息实际出现的地方。两种频道消息都使用 `MessageCreateEvent` 模型，先根据 Bot 模式和应用权限选订阅。
+
+| 场景 | 事件与主题 | WebSocket 订阅位 |
+| --- | --- | --- |
+| 公域频道 @ | `AT_MESSAGE_CREATE` · `message.guild.at` | `GUILDS` 和 `PUBLIC_GUILD_MESSAGES` |
+| 私域频道普通消息 | `MESSAGE_CREATE` · `message.guild.normal` | `GUILDS` 和 `GUILD_MESSAGES` |
+
+私域普通消息需要私域模式与对应权限。使用 Webhook 时，在开放平台选择应用可用的事件。
 
 ## 常用事件字段
 
-以下字段位于事件数据中，例如 WebSocket Payload 的 `d`，或 SDK 命名监听中的 `event.data`（Python 使用 `event["data"]`）。
+查看消息体时，Rust 和 Node.js 读取 `event.data`，Python 读取 `event["data"]`。WebSocket 原始载荷中对应 `d`。
 
 | 字段 | 用法 |
 | --- | --- |
-| `id` | 这一条频道消息的 ID。 |
-| `guild_id` | 所属频道的 ID，用于频道管理。 |
-| `channel_id` | 子频道 ID，发送或回复频道消息时使用。 |
-| `author / member` | 发信用户与频道成员信息。 |
-| `content / mentions` | 正文与提及信息，按消息类型检查字段。 |
-| `message_reference` | 引用消息相关数据。 |
-
-强类型模型为 `MessageCreateEvent`。事件信封的 ID 和消息对象的 `id` 可各自独立存在。调用事件的 `reply()` 可使用 SDK 对当前场景的会话与回复信息处理。
+| `id` | 消息 ID，用于被动回复。事件信封另有自己的 ID。 |
+| `guild_id` | 所属频道的 ID，查询角色和成员时使用。 |
+| `channel_id` | 消息所在的子频道，发送消息时使用。 |
+| `author`、`member` | 用户身份和该用户在频道里的成员资料。 |
+| `content`、`mentions` | 正文和被提及的用户。 |
+| `message_reference` | 被引用的消息信息，按实际数据读取。 |
 
 ## 三端回复示例
 
-在对应平台的 Bot 启动代码中，先注册此监听器。下面用官方事件名限定范围。
+在 [启动 Bot](/guide/) 前注册下面的监听器。示例只匹配 `AT_MESSAGE_CREATE`。
 
 ::: code-group
 
 ~~~rust [Rust]
 bot.on("AT_MESSAGE_CREATE", |event| async move {
-    event.reply("收到子频道消息").await?;
+    event.reply("这里是频道小助手 📣").await?;
     Ok(())
 })
 .await;
@@ -33,13 +38,13 @@ bot.on("AT_MESSAGE_CREATE", |event| async move {
 
 ~~~js [Node.js]
 bot.on('AT_MESSAGE_CREATE', async (event) => {
-  await event.reply('收到子频道消息');
+  await event.reply('这里是频道小助手 📣');
 });
 ~~~
 
 ~~~python [Python]
 async def on_message(event):
-    await event.reply("收到子频道消息")
+    await event.reply("这里是频道小助手 📣")
 
 
 bot.on("AT_MESSAGE_CREATE", on_message)
@@ -49,4 +54,4 @@ bot.on("AT_MESSAGE_CREATE", on_message)
 
 ## 下一步
 
-频道创建与成员通知使用 `notice.guild.*` 主题，SDK 的表情回应事件位是 `GUILD_MESSAGE_REACTIONS`。相关管理操作见 [频道、角色与成员](../api/guilds) 和 [子频道内容与权限](../api/channels)。
+管理 [频道、角色与成员](/api/guilds) 时使用 `guild_id`，管理 [子频道内容与权限](/api/channels) 时先确认 `channel_id`。需要表情回应事件时，检查 `GUILD_MESSAGE_REACTIONS` 订阅位和 [事件主题表](/reference/events#主题表)。

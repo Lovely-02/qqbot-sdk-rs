@@ -1,18 +1,34 @@
-# 写一个 /ping 机器人
+# 🏓 写一个 /ping 机器人 {#写一个-ping-机器人}
 
-以下三个项目使用相同的协议。在测试群里发 `@机器人 /ping`，机器人会回复 `pong`；其它文本跳过。它们把依赖、环境变量、事件回调、启动和退出连成一条完整流程。
+在群里 @ 机器人，发一声 `/ping`，等它把 `pong` 打回来！三个项目做同一件事，任选你最熟悉的语言就好。
 
-| 平台 | 完整项目 | 技术细节 |
+| 完整项目 | 运行入口 | 你会用到 |
 | --- | --- | --- |
-| Rust | [Cargo + Tokio](../rust/project) | 命名订阅、`GatewayConfig`、Ctrl+C |
-| Node.js | [npm + TypeScript](../node/project) | `BotEvent`、tsx 与类型检查、SIGINT |
-| Python | [PyPI + asyncio](../python/project) | 虚拟环境、异步处理器、`finally` 关闭网关 |
+| [🦀 Rust · Cargo + Tokio](/rust/project) | `cargo run` | `GatewayConfig`、命名订阅、Ctrl+C |
+| [🍡 Node.js · TypeScript](/node/project) | `npx tsx bot.mts` | `BotEvent`、类型检查、SIGINT |
+| [🐍 Python · asyncio](/python/project) | `python bot.py` | 虚拟环境、异步回调、`finally` 清理 |
 
 ## 怎么验收
 
-1. 按 [开放平台与测试](./console) 准备 AppID、AppSecret 和群聊能力。
-2. 任选一个项目，安装依赖、填好凭据，然后启动。
-3. 终端看到上线日志，在测试群发送 `@机器人 /ping`，预期收到 `pong`。
-4. 群里发其它内容，预期无机器人回复。终端按 Ctrl+C 退出。
+1. [准备测试群](/guide/console)，在启动程序的终端[设置凭据](/guide/#领取机器人凭据)。
+2. 打开上表中的项目，安装依赖、保存代码并启动。等终端显示上线提示。
+3. 在群里从提及列表选中机器人，按下表测试。结束时回到终端按 Ctrl+C。
 
-应用使用 Webhook 时，按 [Webhook 指南](./webhook) 启动对应 HTTP 服务，并把这三个项目里的监听器移到 Webhook Bot 的初始化位置。公域频道和单聊可参照 [各场景事件](../reference/events) 更换订阅及权限。
+| 发出的消息 | 机器人应该做什么 |
+| --- | --- |
+| `@机器人 /ping` | 回复一次 `pong` |
+| `@机器人 今天 /ping` | 回复一次 `pong`，它只检查最后一个以空白分隔的词 |
+| `@机器人 /ping 一下` | 保持安静，最后一个词是「一下」 |
+| `/ping`，没有 @ 机器人 | 保持安静，示例只监听群聊 @ 事件 |
+
+::: tip 🍬 只收你点名的那一条
+WebSocket 的 `GROUP_AND_C2C_EVENT` 控制网关推送哪些事件。监听 `GROUP_AT_MESSAGE_CREATE` 则让处理器只响应群聊 @。想连普通群消息也处理，可以改用 [`message.group`](/events/group)。
+:::
+
+## 给机器人加点新本领
+
+- 想把 `pong` 换成一张表情图？在同一个回调里试试[回复本地图片](/guide/media)。
+- 想在单聊或频道里用？按[事件与订阅名](/reference/events)换掉监听事件和 Intents。
+- 如果应用使用 [Webhook](/guide/webhook)，把命令判断放入回调服务的群聊监听器，跳过 WebSocket 启动步骤。
+
+没收到预期回复时，先看[运行与排错](/guide/operations#常见现象)。

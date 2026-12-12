@@ -1,70 +1,78 @@
 :root {
-  color-scheme: light;
-  --vp-c-brand-1: #1460af;
-  --vp-c-brand-2: #104f96;
-  --vp-c-brand-3: #1465c6;
-  --vp-c-brand-soft: rgb(29 111 214 / 13%);
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(115deg, #00816f 0%, #216bd1 95%);
-  --vp-button-alt-bg: #edf4ff;
-  --vp-button-alt-hover-bg: #ddeaff;
-  --vp-button-alt-active-bg: #cfe2ff;
-  --vp-button-alt-text: #24446f;
-  --vp-button-alt-hover-text: #162f56;
-  --vp-button-alt-active-text: #162f56;
+  --vp-c-brand-1: #ae295d;
+  --vp-c-brand-2: #aa2455;
+  --vp-c-brand-3: #c33167;
+  --vp-c-brand-soft: #fbe6f0;
+  --vp-c-bg: #fffdff;
+  --vp-c-bg-alt: #fbf7fc;
+  --vp-c-bg-soft: #f8f5fb;
+  --vp-c-text-1: #352841;
+  --vp-c-text-2: #665973;
+  --vp-c-text-3: #78698a;
+  --vp-c-divider: #e9e1ed;
+  --vp-c-gutter: var(--vp-c-divider);
+  --vp-code-color: #7346a1;
+  --vp-code-bg: #7845a012;
+  --vp-c-tip-1: #7052aa;
+  --vp-c-tip-soft: #f3eeff;
+  --vp-font-family-base: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 .dark {
-  color-scheme: dark;
-  --vp-c-bg: #1b1b1f;
-  --vp-c-bg-alt: #161618;
-  --vp-c-bg-elv: #202127;
-  --vp-c-bg-soft: #202127;
-  --vp-c-text-1: #e7e8ee;
-  --vp-c-text-2: #a9abb6;
-  --vp-c-text-3: #a0a2ae;
-  --vp-c-divider: #303138;
-  --vp-c-brand-1: #79bbff;
-  --vp-c-brand-2: #a0ceff;
-  --vp-c-brand-3: #429fff;
-  --vp-c-brand-soft: rgb(66 159 255 / 17%);
-  --vp-home-hero-name-background: linear-gradient(115deg, #48e6b0 0%, #56beff 95%);
-  --vp-button-brand-text: #101e31;
-  --vp-button-brand-hover-text: #101e31;
-  --vp-button-brand-active-text: #101e31;
-  --vp-button-alt-bg: #edf3ff;
-  --vp-button-alt-hover-bg: #dce9ff;
-  --vp-button-alt-active-bg: #c9ddff;
-  --vp-button-alt-text: #253953;
-  --vp-button-alt-hover-text: #172a45;
-  --vp-button-alt-active-text: #172a45;
+  --vp-c-bg: #1e1929;
+  --vp-c-bg-alt: #191622;
+  --vp-c-bg-elv: #30293d;
+  --vp-c-bg-soft: #2a2436;
+  --vp-c-text-1: #f8effa;
+  --vp-c-text-2: #d2c5de;
+  --vp-c-text-3: #b9aaca;
+  --vp-c-divider: #40364e;
+  --vp-c-brand-1: #ff99c0;
+  --vp-c-brand-2: #ffb1ce;
+  --vp-c-brand-3: #ff8eb8;
+  --vp-c-brand-soft: #ff86bd24;
+  --vp-code-color: #d6b9ff;
+  --vp-code-bg: #bf9dea19;
+  --vp-c-tip-1: #d2b8ff;
+  --vp-c-tip-soft: #34294c;
+  --vp-button-brand-text: #33182d;
+  --vp-button-brand-hover-text: #33182d;
 }
 
-.VPNavBarTitle .title {
-  font-weight: 700;
+.VPNavBarTitle .title { font-weight: 780; font-size: 18px; }
+.VPNavBarTitle .logo { height: 34px; width: 34px; margin-right: 9px; }
+.VPNavBarSearch .DocSearch-Button { border-radius: 24px; }
+.VPNavBarMenu .VPNavBarMenuLink, .VPNavBarMenu .VPFlyout .text { font-weight: 550; }
+.VPSidebar .VPSidebarItem.level-1 > .item > .link {
+  padding: 3px 10px;
+  margin-left: -10px;
+  border-radius: 9px;
 }
-
-.VPHome .VPHero .tagline {
-  text-wrap: pretty;
-  line-height: 1.5;
+.VPSidebar .VPSidebarItem.level-1.is-active > .item > .link {
+  background: var(--vp-c-brand-soft);
 }
-
-.VPHome .VPHero .VPButton {
-  min-height: 44px;
+.vp-doc h1 { letter-spacing: -.02em; line-height: 1.35; text-wrap: balance; }
+.vp-doc h2 { border-top-style: dashed; }
+.vp-doc .custom-block { border-radius: 14px; }
+.vp-doc .custom-block.tip .custom-block-title { color: var(--vp-c-tip-1); }
+.vp-doc td, .vp-doc th { line-height: 1.7; }
+.vp-doc th { background: var(--vp-c-bg-soft); }
+.vp-doc tr:nth-child(2n) { background: var(--vp-c-bg-alt); }
+.vp-doc :not(pre) > code { overflow-wrap: anywhere; word-break: normal; }
+.vp-doc table :not(pre) > code { overflow-wrap: normal; }
+.vp-doc p, .vp-doc li { overflow-wrap: anywhere; }
+.vp-doc p { line-height: 1.85; }
+.VPDocFooter .pager-link { border-radius: 14px; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--vp-c-brand-1); outline-offset: 3px; }
+@media (min-width: 768px) and (max-width: 899px) {
+  .VPNavBarSearch .DocSearch-Button { width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .VPNavBarSearch .DocSearch-Button-Placeholder, .VPNavBarSearch .DocSearch-Button-Keys { display: none; }
 }
-
-.VPHome .VPFeature .details {
-  font-weight: 400;
+@media (max-width: 480px) {
+  .vp-doc h1 { font-size: clamp(23px, 6.6vw, 28px); }
+  .vp-doc h2 { font-size: 21px; }
+  .vp-doc th, .vp-doc td { padding: 7px 10px; }
 }
-
-a:focus-visible, button:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 3px;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .VPHome .VPFeature,
-  .VPHome .VPButton {
-    transition: none;
-  }
+  .home *, .home *::before, .home *::after { transition: none !important; }
 }

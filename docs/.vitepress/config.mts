@@ -2,37 +2,33 @@ import { defineConfig } from 'vitepress'
 
 const repository = 'https://github.com/Lovely-02/qqbot-sdk-rs'
 const platforms = [
-  { id: 'rust', text: 'Rust · Cargo' },
-  { id: 'node', text: 'Node.js · npm' },
-  { id: 'python', text: 'Python · PyPI' },
+  { id: 'rust', text: '🦀 Rust · Cargo' },
+  { id: 'node', text: '🍡 Node.js · npm' },
+  { id: 'python', text: '🐍 Python · PyPI' },
 ]
 
-const guides = {
-  text: '开发指南',
-  items: [
-    { text: '接入准备', link: '/guide/' },
-    { text: '开放平台与测试', link: '/guide/console' },
-    { text: '三端 /ping 实战', link: '/guide/projects' },
-    { text: '配置与连接', link: '/guide/configuration' },
-    { text: 'Webhook 回调', link: '/guide/webhook' },
-    { text: '群聊与频道管理', link: '/guide/management' },
-    { text: '运行与排错', link: '/guide/operations' },
-  ],
-}
+const intro = [
+  { text: '接入准备', link: '/guide/' },
+  { text: '开放平台与测试', link: '/guide/console' },
+  { text: '三端 /ping 实战', link: '/guide/projects' },
+]
+const setup = [
+  { text: '配置与连接', link: '/guide/configuration' },
+  { text: 'Webhook 回调', link: '/guide/webhook' },
+  { text: '群聊与频道管理', link: '/guide/management' },
+  { text: '运行与排错', link: '/guide/operations' },
+]
+const guides = { text: '🌱 开发指南', items: [...intro, ...setup] }
 
-const reference = {
-  text: '查阅',
-  items: [
-    { text: 'HTTP API 对照', link: '/reference/api' },
-    { text: '事件与订阅名', link: '/reference/events' },
-    { text: '消息段速查', link: '/reference/segments' },
-  ],
-}
+const apiIndex = { text: 'HTTP API 对照', link: '/reference/api' }
+const eventIndex = { text: '事件与订阅名', link: '/reference/events' }
+const segmentIndex = { text: '消息段速查', link: '/reference/segments' }
+const bindings = { text: 'Node.js 与 Python 进阶', link: '/reference/bindings' }
+const reference = { text: '📚 快速查阅', items: [apiIndex, eventIndex, segmentIndex, bindings] }
 
 const messageGuides = {
-  text: '消息与媒体',
+  text: '💬 消息与媒体',
   items: [
-    { text: '消息段速查', link: '/reference/segments' },
     { text: '文本、提及与引用', link: '/guide/message-format' },
     { text: '富文本与按钮', link: '/guide/message-controls' },
     { text: '富媒体上传与发送', link: '/guide/media' },
@@ -40,9 +36,8 @@ const messageGuides = {
 }
 
 const eventGuides = {
-  text: '事件专题',
+  text: '🔔 事件专题',
   items: [
-    { text: '事件与 Intents', link: '/reference/events' },
     { text: '群聊消息', link: '/events/group' },
     { text: '好友单聊', link: '/events/single' },
     { text: '频道消息', link: '/events/channel' },
@@ -52,9 +47,8 @@ const eventGuides = {
 }
 
 const apiGroups = {
-  text: 'API 分组',
+  text: '🗂️ API 分组',
   items: [
-    { text: '三端 HTTP API 对照', link: '/reference/api' },
     { text: '机器人资料与网关', link: '/api/bot' },
     { text: '好友资料与流式消息', link: '/api/users' },
     { text: '群聊与成员管理', link: '/api/groups' },
@@ -71,7 +65,7 @@ const apiGroups = {
 }
 
 const platformLinks = {
-  text: 'SDK 快速上手',
+  text: '🌸 SDK 快速上手',
   items: platforms.map(({ id, text }) => ({ text, link: `/${id}/` })),
 }
 
@@ -100,45 +94,62 @@ export default defineConfig({
   description: 'QQ 机器人 SDK 的中文文档，支持 Rust、Node.js 与 Python。',
   base: '/qqbot-sdk-rs/',
   lastUpdated: true,
+  head: [
+    ['link', { rel: 'icon', href: '/qqbot-sdk-rs/favicon.png' }],
+    ['meta', { property: 'og:image', content: 'https://lovely-02.github.io/qqbot-sdk-rs/mascot.webp' }],
+  ],
   themeConfig: {
+    logo: { src: '/favicon.png', alt: '' },
+    notFound: {
+      title: '这封信走丢啦',
+      quote: '试试搜索文档，或回到首页重新选一条路线吧。🌸',
+      linkText: '回到首页',
+      linkLabel: '回到 QQBot SDK 首页',
+    },
     nav: [
       {
-        text: '开始',
-        activeMatch: '^/(guide/(?:$|console|projects)|(rust|node|python)/($|project))',
-        items: [
-          { text: '开放平台与测试', link: '/guide/console' },
-          ...platformLinks.items,
-          { text: '三端 /ping 实战', link: '/guide/projects' },
-        ],
+        text: '快速开始',
+        activeMatch: '^/(guide/(?:$|console|projects)|(rust|node|python)/)',
+        items: [...intro, ...platformLinks.items],
       },
-      { text: '配置', link: '/guide/configuration', activeMatch: '^/guide/configuration' },
       {
-        text: 'API',
-        activeMatch: '^/(api/|reference/(api|segments)|guide/(management|media|message-))',
+        text: '开发指南',
+        activeMatch: '^/guide/(configuration|webhook|management|operations|media|message-)|^/reference/(segments|bindings)',
         items: [
-          { text: '三端 HTTP API 对照', link: '/reference/api' },
-          { text: '群聊与频道管理', link: '/guide/management' },
-          { text: '消息段速查', link: '/reference/segments' },
-          { text: '富媒体上传与发送', link: '/guide/media' },
+          { text: '连接与运行', items: setup },
+          { ...messageGuides, items: [segmentIndex, ...messageGuides.items] },
+          { text: '进阶', items: [bindings] },
         ],
       },
       {
         text: '事件',
-        activeMatch: '^/(events/|reference/events|guide/webhook|(rust|node|python)/events)',
-        items: [...eventGuides.items, { text: 'Webhook 回调', link: '/guide/webhook' }],
+        activeMatch: '^/(events/|reference/events)',
+        items: [eventIndex, ...eventGuides.items],
       },
+      { text: 'API 参考', link: '/reference/api', activeMatch: '^/(api/|reference/api)' },
       { text: '版本记录', link: `${repository}/releases` },
     ],
     sidebar: {
       ...platformSidebars,
-      '/guide/': [guides, platformLinks, messageGuides, reference],
-      '/reference/': [reference, eventGuides, messageGuides, apiGroups],
-      '/api/': [apiGroups, messageGuides, eventGuides],
-      '/events/': [eventGuides, { text: '事件接入', items: [
-        { text: '开放平台与测试', link: '/guide/console' },
-        { text: 'Webhook 回调', link: '/guide/webhook' },
-        ...platforms.map(({ id, text }) => ({ text, link: `/${id}/events` })),
-      ] }],
+      '/guide/': [guides, messageGuides, platformLinks, reference],
+      '/reference/': [
+        reference,
+        { ...apiGroups, collapsed: true },
+        { ...eventGuides, collapsed: true },
+        { ...messageGuides, collapsed: true },
+      ],
+      '/api/': [{ ...apiGroups, items: [apiIndex, ...apiGroups.items] }, messageGuides, eventGuides],
+      '/events/': [
+        { ...eventGuides, items: [eventIndex, ...eventGuides.items] },
+        {
+          text: '🔌 事件接入',
+          items: [
+            { text: '开放平台与测试', link: '/guide/console' },
+            { text: 'Webhook 回调', link: '/guide/webhook' },
+            ...platforms.map(({ id, text }) => ({ text, link: `/${id}/events` })),
+          ],
+        },
+      ],
     },
     socialLinks: [{ icon: 'github', link: repository }],
     search: {
@@ -174,8 +185,8 @@ export default defineConfig({
     lightModeSwitchTitle: '切换到浅色模式',
     darkModeSwitchTitle: '切换到深色模式',
     footer: {
-      message: 'QQBot SDK · MIT License',
-      copyright: '© Lovely-02',
+      message: `QQBot SDK · <a href="${repository}/blob/main/LICENSE">MIT License</a>`,
+      copyright: 'Made with 🌸 by Lovely-02',
     },
   },
 })

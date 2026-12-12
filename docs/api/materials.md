@@ -2,39 +2,49 @@
 outline: 2
 ---
 
-# Markdown 图片素材
+# 🖼️ Markdown 图片素材 {#markdown-图片素材}
 
-素材库以机器人为单位。`upload` 封装申请、PUT 直传和完成确认。手工上传需保留对象存储返回的 ETag，用于确认完成。SDK 验证扩展名与 MIME 一致，支持非空、大小不超过 10 MiB 的 PNG、JPEG、GIF、WebP；`next_cursor` 为空表示末页。
+把需要反复使用的 Markdown 图片放进机器人素材库。用 [`upload`](#upload) 一次完成申请、上传和确认。发送聊天附件时，请走[会话富媒体](/guide/media)流程。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | `bot.api().materials()` | `bot.api.materials` | `bot.api.materials` |
 
+## 上传前的小检查
+
+- 图片大小必须大于零且不超过 **10 MiB**。支持 PNG、JPEG、GIF 和 WebP，扩展名要和 MIME 类型匹配。
+- 手动上传时，先调 [`prepare`](#prepare)，向 `presigned_url` 发起 PUT，再把响应的 ETag 去掉引号，作为 `md5` 传给 [`complete`](#complete)。
+- 上传成功后，Markdown 使用 `url`，临时预览使用 `preview_url`，后续删除素材使用 `image_id`。`ttl` 的单位是秒。
+
+::: tip 🌷 给图片选对位置
+Markdown 支持 `qqbot-media://` 素材引用。[图文卡片](/reference/api#素材图片与图文卡片)的 `pic_url` 要用 HTTPS 图片地址。
+:::
+
 ## 调用示例
 
-在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+查询素材库第一页。返回的 `images` 按上传时间倒序排列。把 `next_cursor` 传给下一次 `list`，游标为空时就翻到最后一页了。
 
 ::: code-group
 
 ~~~rust [Rust]
-let result = bot.api().materials().list(None).await?;
+let page = bot.api().materials().list(None).await?;
 ~~~
 
 ~~~js [Node.js]
-const result = await bot.api.materials.list();
+const page = await bot.api.materials.list();
 ~~~
 
 ~~~python [Python]
-result = await bot.api.materials.list()
+page = await bot.api.materials.list()
 ~~~
 
 :::
 
-[读取本地图片并上传](../reference/api#素材图片与图文卡片) · [富媒体选择](../guide/media)
+[从本地上传图片](/reference/api#素材图片与图文卡片) · [富媒体选择](/guide/media)
 
 ## 方法与参数
 
-签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+[三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
 ### `prepare`
 
@@ -56,7 +66,7 @@ result = await bot.api.materials.list()
 
 ### `list`
 
-查询有效素材；首页传 `None`，之后使用 `next_cursor` 翻页。
+查询有效素材。Rust 首页传 `None`，Node.js 与 Python 可省略游标。
 
 - Rust · `list(cursor: Option<&str>) -> Result<MaterialImagePage>`。
 - Node.js · `list(cursor?: string | null): Promise<MaterialImagePageFields>`。

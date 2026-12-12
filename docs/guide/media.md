@@ -1,22 +1,25 @@
-# 富媒体专题 · 图片、语音、视频和文件
+# 🖼️ 富媒体专题 · 图片、语音、视频和文件 {#富媒体专题-·-图片、语音、视频和文件}
 
-先确认目标会话，再选择媒体入口。图片素材库与聊天发送用的媒体记录有各自的响应和用途。
+想把 `pong` 换成一张可爱的表情图？先看消息要发到哪里。同样一张图片，群聊、频道和 Markdown 素材库用的上传方式不同。
 
-| 任务 | 对应入口 | 得到什么 |
+| 要做的事 | 选择这个入口 | 结果 |
 | --- | --- | --- |
-| 群聊或单聊立即回复图片、语音、视频或文件 | 将 `segment.image/audio/video/file` 直接传给 `reply` | SDK 先上传，后发送 |
-| 上传后稍晚发送 | `messages.upload_media*` / `uploadMedia*` | 含 `file_info` 和时效的媒体数据 |
-| 为 Markdown 管理可复用图片 | `materials.upload` / `upload_bytes` / `uploadBytes` | 素材图片 ID 和 URL |
-| 发送子频道图片 | 传图片段给频道消息入口 | 由 SDK 走子频道的图片发送流程 |
+| 在群聊或好友单聊里直接回复 | `reply` 加 `image`、`video`、`audio` 或 `file` | SDK 上传后发送 |
+| 先上传，稍后再发送 | [消息上传接口](/api/messages#上传富媒体) | 得到含 `file_info` 的媒体对象 |
+| 在文字子频道里发图片 | `image` 传网络地址或本地图片 | 远程图片用 URL，本地图片走 `file_image` |
+| 在频道私信里发图片 | `image` 传 HTTP(S) 地址 | 只接受网络图片 |
+| 在 Markdown 中复用图片 | [图片素材 API](/api/materials) | 得到机器人素材 ID 和素材引用 |
 
 ## 1. 使用事件回复本地图片
 
-在群聊或单聊消息监听器中运行下列代码。把 `hello.png` 放在程序运行目录。
+把 `hello.png` 放进启动程序时的工作目录。在[群聊](/events/group)或[好友单聊](/events/single)的消息回调里替换回复语句。Node.js 的 `import` 放在模块顶部。
 
 ::: code-group
 
 ~~~rust [Rust]
-event.reply(qqbot_sdk_rs::segment::image("hello.png")).await?;
+use qqbot_sdk_rs::segment;
+
+event.reply(segment::image("hello.png")).await?;
 ~~~
 
 ~~~js [Node.js]
@@ -33,32 +36,46 @@ await event.reply(segment.image("hello.png"))
 
 :::
 
-媒体段还可接收平台能访问的 URL。传本地字节时使用 `image_bytes`、`audio_bytes` 等对应方法。SDK 发送富媒体时一条结构化消息最多包含一个媒体段。需要上传的媒体直接交给 `send` 或 `reply`，构建请求对象时不会执行上传。
+有公开图片地址时，直接把文件路径换成 HTTP(S) 地址。如果图片已经存在内存里，使用 `image_bytes`。音频、视频和文件也有对应的 `audio_bytes`、`video_bytes` 和 `file_bytes`。
+
+::: tip 🍡 一次只放一份附件
+在群聊和单聊里，图片等富媒体本身就是消息正文。想附上说明文字时，分开发送。把待上传的媒体段直接交给 `send` 或 `reply`，只构造 `MessageRequest` 不会触发上传。
+:::
 
 ## 2. 先上传到群会话
 
-假设 `url` 是可用于本会话上传的 PNG 图片 URL，`group_openid` 来自同一 Bot。类型 `1` 表示图片，最后的 `false` 表示上传时不直接发送消息。
+在群聊监听器里，从当前事件取出群 OpenID，准备一个 QQ 平台可以访问的图片地址 `url`。这里选择图片类型 `1`，将 `srv_send_msg` 设为 `false`（Python 用 `False`），等上传完成后再调用 `reply`。
 
 ::: code-group
 
 ~~~rust [Rust]
 use qqbot_sdk_rs::{MediaTarget, segment};
 
-let media = bot.api().messages()
+let Some(group_openid) = event.data["group_openid"].as_str() else {
+    return Ok(());
+};
+let media = event.bot().api().messages()
     .upload_media_url(MediaTarget::Group(group_openid), 1, url, false)
     .await?;
 event.reply(segment::media(media)).await?;
 ~~~
 
 ~~~js [Node.js]
-const media = await bot.api.messages.uploadMediaUrl(
+import { segment } from 'qqbot-sdk-js';
+
+const groupOpenid = event.data.group_openid;
+if (!groupOpenid) throw new Error('缺少群 OpenID');
+const media = await event.bot.api.messages.uploadMediaUrl(
   { kind: 'group', id: groupOpenid }, 1, url, false,
 );
 await event.reply(segment.media(media));
 ~~~
 
 ~~~python [Python]
-media = await bot.api.messages.upload_media_url(
+from qqbot_sdk_python import segment
+
+group_openid = event["data"]["group_openid"]
+media = await event.bot.api.messages.upload_media_url(
     {"kind": "group", "id": group_openid}, 1, url, False,
 )
 await event.reply(segment.media(media))
@@ -66,15 +83,23 @@ await event.reply(segment.media(media))
 
 :::
 
-上传成功后核对媒体时效。用同一 Bot 和适当的会话上传及发送，群聊和单聊各有自己的上传接口。发生 URL 抓取错误时，可改用 SDK 的字节上传入口。[消息接口](../api/messages)
+| 文件类型 | 图片 | 视频 | 语音 | 文件 |
+| --- | --- | --- | --- | --- |
+| `file_type` | `1` | `2` | `3` | `4` |
+
+将返回的**整个媒体对象**传给 `media` 消息段，在同一 Bot 和目标会话内使用。若延迟发送，要同时检查媒体有效期 `ttl` 和[被动回复的时效](/guide/message-format#区分引用与被动回复)。
 
 ## 3. 上传 Markdown 图片素材
 
-如果计划按机器人维护素材列表，使用 [素材 API](../api/materials)。高层上传会校验文件、申请任务、直传对象存储并确认，返回图片 URL、预览地址和时效。需要控制各步骤时，保留接口返回的素材 ID 与上传确认所需的 ETag。
+需要长期管理图片时，使用[素材上传示例](/reference/api#素材图片与图文卡片)。`materials.upload` 负责校验文件、申请上传、直传和确认。
+
+- `image_id` 用于管理素材，`url` 用于 Markdown，`preview_url` 只作临时预览。
+- 如果自行拆分上传步骤，记得保留对象存储返回的 ETag，完成确认时要用。
+- [图文卡片](/guide/message-controls#ark、embed-与图文卡片)要求 HTTPS 图片地址，不接受 `qqbot-media://` 素材引用。
 
 ## 发送失败时检查
 
-- 看到本地读取失败，先确认进程工作目录、文件路径和权限。
-- 看到上传和发送都需要 HTTP 权限，分别查两个步骤的业务错误。
-- 看到媒体过期，重新上传以取得有效的 `file_info`。
-- 若回复仍失败，先用相同回调回复纯文本确认会话、ID 和权限。[运行与排错](./operations)
+1. **本地读取失败** · 检查程序工作目录、文件名和读取权限。
+2. **平台拉取失败** · 确认图片地址可访问，或改用字节上传。
+3. **上传成功，发送失败** · 检查目标会话、媒体时效与发送权限。媒体过期时重新上传。
+4. **连文本都发不出去** · 回到[运行与排错](/guide/operations)，先验证测试范围和回复上下文。

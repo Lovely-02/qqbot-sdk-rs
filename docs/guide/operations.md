@@ -1,43 +1,83 @@
 # 🍵 运行与排错
 
+机器人没回话？先看它卡在了哪一步。按「能请求资料 → 能接收事件 → 能回复消息」的顺序检查，每次只改一处设置。
+
 ## 上线前联调
 
-1. 设置正确的凭据，用 `api.bot.me`（Rust 为 `api().bot().me()`）确认 HTTP 鉴权。
-2. WebSocket 等待 `system.online`，Webhook 确认控制台回调地址验证成功。
-3. 在获准的群聊里 @ 机器人，确认事件进入处理器，收到一条被动回复。
-4. 检查日志保留策略、退出流程和消息处理时限。
+1. [请求机器人资料](/reference/api#第一个请求)，核对返回的机器人身份。
+2. WebSocket 首次上线时等 `system.online`，恢复会话可看 `system.resumed`。Webhook 则要先通过[回调地址验证](/guide/webhook#配置和验证)。
+3. 在测试群里选中机器人并发送 `@机器人 /ping`，检查处理器是否只收到一次对应事件、群里是否只出现一条 `pong`。
+4. 退出程序，确认网关关闭、日志已写完。换到部署环境后再做一次相同测试。
 
 ## 常见现象
 
-| 现象 | 排查路径 |
+| 现象 | 建议先做什么 |
 | --- | --- |
-| `auth`、HTTP 401 | 核对 AppID 与 AppSecret、运行时环境变量和服务环境。SDK 会缓存 Access Token，优先保持 Bot 实例长期复用。 |
-| HTTP 403 或业务错误 | 检查开放平台能力、测试范围、频道权限和目标 OpenID。保留错误码与 trace ID。 |
-| 网关已连接但无群消息 | 核对 `GROUP_AND_C2C_EVENT`、群聊权限以及监听的 `message.group`，然后在测试群 @ 机器人。 |
-| 收不到频道消息 | 公域用 `PUBLIC_GUILD_MESSAGES` 及 `message.guild.at`，私域用 `GUILD_MESSAGES` 及 `message.guild.normal`。 |
-| Webhook 验签失败 | 核对签名头及当前应用的 Secret，确认代理和中间件保留了原始 body。 |
-| 能收事件但无法回复 | 优先使用 `event.reply`，再检查消息类型、目标、被动回复窗口及平台返回的错误码。 |
-| `rate_limited` 或 HTTP 429 | 降低发送速率，减少并发，按接口限制和响应提示退避。重试写请求前判断是否已经成功发出。 |
-| `timeout`、`websocket` | 查看 DNS、TLS、代理和出站连接。网关重连时检查会话启动配额。 |
+| `auth` 或 HTTP 401 | 核对[环境变量](/guide/#领取机器人凭据)与应用身份。复用 Bot 实例，让它缓存访问凭证 |
+| HTTP 403 或业务错误 | 核对[测试范围](/guide/console)、接口授权、频道角色与目标 OpenID。记录业务错误码和 trace ID |
+| 网关已连接，收不到群聊 @ | 检查 `GROUP_AND_C2C_EVENT`、`GROUP_AT_MESSAGE_CREATE` 和测试群权限，再从 QQ 列表点选机器人 |
+| 收不到频道消息 | 公域用 `PUBLIC_GUILD_MESSAGES` 和 `message.guild.at`，私域用 `GUILD_MESSAGES` 和 `message.guild.normal`。详见[频道事件](/events/channel) |
+| `invalid_signature` | 核对应用、两个签名请求头和未经重新编码的[原始请求体](/guide/webhook) |
+| 收到事件却无法回复 | 先用 `event.reply("pong")` 验证，再检查[消息段组合](/reference/segments)、回复时限和目标场景 |
+| `invalid_input` | 查看具体提示。启动时检查模式、Intents 与分片，发送时检查正文类型和回复 ID |
+| `rate_limited` 或 HTTP 429 | 前者检查[本地额度](/guide/configuration)，后者按平台提示退避。重试写入前确认上次是否已成功 |
+| `timeout` 或 `websocket` | 检查 DNS、TLS、代理和到网关的出站连接。频繁重连时核对会话启动配额 |
+
+::: tip 🐾 一声 /ping，两声 pong？
+同一条群聊 @ 消息可以同时命中 `GROUP_AT_MESSAGE_CREATE`、`message.group` 和 `message`。先看是否有多个监听器都调用了 `reply`，再检查是否重复启动程序。详见[事件与订阅名](/reference/events)。
+:::
 
 ## 错误和日志
 
-| 语言 | 错误入口 | 日志入口 |
+| 语言 | 怎样取错误信息 | 日志生命周期 |
 | --- | --- | --- |
-| Rust | `SdkError::kind()`，`SdkError::Api` 含 `status`、`code`、`trace_id`、`data` | `SakuraLogger::init()?`，保留返回的 guard 到退出 |
-| Node.js | `error.kind`，API 错误含 `status`、`code`、`traceId`、`data` | `initLogging()`，退出时 `guard.close()` |
-| Python | 捕获 `BotError`，`error.kind`；`ApiError` 提供 `status`、`code`、`trace_id`、`data` | `init_logging()`，退出时 `guard.close()` |
+| Rust | `SdkError::kind()`，`SdkError::Api` 提供 `status`、`code`、`trace_id`、`data` | `let _guard = SakuraLogger::init()?;`，保留到程序退出 |
+| Node.js | `error.kind`，API 错误提供 `status`、`code`、`traceId`、`data` | `const guard = initLogging()`，退出时 `guard.close()` |
+| Python | 捕获 `BotError` 并读取 `error.kind`，`ApiError` 提供 `status`、`code`、`trace_id`、`data` | `guard = init_logging()`，退出时 `guard.close()` |
 
-日志可记录 SDK 版本、事件名、错误分类、HTTP 状态、平台错误码、trace ID 和分片号。凭据和用户消息内容应按应用的日志策略处理。Node.js 返回的部分 64 位整数字段有 `bigint` 类型，序列化时按应用约定转成十进制字符串。
+反馈问题时附上 SDK 版本、事件名、分片号、错误分类、HTTP 状态、平台错误码和 trace ID。请遮掉凭据、用户标识和消息正文。Node.js 的部分 64 位整数是 `bigint`，写 JSON 日志前可先转为十进制字符串。
 
 ## 维护者从源码构建
 
-从 [SDK 源码仓库](https://github.com/Lovely-02/qqbot-sdk-rs) 的主分支或相应版本标签进入工作区。
+下面的命令面向 [SDK 源码仓库](https://github.com/Lovely-02/qqbot-sdk-rs)的维护者。每组命令都从 **SDK 仓库根目录**开始。使用 Rust 1.88 或更高版本，按需准备 Node.js 22+、CPython 3.10+ 和系统链接器。
 
-| 平台 | 命令 |
-| --- | --- |
-| Rust | 仓库根目录运行 `cargo check --workspace --all-targets --locked`。 |
-| Node.js | 进入 `packages/npm`，运行 `npm ci` 和 `npm run build`，再运行 `npm run typecheck`。需配置匹配的 Node.js、Rust 工具链及系统链接器。 |
-| Python | 在虚拟环境安装 `maturin`（`>=1.9.4,<2`），进入 `packages/python`，执行 `maturin develop --release`。需配置 Rust 工具链。 |
+### 同步绑定代码
 
-若调整共享 API 或事件定义，在仓库根目录运行 `python scripts/generate-api.py` 更新已生成的绑定，并用 `--check` 核对。
+修改共享 API、事件模型或主题定义后，先生成绑定，再检查工作区中的生成结果。只验证现有代码时，单独执行第二行即可。
+
+~~~sh
+python scripts/generate-api.py
+python scripts/generate-api.py --check
+~~~
+
+### 检查 Rust 工作区
+
+~~~sh
+cargo fmt --all -- --check
+cargo check --workspace --all-targets --locked
+cargo test -p qqbot-sdk-core --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+~~~
+
+### 构建 Node.js 绑定
+
+先编译原生模块和 TypeScript，再执行类型检查与路由测试。调试时使用 `build:debug`，需要优化版本时换成 `npm run build`。
+
+~~~sh
+cd packages/npm
+npm ci
+npm run build:debug
+npm run typecheck
+node --test tests/event-router.test.cjs
+~~~
+
+### 构建 Python 绑定
+
+在 SDK 仓库根目录执行 `python -m venv .venv`。Bash / Zsh 用 `source .venv/bin/activate` 激活，PowerShell 用 `.\.venv\Scripts\Activate.ps1`。`maturin develop` 会把本地绑定安装到这个虚拟环境。
+
+~~~sh
+cd packages/python
+python -m pip install "maturin>=1.9.4,<2"
+maturin develop --release
+python -m unittest discover -s tests
+~~~

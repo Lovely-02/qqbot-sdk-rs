@@ -1,20 +1,29 @@
 # 🔔 事件与订阅名
 
-三端共享同一份 SDK 事件映射。可以订阅官方名称 `GROUP_AT_MESSAGE_CREATE`、小驼峰别名 `groupAtMessageCreate`，或 SDK 主题 `message.group`。较宽的父主题也会命中，例如 `message.private.friend` 可触发 `message.private` 和 `message`。订阅 `event` 可接收所有事件。
+<script setup>
+import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
+</script>
+
+先决定谁可以叫醒小助手，再决定程序怎么处理。**WebSocket 的 Intents 或 Webhook 控制台**决定平台推送哪些事件，**监听器的订阅名**决定哪段代码会执行。
 
 ## 按场景选事件
 
-- [群聊 @ 和普通消息](../events/group)
-- [好友单聊](../events/single)
-- [公域和私域频道消息](../events/channel)
-- [频道私信](../events/direct)
-- [按钮、菜单与指令互动](../events/interaction)
+| 你想收到什么 | 推荐订阅名 | 查看字段和三端示例 |
+| --- | --- | --- |
+| 只收到群里的 @ | `GROUP_AT_MESSAGE_CREATE` | [群聊](/events/group) |
+| 群里的 @ 和普通消息 | `message.group` | [群聊权限](/events/group) |
+| 好友发来的消息 | `message.private.friend` | [好友单聊](/events/single) |
+| 子频道里的 @ | `message.guild.at` | [公域与私域](/events/channel) |
+| 从频道发起的私信 | `message.private.guild` | [频道私信](/events/direct) |
+| 按钮、菜单或指令互动 | `interaction.create` | [互动确认](/events/interaction) |
 
-场景页包含订阅名、常用载荷字段和三个 SDK 的监听示例。
+::: tip 🎐 为什么同一条消息回了两次？
+群聊 @ 会同时匹配官方名称 `GROUP_AT_MESSAGE_CREATE`、别名 `groupAtMessageCreate`、主题 `message.group`、父主题 `message` 和通用订阅 `event`。如果在多处注册回复逻辑，每个匹配的监听器都可能发一条消息。建议只在最符合业务范围的监听器里回复。
+:::
 
 ## WebSocket Intents
 
-以下列出与网关相关的权限位。SDK 有订阅名映射，实际能否收到事件仍取决于应用开通的权限和平台推送策略。Webhook 的订阅在 QQ 开放平台配置。
+表中的数字是位序号。组合掩码时请使用 SDK 常量，例如 `GROUP_AND_C2C_EVENT` 已经表示 `1 << 25`。开通应用权限后，再按 [配置与连接](/guide/configuration) 选择要启用的位。
 
 | Intents 常量 | 位 | 常见用途 |
 | --- | ---: | --- |
@@ -36,6 +45,10 @@
 :::
 
 ## 主题表
+
+从事件名查主题，或输入主题的一部分反查官方事件。同一主题可能对应多个事件。
+
+<ReferenceFilter label="筛选事件与主题" placeholder="如 groupAtMessageCreate 或 notice.guild">
 
 | 官方事件 | SDK 主题 |
 | --- | --- |
@@ -98,6 +111,10 @@
 | `READY` | `system.online` |
 | `RESUMED` | `system.resumed` |
 
+</ReferenceFilter>
+
 ## 继续查阅
 
-各平台的类型化和原始监听器见 [Rust](../rust/events)、[Node.js](../node/events)、[Python](../python/events)。事件字段与权限细节见 [QQ 官方事件订阅](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。
+[Rust 监听器](/rust/events) · [Node.js 监听器](/node/events) · [Python 监听器](/python/events) · [自定义事件模型](/reference/bindings#从原始事件到业务对象)
+
+事件字段与权限细节见 [QQ 官方事件订阅](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/interface-framework/event-emit.html)。

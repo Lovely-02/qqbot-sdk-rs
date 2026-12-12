@@ -1,10 +1,10 @@
 # 🐍 Python · PyPI 快速上手
 
-pip 包名为 `qqbot-sdk-python`，代码中的导入名为 `qqbot_sdk_python`。示例使用 Python 标准库 `asyncio`。
+让小蛇在测试群里跟你打个招呼！用 pip 安装 `qqbot-sdk-python` 0.6，代码中导入 `qqbot_sdk_python`。本篇使用标准库 `asyncio` 和公域 WebSocket，只回应群里的 @ 消息。
 
 ## 创建虚拟环境
 
-使用 **CPython 3.10 或更高版本**。0.6.0 提供 Windows x64、macOS x64/arm64、Linux x64/arm64（manylinux 2.28）wheel。先建立项目目录，再按当前终端执行。
+使用 **CPython 3.10 或更新版本**。0.6.0 的 [PyPI 发行文件](https://pypi.org/project/qqbot-sdk-python/0.6.0/#files) 包含 Windows x64、macOS x64 / arm64 和 Linux x64 / arm64（manylinux 2.28）的 wheel。
 
 ::: code-group
 
@@ -25,15 +25,17 @@ py -3 -m venv .venv
 
 :::
 
-Windows 示例直接运行虚拟环境的 Python。在虚拟环境激活后，可用 `python` 代替完整路径。
+PowerShell 示例直接使用虚拟环境里的解释器，跳过激活步骤。后续安装和运行也用同一个解释器。
 
 ## 准备凭据与权限
 
-按 [接入准备](../guide/) 设置 `QQ_APP_ID` 和 `QQ_APP_SECRET`，在开放平台启用群聊事件与回复权限。HTTPS 回调的接入步骤见 [Webhook 回调](../guide/webhook)。
+1. 在[开放平台](/guide/console)开通 WebSocket、群聊 @ 事件和回复能力，把机器人加入测试群。
+2. 在运行脚本的终端设置 [`QQ_APP_ID` 和 `QQ_APP_SECRET`](/guide/#领取机器人凭据)。
+3. 应用已经配置 HTTPS 回调时，直接使用 [FastAPI 接入示例](/guide/webhook#python)。
 
 ## 写一个回声机器人
 
-保存为 `bot.py`。
+保存为 `bot.py`。收到群 @ 后，`reply_to_group` 用当前消息的上下文回复。退出时，`finally` 会调用同步的 `bot.stop()`。
 
 ~~~python
 import asyncio
@@ -43,7 +45,7 @@ from qqbot_sdk_python import Bot, BotEvent, Intents
 
 
 async def reply_to_group(event: BotEvent) -> None:
-    await event.reply("收到啦！这里是 Python 小助手 🐍")
+    await event.reply("收到啦！小蛇探出头来打招呼 🐍")
 
 
 async def main() -> None:
@@ -54,7 +56,7 @@ async def main() -> None:
         intents=Intents.GROUP_AND_C2C_EVENT,
     )
     bot.once("system.online", lambda _: print("🌸 机器人上线啦"))
-    bot.on("message.group", reply_to_group)
+    bot.on("GROUP_AT_MESSAGE_CREATE", reply_to_group)
     try:
         await bot.start()
     finally:
@@ -64,6 +66,8 @@ async def main() -> None:
 if __name__ == "__main__":
     asyncio.run(main())
 ~~~
+
+## 收到第一条回复
 
 ::: code-group
 
@@ -77,10 +81,14 @@ python bot.py
 
 :::
 
-在获准的测试群里 @ 机器人查看回复。若在 Web 框架已有事件循环，在其启动或生命周期钩子里调用协程，或按 [Webhook 指南](../guide/webhook) 接入 HTTP 路由。
+看到「🌸 机器人上线啦」后，在测试群选择机器人并发送 `@机器人 你好`。收到小蛇的问候就成功了。按 `Ctrl+C` 退出。
+
+::: tip 🐾 已经有事件循环？
+在现有事件循环中等待协程，避免嵌套调用 `asyncio.run()`。只想[查询机器人资料](/api/bot)时，创建实例后执行 `await bot.api.bot.me()` 即可。
+:::
 
 ## pip 找不到 wheel
 
-用 `python --version`、`python -m pip --version` 检查解释器与虚拟环境，再对照上面的平台列表。可以先运行 `python -m pip install --upgrade pip` 更新安装器。Windows 直接操作虚拟环境时，用其 Python 路径执行这些命令。
+在虚拟环境里运行 `python --version` 和 `python -m pip --version`，对照上方的平台列表。安装器较旧时，运行 `python -m pip install --upgrade pip` 后重试。PowerShell 未激活环境时，把 `python` 换成 `.\.venv\Scripts\python.exe`。
 
-[消息与富媒体](./messages) · [事件与网关](./events) · [HTTP API](../reference/api) · [PyPI 发行文件](https://pypi.org/project/qqbot-sdk-python/0.6.0/#files)
+[让它识别 /ping](/python/project) · [发送图片](/python/messages) · [监听更多事件](/python/events) · [运行与排错](/guide/operations)

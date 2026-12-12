@@ -1,42 +1,64 @@
 # 🌙 Rust 事件与网关
 
+[快速上手](/rust/)用了群 @ 事件的官方名称。想同时处理几类消息时可以按主题订阅，想直接读 Rust 字段时可以注册事件模型。
+
 ## 订阅名称和事件模型
 
-`bot.on` / `bot.once` 返回 `ListenerId`，取消订阅时调用 `bot.off(id).await`。名称可以是官方名字、SDK 主题或父主题，详见 [事件与订阅名](../reference/events)。
+| 想接住的消息 | 订阅名 | 什么时候触发 |
+| --- | --- | --- |
+| 只看群里的 @ | `GROUP_AT_MESSAGE_CREATE` | 有人 @ 机器人 |
+| 群聊 | `message.group` | 群 @ 或平台推送的普通群消息 |
+| 所有消息 | `message` | 群聊、单聊、频道消息或频道私信 |
 
-按名称监听时，`event.name` 为官方名字，`event.data` 为原始数据，`event.parse::<T>()?` 校验事件并保留上下文。要按类型自动订阅，可以在启动网关前注册到 `bot.event_router()`。
+::: tip 🔔 一次 @，为什么响了三声？
+一条群 @ 可以同时命中上面三行。多个监听器都调用 `reply` 就会重复回复。挑一个负责回信，其他监听器只做统计。可以先查[群聊事件字段](/events/group)，再对照[事件与订阅名](/reference/events)。
+:::
+
+`bot.on(...).await` 和 `bot.once(...).await` 返回 `ListenerId`，以后可用 `bot.off(id).await` 取消。命名回调能读取官方事件名 `event.name`、原始数据 `event.data`，也能调用 `event.parse::<GroupAtMessageCreate>()?`。先确认事件名匹配，避免把普通群消息解析成 @ 消息。
+
+如果只需要群 @，用下面的模型监听替换原来的 `bot.on(...)`。`bot.event_router()` 返回共享路由，网关启动前注册一次即可。
 
 ~~~rust
 use qqbot_sdk_rs::GroupAtMessageCreate;
 
 let router = bot.event_router();
-router.on::<GroupAtMessageCreate, _, _>(|event| async move {
-    if let Some(content) = &event.content {
-        println!("群消息：{content}");
-    }
-    event.reply("收到你的 @ 啦 🦀").await?;
-    Ok(())
-}).await;
+router
+    .on::<GroupAtMessageCreate, _, _>(|event| async move {
+        if event.content.as_deref().is_some_and(|text| text.contains("早安")) {
+            event.reply("早安，小螃蟹已经起床啦 🦀").await?;
+        }
+        Ok(())
+    })
+    .await;
 ~~~
 
-这个例子只处理 `GROUP_AT_MESSAGE_CREATE`。串联类型化与命名订阅时，避免对同一条消息重复回复。路由支持 `on_raw`、`add_handler` 和 `DispatchErrorPolicy`。自定义类型可实现 `Event`，声明支持的事件名和反序列化逻辑。
+`router.on::<T, _, _>` 不返回命名订阅 ID。自定义模型可实现 `Event`。若要观察原始事件，可用 `on_raw` 或 `add_handler`。同一事件依次经过模型、原始处理器和命名监听器，默认遇错停止。`router.with_error_policy(qqbot_sdk_rs::events::DispatchErrorPolicy::Continue)` 返回继续分发的路由，传给网关后，分发结束仍会返回首个错误。
+
+## Intents
+
+快速上手用 `Intents::from_bits(Intents::GROUP_AND_C2C_EVENT)` 只请求群聊和单聊相关事件。如果还需要公域频道 @，先保留公域 Bot 的默认配置，再追加订阅位。
+
+~~~rust
+let mut config = GatewayConfig::for_bot(&bot);
+config.intents.insert(Intents::GROUP_AND_C2C_EVENT);
+~~~
+
+给频道 @ 添加 `message.guild.at` 监听器，具体权限见[频道事件](/events/channel)。
 
 ## 分片和重连
 
-~~~rust
-use qqbot_sdk_rs::{GatewayConfig, GatewayShardManager, Intents};
+需要按平台建议的分片数量运行时，在 [`src/main.rs`](/rust/) 中保留 `bot`、监听器和 `config`，用下列代码替换创建、运行 `GatewayClient` 的两行。
 
-let mut config = GatewayConfig::for_bot(&bot);
-config.intents = Intents::from_bits(Intents::GROUP_AND_C2C_EVENT);
+~~~rust
+use qqbot_sdk_rs::GatewayShardManager;
+
 let manager = GatewayShardManager::new(bot.clone(), bot.event_router(), config).await?;
-println!("分片数：{}", manager.shard_count());
+println!("分片数为 {}", manager.shard_count());
 manager.run().await?;
 ~~~
 
-`bot` 是快速上手里的 `Arc<Bot>`。管理器会读取 `/gateway/bot`，使用平台建议的分片数，并协调会话启动配额。`with_shard_count` 可覆盖数量。单网关的 `GatewayConfig` 支持 `shard`、`auto_reconnect` 和 `reconnect_delay`。
-
-使用 Tokio 管理程序生命周期。需要在代码里响应退出信号，可以启用 Tokio 的 `signal` feature，在 `tokio::select!` 中等待网关与 `tokio::signal::ctrl_c()`。
+管理器从 `/gateway/bot` 读取建议分片数并协调会话启动配额。指定数量可用 `GatewayShardManager::with_shard_count`。单连接可以设置 `shard`，重连策略由 `auto_reconnect` 和 `reconnect_delay` 控制。详见[网关配置](/guide/configuration)和[使用 Tokio 处理退出信号](/rust/project)。
 
 ## HTTPS 回调
 
-创建 `BotMode::Webhook` 的 Bot。把 `Webhook` 验签与同一个事件路由挂入 Web 服务，完整 Axum 示例见 [Webhook 回调](../guide/webhook#rust)。
+若平台用 HTTPS 推送事件，创建 `BotMode::Webhook` 的 Bot，把监听器注册到同一份路由。原始请求体验签、地址验证和分发见 [Axum 完整示例](/guide/webhook#rust)。

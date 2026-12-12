@@ -2,17 +2,21 @@
 outline: 2
 ---
 
-# 按钮与指令互动接口
+# 🎯 按钮与指令互动接口 {#按钮与指令互动接口}
 
-确认按钮等互动时使用事件数据的 `id`，请求体按平台对当前互动类型的要求填写。聊天消息回复另走消息接口，并检查事件是否携带群聊或单聊的会话信息。
+机器人收到 [`INTERACTION_CREATE`](/events/interaction) 后，取出互动对象的 `id`，用 [`respond`](#respond) 向 QQ 确认这次操作。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | `bot.api().interactions()` | `bot.api.interactions` | `bot.api.interactions` |
 
+::: tip 🐾 按钮点下去后，想让机器人说句话？
+确认互动和发送聊天消息是两次操作。先检查互动数据里的会话标识。带有群聊或单聊上下文时，可以通过[事件上下文](/events/interaction)回复。给子频道发消息请走[频道消息接口](/api/messages#send-channel)。
+:::
+
 ## 调用示例
 
-在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+`interaction_id` 取自互动数据的 `id`。按该互动类型的要求准备响应体 `body`，保留平台字段名。
 
 ::: code-group
 
@@ -30,11 +34,11 @@ result = await bot.api.interactions.respond(interaction_id, body)
 
 :::
 
-[互动事件与上下文](../events/interaction)
+[按钮与指令事件](/events/interaction) · [按钮消息](/guide/message-controls) · [指令面板](/api/panels)
 
 ## 方法与参数
 
-签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+[三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
 ### `respond`
 

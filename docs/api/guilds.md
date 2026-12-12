@@ -2,39 +2,53 @@
 outline: 2
 ---
 
-# 频道、角色与成员
+# 🏰 频道、角色与成员 {#频道、角色与成员}
 
-频道 ID（`guild_id`）、子频道 ID 和成员 ID 分别来自不同数据。先用 `channels` 获得子频道清单，`roles` 获取角色数据。频道成员和角色成员的分页字段不同，按各方法签名处理。
+频道是 `guild`，频道里的聊天空间是 `channel`。从[机器人加入的频道列表](/api/bot#guilds)中选一个 `guild_id`，就可以查询它的[子频道](#channels)、[角色](#roles)和[成员](#members)。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | `bot.api().guilds()` | `bot.api.guilds` | `bot.api.guilds` |
 
+## 选对成员列表
+
+| 目标 | 必填 ID | 分页参数 |
+| --- | --- | --- |
+| [频道成员](#members-page) | `guild_id` | `after`、`limit` |
+| [某个角色的成员](#role-members-page) | `guild_id`、`role_id` | `start_index`、`limit` |
+| [单个成员](#member) | `guild_id`、`user_id` | 无 |
+
+想知道机器人能调用哪些接口，查 [`api_permissions`](#api-permissions)。想知道某个成员在子频道里能做什么，查[子频道成员权限](/api/channels#member-permissions)。
+
 ## 调用示例
 
-在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+下面读取当前频道的角色列表。把查到的 `role_id` 和当前频道的 `guild_id` 一起传给 [`role_members`](#role-members)，就能查看这个角色下的成员。
 
 ::: code-group
 
 ~~~rust [Rust]
-let result = bot.api().guilds().roles(guild_id).await?;
+let roles = bot.api().guilds().roles(guild_id).await?;
 ~~~
 
 ~~~js [Node.js]
-const result = await bot.api.guilds.roles(guildId);
+const roles = await bot.api.guilds.roles(guildId);
 ~~~
 
 ~~~python [Python]
-result = await bot.api.guilds.roles(guild_id)
+roles = await bot.api.guilds.roles(guild_id)
 ~~~
 
 :::
 
-[子频道](./channels) · [频道事件](../events/channel)
+[频道事件](/events/channel) · [子频道内容与权限](/api/channels) · [频道管理示例](/guide/management)
 
 ## 方法与参数
 
-签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+[三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
+
+[频道、子频道与公告](#频道、子频道与公告) · [接口权限](#接口权限) · [角色与授权](#角色与授权) · [成员查询与管理](#成员查询与管理) · [禁言范围](#禁言范围)
+
+## 频道、子频道与公告
 
 ### `get`
 
@@ -81,6 +95,8 @@ result = await bot.api.guilds.roles(guild_id)
 - Python · `delete_announcement(guild_id: str, message_id: str) -> None`。
 - 返回 · 无响应数据。
 
+## 接口权限
+
 ### `api_permissions`
 
 获取频道 API 权限。
@@ -98,6 +114,8 @@ result = await bot.api.guilds.roles(guild_id)
 - Node.js · `requestApiPermission(guild_id: string, body: Record<string, unknown>): Promise<any>`。
 - Python · `request_api_permission(guild_id: str, body: dict[str, Any]) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
+
+## 角色与授权
 
 ### `roles`
 
@@ -162,6 +180,17 @@ result = await bot.api.guilds.roles(guild_id)
 - Python · `remove_member_role_with_body(guild_id: str, user_id: str, role_id: str, body: dict[str, Any]) -> None`。
 - 返回 · 无响应数据。
 
+## 成员查询与管理
+
+### `member`
+
+获取频道成员详情。
+
+- Rust · `member(guild_id: &str, user_id: &str) -> Result<Value>`。
+- Node.js · `member(guild_id: string, user_id: string): Promise<any>`。
+- Python · `member(guild_id: str, user_id: str) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
+
 ### `members`
 
 获取频道成员列表。
@@ -180,13 +209,22 @@ result = await bot.api.guilds.roles(guild_id)
 - Python · `members_page(guild_id: str, after: str | None = None, limit: int | None = None) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
 
-### `member`
+### `role_members`
 
-获取频道成员详情。
+获取角色下的成员列表。
 
-- Rust · `member(guild_id: &str, user_id: &str) -> Result<Value>`。
-- Node.js · `member(guild_id: string, user_id: string): Promise<any>`。
-- Python · `member(guild_id: str, user_id: str) -> Any`。
+- Rust · `role_members(guild_id: &str, role_id: &str) -> Result<Value>`。
+- Node.js · `roleMembers(guild_id: string, role_id: string): Promise<any>`。
+- Python · `role_members(guild_id: str, role_id: str) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
+
+### `role_members_page`
+
+获取指定角色下的成员列表并传入官方分页参数。
+
+- Rust · `role_members_page(guild_id: &str, role_id: &str, start_index: Option<u16>, limit: Option<u16>) -> Result<Value>`。
+- Node.js · `roleMembersPage(guild_id: string, role_id: string, start_index?: number | null, limit?: number | null): Promise<any>`。
+- Python · `role_members_page(guild_id: str, role_id: str, start_index: int | None = None, limit: int | None = None) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
 
 ### `remove_member`
@@ -207,23 +245,9 @@ result = await bot.api.guilds.roles(guild_id)
 - Python · `remove_member_with_options(guild_id: str, user_id: str, body: dict[str, Any]) -> None`。
 - 返回 · 无响应数据。
 
-### `role_members`
+## 禁言范围
 
-获取角色下的成员列表。
-
-- Rust · `role_members(guild_id: &str, role_id: &str) -> Result<Value>`。
-- Node.js · `roleMembers(guild_id: string, role_id: string): Promise<any>`。
-- Python · `role_members(guild_id: str, role_id: str) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `role_members_page`
-
-获取指定角色下的成员列表并传入官方分页参数。
-
-- Rust · `role_members_page(guild_id: &str, role_id: &str, start_index: Option<u16>, limit: Option<u16>) -> Result<Value>`。
-- Node.js · `roleMembersPage(guild_id: string, role_id: string, start_index?: number | null, limit?: number | null): Promise<any>`。
-- Python · `role_members_page(guild_id: str, role_id: str, start_index: int | None = None, limit: int | None = None) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
+根据目标选单个成员、指定成员列表或整个频道。写入前先核对目标和权限。
 
 ### `mute_member`
 
@@ -234,15 +258,6 @@ result = await bot.api.guilds.roles(guild_id)
 - Python · `mute_member(guild_id: str, user_id: str, body: dict[str, Any]) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
 
-### `mute_guild`
-
-设置频道全员禁言。
-
-- Rust · `mute_guild(guild_id: &str, body: &Value) -> Result<Value>`。
-- Node.js · `muteGuild(guild_id: string, body: Record<string, unknown>): Promise<any>`。
-- Python · `mute_guild(guild_id: str, body: dict[str, Any]) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
 ### `mute_members`
 
 设置频道多成员禁言。
@@ -250,4 +265,13 @@ result = await bot.api.guilds.roles(guild_id)
 - Rust · `mute_members(guild_id: &str, body: &Value) -> Result<Value>`。
 - Node.js · `muteMembers(guild_id: string, body: Record<string, unknown>): Promise<any>`。
 - Python · `mute_members(guild_id: str, body: dict[str, Any]) -> Any`。
+- 返回 · QQ 接口返回的 JSON。
+
+### `mute_guild`
+
+设置频道全员禁言。
+
+- Rust · `mute_guild(guild_id: &str, body: &Value) -> Result<Value>`。
+- Node.js · `muteGuild(guild_id: string, body: Record<string, unknown>): Promise<any>`。
+- Python · `mute_guild(guild_id: str, body: dict[str, Any]) -> Any`。
 - 返回 · QQ 接口返回的 JSON。

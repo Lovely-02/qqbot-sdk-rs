@@ -2,39 +2,43 @@
 outline: 2
 ---
 
-# 访问凭证与缓存
+# 🔑 访问凭证与缓存 {#访问凭证与缓存}
 
-Bot 会缓存和刷新 Access Token。通过 Bot API 调用可自动鉴权。`invalidate` 清除本地缓存，下次需要时重新获取；应用日志中避免记录 Token。
+调用 SDK 的 HTTP 方法时，Bot 会自动携带访问凭证。想确认当前应用，读 [`app_id`](#app-id) 就够了。想验证接口能否连通，试试 [查询机器人资料](/api/bot#me)。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | `bot.auth()` | `bot.auth` | `bot.auth` |
 
+::: tip 🐾 让 Bot 自己管好钥匙
+首次请求时，SDK 会获取 Access Token，后续请求复用缓存。临近到期时，下一次调用会触发刷新。请把应用密钥和 Token 留在服务端，排错日志里也别打印它们。
+:::
+
 ## 调用示例
 
-在已创建 Bot 的异步上下文中运行。将示例中的 ID 与请求正文换成实际数据。
+在已经创建的 Bot 上读取凭证。这里仅保存返回值，避免输出到终端。
 
 ::: code-group
 
 ~~~rust [Rust]
-let result = bot.auth().token().await?;
+let token = bot.auth().token().await?;
 ~~~
 
 ~~~js [Node.js]
-const result = await bot.auth.token();
+const token = await bot.auth.token();
 ~~~
 
 ~~~python [Python]
-result = await bot.auth.token()
+token = await bot.auth.token()
 ~~~
 
 :::
 
-[QQ 官方访问凭证说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html)
+[应用配置](/guide/) · [运行与排错](/guide/operations) · [QQ 访问凭证说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html)
 
 ## 方法与参数
 
-签名省略了方法接收者。Rust 的 `Result` 错误类型为 `SdkError`。对于接收 `body` 的方法，请求字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+[三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
 ### `token`
 
@@ -47,7 +51,7 @@ result = await bot.auth.token()
 
 ### `invalidate`
 
-清除缓存。
+清空本地缓存，下次需要凭证时再请求。Rust 使用 `bot.auth().invalidate().await`。
 
 - Rust · `invalidate()`。
 - Node.js · `invalidate(): Promise<void>`。
@@ -56,7 +60,7 @@ result = await bot.auth.token()
 
 ### `app_id`
 
-读取应用 ID。
+读取本地应用 ID。Rust 的 `app_id()` 同步返回，Node.js 与 Python 使用 `await`。
 
 - Rust · `app_id() -> &str`。
 - Node.js · `appId(): Promise<string>`。

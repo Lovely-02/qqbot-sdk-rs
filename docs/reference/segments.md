@@ -1,25 +1,34 @@
 # 🎀 消息段速查
 
-三个 SDK 使用同一套消息段名称，Rust 通过 `segment::` 调用，Node.js 和 Python 通过 `segment.` 调用。发送方法可以直接接收消息段；只构造请求对象时，使用 `MessageRequest::from_segments`、`MessageRequest.fromSegments` 或 `MessageRequest.from_segments`。
+只发一句问候，给 `send` 或 `event.reply` 传字符串就可以。想把提及、文字、按钮放进同一条消息，再按顺序组合消息段。Rust 用 `segment::`，Node.js 和 Python 用 `segment.`。三端的段名都用下划线。
 
 ## 按任务查看示例
 
-[文本、提及和引用](../guide/message-format) · [Markdown、按钮和卡片](../guide/message-controls) · [富媒体上传与发送](../guide/media)
+[提及和引用](/guide/message-format) · [Markdown、按钮和卡片](/guide/message-controls) · [图片和文件](/guide/media)
+
+::: tip 💌 引用、回复和被动发送
+`event.reply("收到啦")` 会向当前会话发送消息。`segment.reply(id)` 表示在消息里**引用**原文。手动构造被动回复时，用 `reply_to(id)` 指定消息 ID，或用 `reply_event(id)` 指定事件 ID。
+:::
 
 ## 选择消息段
 
-| 要发送的内容 | API | 场景 |
+| 内容 | 消息段 | 怎么选 |
 | --- | --- | --- |
-| 文本 | `text` | 普通文本可直接传字符串，多段文字按顺序拼接 |
-| 频道提及、表情、链接 | `at`、`at_all`、`face`、`link` | 子频道的行内语法 |
-| 用户提及和命令 | `at_user`、`at_everyone`、`cmd_enter`、`cmd_input` | 使用平台定义的提及和指令标签，按目标场景核对支持情况 |
-| Markdown | `markdown`、`markdown_template`、`markdown_value` | 分别传正文、模板及其参数、完整 Markdown 对象 |
-| 按钮和键盘 | `keyboard`、`keyboard_content`、`button` | 已配置的键盘 ID、完整键盘对象、官方按钮对象 |
-| 图片、音频、视频、文件 | `image`、`audio`、`video`、`file` | 群聊和单聊可将待上传媒体段直接传给发送方法，一条消息包含至多一个富媒体段 |
-| 已上传媒体 | `media` | 复用媒体上传返回的数据 |
-| 引用、被动回复 | `reply`、`reply_to`、`reply_event` | 分别生成消息引用、被动回复消息 ID、被动回复事件 ID |
-| 模板或卡片 | `ark`、`embed`、`card` | 根据会话与平台能力选择 |
-| 平台原生消息体 | `raw` | 只发送一个对象，无需将它与其他消息段组合 |
+| 文本 | `text` | 多段文字按顺序拼接 |
+| 频道内联内容 | `at`、`at_all`、`face`、`link` | 提及成员、提及全体、表情和子频道链接 |
+| 用户与群提及 | `at_user`、`at_everyone`、`group_at_all` | 群内提及全体前，先核对管理权限和平台限制 |
+| 指令 | `cmd_enter`、`cmd_input` | 选择直接发送指令或填入输入框 |
+| 输入状态 | `input_notify` | 传输入类型和持续秒数 |
+| Markdown | `markdown`、`markdown_template`、`markdown_value` | 传正文、模板及参数，或完整 Markdown 对象 |
+| 键盘 | `keyboard`、`keyboard_content`、`button` | 传键盘 ID、完整键盘对象或按钮对象 |
+| 媒体来源 | `image`、`audio`、`video`、`file` | 群聊和单聊可在发送时自动上传，一条消息至多含一个富媒体段 |
+| 内存数据 | `image_bytes`、`audio_bytes`、`video_bytes`、`file_bytes` | 直接传对应类型的字节数据 |
+| 已上传媒体 | `media` | 复用上传返回的媒体数据 |
+| 引用与被动回复 | `reply`、`reply_to`、`reply_event` | 引用内容和指定回复 ID 是两种操作 |
+| 模板或卡片 | `ark`、`embed`、`embed_value`、`card` | 根据会话与平台能力选择 |
+| 原生请求体 | `raw` | 单独使用，调用方自己填写需要的 `msg_id`、`event_id` 和 `msg_seq` |
+
+只构造请求对象时，Rust 调用 `MessageRequest::from_segments`，Node.js 调用 `MessageRequest.fromSegments`，Python 调用 `MessageRequest.from_segments`。单条纯文本请求可以直接用 `MessageRequest::text` 或 `MessageRequest.text`。
 
 ## 组合频道文本
 
@@ -89,6 +98,6 @@ await event.reply([
 
 ## 选择富媒体入口
 
-- 接到事件后立即发送时，向 `reply` 传图片、音频或视频段，由 SDK 完成上传与回复。
-- 需要先获得 `file_info` 时，调用消息 API 的 `upload_media*` / `uploadMedia*`。
-- 需要管理可用于 Markdown 的素材图片时，使用 [素材图片管理](./api#素材图片与图文卡片)。
+- 接到事件后立即发送时，向 `event.reply` 传图片、音频或视频段，由 SDK 完成上传与回复。
+- 需要先获得 `file_info` 时，调用 [消息上传接口](/api/messages#上传富媒体)。
+- 需要管理可用于 Markdown 的素材图片时，使用 [素材图片管理](/api/materials)。

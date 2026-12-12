@@ -1,38 +1,46 @@
-# 开放平台与测试
+# 🎒 开放平台与测试 {#开放平台与测试}
 
-这一页完成 QQ 端的准备工作。通过 [QQ 开放平台](https://q.qq.com/) 创建机器人后，使用三端任一 SDK 进行联调。注册要求与应用能力以控制台为准。[QQ 官方接入指南](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/getting-started.html)
+第一条消息先在一个测试群里跑通。准备好同一应用的凭据、一个有测试权限的账号和可以邀请机器人的群。应用能用哪些功能，以 [QQ 开放平台](https://q.qq.com/) 显示的权限为准。
 
 ## 1. 创建机器人并取得凭据
 
-登录开放平台，创建 QQ 机器人应用，在该应用的管理页面查看 `AppID` 和 `AppSecret`。两者来自同一个应用。SDK 使用它们换取并缓存 Access Token，业务程序只需保存应用凭据。[QQ 官方访问凭证说明](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/access-token.html)
+按照 [QQ 官方接入指南](https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/getting-started.html) 创建 QQ 机器人，进入该应用的管理页面查看凭据。
 
-| 项目 | 在代码中的用途 |
+| 名称 | 要做什么 |
 | --- | --- |
-| `QQ_APP_ID` | SDK 初始化所需的 AppID |
-| `QQ_APP_SECRET` | 用于换取 Access Token，Webhook 也用它做签名校验 |
-| Access Token | 由 SDK 自动获取、缓存并刷新，用于服务端请求 |
+| AppID | 复制到环境变量 `QQ_APP_ID`，用字符串保存 |
+| AppSecret | 复制到服务端的 `QQ_APP_SECRET`，用于换取访问凭证和 Webhook 验签 |
+| Access Token | SDK [自动获取、缓存和刷新](/api/auth)，无需复制到示例代码 |
 
-按 [环境变量配置](./#领取机器人凭据) 将两项凭据传给终端或部署服务。公开仓库、前端代码和排错截图中应避免包含 Secret 或 Token。
+接着[设置环境变量](/guide/#领取机器人凭据)。若还没决定接入方式，可以先[请求机器人自身资料](/reference/api#第一个请求)，确认拿到的确实是这只机器人。
 
 ## 2. 开通场景并准备测试目标
 
-在应用管理中核对接口和事件权限、测试环境和可使用的会话。选定一种场景，先只跑通一条被动回复。
+对照下表，在控制台开通所需能力，设置测试账号、测试群或频道。这里只要选一个场景。
 
-| 测试场景 | 在 QQ 里做什么 | 应收到的事件 |
+| 场景 | 在 QQ 里测试 | 预期事件 |
 | --- | --- | --- |
-| 群聊 | 在允许联调的群中添加机器人，发一条 @ 机器人的消息 | `GROUP_AT_MESSAGE_CREATE` |
-| 单聊 | 在可测试的客户端打开机器人会话，发一条文本消息 | `C2C_MESSAGE_CREATE` |
-| 公域子频道 | 将机器人加到允许使用的频道，在文字子频道 @ 它 | `AT_MESSAGE_CREATE` |
-| 频道私信 | 从频道与机器人建立私信会话后发送消息 | `DIRECT_MESSAGE_CREATE` |
+| [群聊](/events/group) | 邀请机器人进群，从群成员列表选中它，发送 `@机器人 /ping` | `GROUP_AT_MESSAGE_CREATE` |
+| [好友单聊](/events/single) | 打开与机器人的单聊，发送一条文本 | `C2C_MESSAGE_CREATE` |
+| [公域频道](/events/channel) | 将机器人加入频道，在文字子频道 @ 它 | `AT_MESSAGE_CREATE` |
+| [频道私信](/events/direct) | 从频道发起与机器人的私信 | `DIRECT_MESSAGE_CREATE` |
 
-Webhook 在开放平台的事件订阅中选择同名事件。WebSocket 配置用 [Intents 主题表](../reference/events#websocket-intents) 查所需位掩码。开放平台赋予的权限与程序的订阅配置都需要匹配。[QQ 官方消息场景](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)
+::: tip 🐾 群聊里记得真的 @ 它
+从 QQ 的提及列表里选中机器人，再输入空格和 `/ping`。手打一个 `@` 和昵称可能只是一串普通文本。
+:::
 
 ## 3. 选择一种接入方式
 
-- **WebSocket** · SDK 主动连接 QQ 网关，本地开发可以从这里开始。运行 [三端项目示例](./projects)，看到上线日志后发一条 `@机器人 /ping`。
-- **Webhook** · QQ 向业务服务发送 HTTPS 请求。按 [回调示例](./webhook) 启动服务，将域名、端口和路径配置到控制台，再验证地址。官方说明列出的回调端口为 80、443、8080 和 8443，通常用 443 终止 TLS。
-- **仅调用 HTTP** · 创建 Bot 后调用 [机器人自身资料](../api/bot) 验证访问凭证，无需启动事件监听。
+- **WebSocket** · 先确认应用可用网关，再在程序里传入对应的 [Intents](/reference/events#websocket-intents)。群聊示例选择 `GROUP_AND_C2C_EVENT`，继续[运行 /ping 项目](/guide/projects)。
+- **Webhook** · 在控制台的事件订阅里勾选上表中的事件。按[回调示例](/guide/webhook)启动服务，填写公网 HTTPS 回调地址，再完成地址验证。
+- **仅使用 HTTP** · 无需订阅事件，直接按[接口分组](/reference/api)查询并调用已授权的方法。
 
 ## 4. 按现象定位问题
 
-程序报鉴权错误时先核对 AppID、Secret、应用状态和访问环境。程序已上线但无事件时，先核对测试账号或测试群，再检查权限、回调订阅或网关 Intents。能看到事件但发不出回复时，记录消息场景、业务错误码和 trace ID，并用 `event.reply` 排除目标 ID 传错。[运行与排错](./operations)
+| 现象 | 先看这里 |
+| --- | --- |
+| 获取凭证失败 | 核对 AppID 与 AppSecret 是否来自同一应用，启动程序的终端能否读到它们 |
+| 已连接，没事件 | 检查测试范围，再核对控制台授权、事件订阅和程序里的事件名 |
+| 能收事件，发不出消息 | 在同一回调中用 `event.reply` 回复一行纯文本，记录业务错误码和 trace ID |
+
+继续看[运行与排错](/guide/operations)，或对照 [QQ 官方消息场景](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html) 核实应用能力。
