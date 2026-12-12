@@ -4,6 +4,24 @@ import json
 import re
 
 
+def read_event_models(path):
+    """Read the dispatch table shared with the Rust bindings."""
+    table = re.search(r"^event_models!\s*\{(.*?)^\}", path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    if table is None:
+        raise ValueError(f"Missing event_models! table in {path}")
+    models = {}
+    for line in table[1].strip().splitlines():
+        row = re.fullmatch(r"(\w+)\s*=>\s*\[([\w,\s]*)\],?", line.strip())
+        if not row:
+            raise ValueError(f"Unsupported event binding in {path}: {line}")
+        name, methods = row.groups()
+        operations = re.findall(r"\w+", methods)
+        if name in models or len(operations) != len(set(operations)):
+            raise ValueError(f"Duplicate model or operation for {name} in {path}")
+        models[name] = operations
+    return models
+
+
 def event_models(source_root, response_models):
     event_sources = {
         path.stem: path.read_text(encoding="utf-8")
@@ -18,7 +36,7 @@ def event_models(source_root, response_models):
     structs = {
         match[1]: match[2]
         for source in sources
-        for match in re.finditer(r"^pub struct (\w+)\s*\{\n(.*?)^\}", source, re.M | re.S)
+        for match in re.finditer(r"^pub struct (\w+)\s*\{\n(.*?)^\}", source, re.MULTILINE | re.DOTALL)
     }
     guild_models = {
         model: {"guild": "GuildEvent", "channel": "ChannelEvent", "guild_member": "GuildMemberEvent"}[kind]
@@ -26,26 +44,22 @@ def event_models(source_root, response_models):
     }
     notification_models = {
         model: data
-        for data, body in re.findall(r"^events!\((\w+);(.*?)^\);", event_sources["notifications"], re.M | re.S)
-        for model in re.findall(r'^\s*(\w+)\s*=>', body, re.M)
+        for data, body in re.findall(r"^events!\((\w+);(.*?)^\);", event_sources["notifications"], re.MULTILINE | re.DOTALL)
+        for model in re.findall(r'^\s*(\w+)\s*=>', body, re.MULTILINE)
     }
-    binding = (source_root / "binding_event.rs").read_text(encoding="utf-8")
-    match = re.search(r"validate_kind!\((.*?)\)\?;", binding, re.S)
-    names = re.findall(r"\b\w+\b", match[1])
+    operations = read_event_models(source_root / "binding_event" / "models.rs")
+    names = operations.keys()
     declared = {
         name for source in event_sources.values()
-        for name in re.findall(r"^impl Event for (\w+) \{", source, re.M)
+        for name in re.findall(r"^impl Event for (\w+) \{", source, re.MULTILINE)
     } | guild_models.keys() | notification_models.keys()
-    if set(names) != declared or len(names) != len(declared):
+    if names != declared:
         raise ValueError(f"Rust event model mismatch: {sorted(declared.symmetric_difference(names))}")
-    operations = {}
-    for name, method in re.findall(r'\("(\w+)", "(\w+)"\) =>', binding):
-        operations.setdefault(name, []).append(method)
     for source in event_sources.values():
-        for name, body in re.findall(r"^impl (\w+) \{\n(.*?)^\}", source, re.M | re.S):
+        for name, body in re.findall(r"^impl (\w+) \{\n(.*?)^\}", source, re.MULTILINE | re.DOTALL):
             if name in declared:
-                methods = set(re.findall(r"^    pub (?:async )?fn (\w+)\(", body, re.M))
-                difference = methods ^ set(operations.get(name, ()))
+                methods = set(re.findall(r"^    pub (?:async )?fn (\w+)\(", body, re.MULTILINE))
+                difference = methods ^ set(operations[name])
                 if difference:
                     raise ValueError(f"Event context methods differ for {name}: {sorted(difference)}")
     by_kind = {name: guild_models.get(name, notification_models.get(name, name)) for name in names}
@@ -56,7 +70,7 @@ def event_models(source_root, response_models):
             r'^impl Event for (\w+) \{\s*const NAME:[^=]+ = "([^"]+)";'
             r'(?:\s*const NAMES:[^=]+ = &\[([^\]]+)\];)?',
             source,
-            re.M,
+            re.MULTILINE,
         )
     }
     for name, topic in re.findall(
@@ -68,7 +82,7 @@ def event_models(source_root, response_models):
 
     field_pattern = re.compile(
         r"((?:^    (?://[^\n]*|#\[[^\n]*\])\n)*)^    pub (?:r#)?(\w+): ([^\n]+),$",
-        re.M,
+        re.MULTILINE,
     )
     used = {}
 
@@ -132,8 +146,8 @@ def event_models(source_root, response_models):
         "    from .bot import CustomEventModel, MessageEventData, ParsedEvent, ReadyEventData",
     ]
     opcode_source = (source_root / "events" / "opcode.rs").read_text(encoding="utf-8")
-    opcode_body = re.search(r"pub enum OpCode \{(.*?)^\}", opcode_source, re.M | re.S)[1]
-    opcodes = re.findall(r"^    (\w+) = (\d+),$", opcode_body, re.M)
+    opcode_body = re.search(r"pub enum OpCode \{(.*?)^\}", opcode_source, re.MULTILINE | re.DOTALL)[1]
+    opcodes = re.findall(r"^    (\w+) = (\d+),$", opcode_body, re.MULTILINE)
     ts += ["", "export const OpCode = Object.freeze({"]
     ts += [f"  {name}: {value}," for name, value in opcodes]
     ts += [
@@ -186,7 +200,8 @@ def event_models(source_root, response_models):
     ts += ["}"]
     ts += ["", "export interface EventOperations {"]
     for name, methods in operations.items():
-        ts += [f"  {name}: " + " | ".join(json.dumps(method) for method in methods) + ";"]
+        if methods:
+            ts += [f"  {name}: " + " | ".join(json.dumps(method) for method in methods) + ";"]
     ts += ["}", "", "export const eventModelNames = {"]
     ts += [f"  {kind}: {json.dumps(topics[kind])}," for kind in by_kind]
     ts += ["} as const satisfies Record<keyof EventModels, readonly string[]>;"]
@@ -210,8 +225,10 @@ def event_models(source_root, response_models):
         ]
         registration += [
             "    @overload",
-            f"    def __call__(self, kind: Literal[{kinds}], listener: "
-            f"Callable[[{parsed}[{name}Fields]], object]) -> int: ...",
+            (
+                f"    def __call__(self, kind: Literal[{kinds}], listener: "
+                f"Callable[[{parsed}[{name}Fields]], object]) -> int: ..."
+            ),
         ]
     py += [
         "    @overload",

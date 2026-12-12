@@ -1,6 +1,5 @@
 use super::{
-    BotEvent, ListenerId, event_display_name, event_log,
-    subscription::{NamedHandler, NamedHandlers},
+    BotEvent, ListenerId, event_display_name, event_log, subscription::NamedHandlers, topics,
 };
 use crate::{
     client::QQBotClient,
@@ -15,11 +14,14 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::sync::RwLock;
 use tracing::{Instrument, debug, error, info, info_span};
 
+#[cfg(test)]
+mod tests;
+
 pub(super) type HandlerFuture = BoxFuture<'static, Result<()>>;
 type HandlerFn = dyn Fn(&BotEvent) -> HandlerFuture + Send + Sync;
 // 分发持有列表快照，订阅变更与分发重叠时才复制列表。
 pub(super) type HandlerList<H> = Arc<Vec<Arc<H>>>;
-type HandlerMap = HashMap<String, HandlerList<HandlerFn>>;
+type HandlerMap = HashMap<&'static str, HandlerList<HandlerFn>>;
 
 /// 处理器运行时上下文。
 #[derive(Clone)]
@@ -90,6 +92,22 @@ pub enum DispatchErrorPolicy {
     Stop,
     /// 记录错误并继续分发，最终返回第一个错误。
     Continue,
+}
+
+impl DispatchErrorPolicy {
+    fn handle(self, result: Result<()>, first_error: &mut Option<SdkError>) -> Result<()> {
+        let Err(error) = result else {
+            return Ok(());
+        };
+        match self {
+            Self::Stop => Err(error),
+            Self::Continue => {
+                error!(target: EVENT_LOG_TARGET, %error, "事件处理器失败，继续分发");
+                first_error.get_or_insert(error);
+                Ok(())
+            }
+        }
+    }
 }
 
 /// 线程安全事件路由器。
@@ -168,12 +186,12 @@ impl EventRouter {
             Err(error) => Box::pin(std::future::ready(Err(error))),
         });
         let mut handlers = self.handlers.write().await;
-        for name in T::NAMES {
-            Arc::make_mut(handlers.entry((*name).into()).or_default()).push(Arc::clone(&wrapped));
+        for &name in T::NAMES {
+            Arc::make_mut(handlers.entry(name).or_default()).push(Arc::clone(&wrapped));
         }
     }
 
-    /// 注册接收所有未知事件的原始处理器。
+    /// 注册接收所有事件的原始处理器，包括未知事件。
     pub async fn on_raw<F, Fut>(&self, handler: F)
     where
         F: Fn(EventEnvelope, Arc<QQBotClient>) -> Fut + Send + Sync + 'static,
@@ -189,11 +207,11 @@ impl EventRouter {
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
         let mut handlers = self.handlers.write().await;
-        Arc::make_mut(handlers.entry("*".into()).or_default())
+        Arc::make_mut(handlers.entry("*").or_default())
             .push(Arc::new(move |event| Box::pin(handler(event))));
     }
 
-    /// 分发事件，按注册顺序执行。
+    /// 依次执行强类型处理器、原始处理器和字符串订阅，同组内按注册顺序执行。
     ///
     /// # 错误
     /// 返回第一个处理器错误；默认立即停止，可通过 `with_error_policy` 配置继续分发。
@@ -212,7 +230,6 @@ impl EventRouter {
         client: Arc<QQBotClient>,
         policy: DispatchErrorPolicy,
     ) -> Result<()> {
-        let mut first_error = None;
         let display_name = event_display_name(&envelope.name);
         if display_name == "未知事件" {
             info!(
@@ -225,61 +242,19 @@ impl EventRouter {
         } else {
             info!(target: EVENT_LOG_TARGET, "{}", event_log::format(&envelope, display_name));
         }
-        let handlers = {
-            let handlers = self.handlers.read().await;
-            [
-                handlers.get(&envelope.name).cloned(),
-                handlers.get("*").cloned(),
-            ]
-        };
-        let trace_id = crate::client::next_span_id();
-        let span_id = crate::client::next_span_id();
         let span = info_span!(
             "event",
             event_type = %envelope.name,
             event_name = %display_name,
             event_id = ?envelope.id,
-            trace_id,
-            span_id
+            trace_id = crate::client::next_span_id(),
+            span_id = crate::client::next_span_id(),
         );
         let event = BotEvent::new(envelope, client);
-        for handler in handlers.iter().flatten().flat_map(|list| list.iter()) {
-            if let Err(error) = async { handler(&event).await }
-                .instrument(span.clone())
-                .await
-            {
-                Self::handle_dispatch_error(policy, &mut first_error, error)?;
-            }
-        }
-        // Bot 订阅同时适用于独立创建的网关路由器和 Webhook 路由器。
-        let bot_router = event.router();
-        let mut matched = Vec::new();
-        self.snapshot_named(&event.name, &mut matched).await;
-        if !Arc::ptr_eq(&self.named, &bot_router.named) {
-            let local_count = matched.len();
-            bot_router.snapshot_named(&event.name, &mut matched).await;
-            if local_count != 0 && local_count != matched.len() {
-                // 稳定排序保证同一主题先执行当前路由器，再执行 Bot 路由器。
-                matched.sort_by_key(|(priority, _, _)| *priority);
-            }
-        }
-        for (_, router, group) in matched {
-            for handler in group.iter() {
-                match handler.claim_once() {
-                    Some(false) => continue,
-                    Some(true) => {
-                        router.off(handler.id).await;
-                    }
-                    None => {}
-                }
-                if let Err(error) = async { handler.call(event.clone()).await }
-                    .instrument(span.clone())
-                    .await
-                {
-                    Self::handle_dispatch_error(policy, &mut first_error, error)?;
-                }
-            }
-        }
+        let mut first_error = None;
+        self.dispatch_handlers(&event, policy, &mut first_error)
+            .instrument(span)
+            .await?;
         debug!(
             event_type = %event.name,
             event_name = %display_name,
@@ -288,37 +263,44 @@ impl EventRouter {
         first_error.map_or(Ok(()), Err)
     }
 
-    async fn snapshot_named<'a>(
-        &'a self,
-        event: &str,
-        matched: &mut Vec<(usize, &'a Self, HandlerList<NamedHandler>)>,
-    ) {
-        let registrations = self.named.read().await;
-        let groups = registrations.by_name();
-        if groups.is_empty() {
-            return;
-        }
-        for (priority, name) in super::topics::subscription_names(event).enumerate() {
-            if let Some(group) = groups.get(name) {
-                matched.push((priority, self, Arc::clone(group)));
-            }
-        }
-    }
-
-    fn handle_dispatch_error(
+    async fn dispatch_handlers(
+        &self,
+        event: &BotEvent,
         policy: DispatchErrorPolicy,
-        first: &mut Option<SdkError>,
-        error: SdkError,
+        first_error: &mut Option<SdkError>,
     ) -> Result<()> {
-        match policy {
-            DispatchErrorPolicy::Stop => Err(error),
-            DispatchErrorPolicy::Continue => {
-                error!(target: EVENT_LOG_TARGET, %error, "事件处理器失败，继续分发");
-                if first.is_none() {
-                    *first = Some(error);
+        let handlers = {
+            let handlers = self.handlers.read().await;
+            [
+                handlers.get(event.name.as_str()).cloned(),
+                handlers.get("*").cloned(),
+            ]
+        };
+        for handler in handlers.iter().flatten().flat_map(|list| list.iter()) {
+            policy.handle(handler(event).await, first_error)?;
+        }
+
+        // 两个路由器分别取快照，回调期间不持锁。同一主题先执行本地订阅，再执行 Bot 订阅。
+        let bot = event.router();
+        let local = self.named.read().await.snapshot();
+        let shared = if Arc::ptr_eq(&self.named, &bot.named) {
+            None
+        } else {
+            bot.named.read().await.snapshot()
+        };
+        if local.is_none() && shared.is_none() {
+            return Ok(());
+        }
+        for name in topics::subscription_names(&event.name) {
+            for (router, snapshot) in [(self, &local), (bot, &shared)] {
+                let Some(group) = snapshot.as_ref().and_then(|groups| groups.get(name)) else {
+                    continue;
+                };
+                for handler in group.iter() {
+                    policy.handle(handler.call(router, event).await, first_error)?;
                 }
-                Ok(())
             }
         }
+        Ok(())
     }
 }

@@ -17,13 +17,7 @@ impl<'a> BotApi<'a> {
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn me(&self) -> Result<User> {
-        self.client
-            .request_json(
-                Method::GET,
-                "/users/@me",
-                Option::<&serde_json::Value>::None,
-            )
-            .await
+        self.client.get_json("/users/@me").await
     }
 
     /// 获取可访问频道列表，支持 `before`、`after`、`limit` 分页。
@@ -38,12 +32,7 @@ impl<'a> BotApi<'a> {
     ) -> Result<Vec<Guild>> {
         let query = (("before", before), ("after", after), ("limit", limit));
         self.client
-            .request_json_query(
-                Method::GET,
-                "/users/@me/guilds",
-                Option::<&serde_json::Value>::None,
-                &query,
-            )
+            .get_json_query("/users/@me/guilds", &query)
             .await
     }
 
@@ -53,7 +42,7 @@ impl<'a> BotApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn create_dm(&self, body: &Value) -> Result<Value> {
         self.client
-            .request_json(Method::POST, "/users/@me/dms", Some(body))
+            .request_json(Method::POST, "/users/@me/dms", body)
             .await
     }
 }

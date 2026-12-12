@@ -18,7 +18,7 @@ impl<'a> InteractionApi<'a> {
             .request_json(
                 Method::PUT,
                 &format!("/interactions/{}", segment(interaction_id)),
-                Some(body),
+                body,
             )
             .await
     }

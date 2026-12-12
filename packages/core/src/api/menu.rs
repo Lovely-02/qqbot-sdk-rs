@@ -13,9 +13,7 @@ impl<'a> MenuApi<'a> {
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn get(&self) -> Result<Value> {
-        self.client
-            .request_json(Method::GET, "/v2/menu", Option::<&Value>::None)
-            .await
+        self.client.get_json("/v2/menu").await
     }
     /// 创建或覆盖机器人菜单。
     ///
@@ -23,7 +21,7 @@ impl<'a> MenuApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn put(&self, body: &Value) -> Result<Value> {
         self.client
-            .request_json(Method::PUT, "/v2/menu", Some(body))
+            .request_json(Method::PUT, "/v2/menu", body)
             .await
     }
 }

@@ -12,8 +12,7 @@ use crate::{
     intents::{GuildMode, Intents},
     models::GatewayBotResponse,
 };
-use reqwest::{Client as HttpClient, Method};
-use serde_json::Value;
+use reqwest::Client as HttpClient;
 use std::{
     sync::{
         Arc,
@@ -358,9 +357,7 @@ impl QQBotClient {
         if let Some(url) = &self.state.config.gateway_url {
             return Ok(url.clone());
         }
-        let response: GatewayResponse = self
-            .request_json(Method::GET, "/gateway", Option::<&Value>::None)
-            .await?;
+        let response: GatewayResponse = self.get_json("/gateway").await?;
         response
             .url
             .ok_or_else(|| SdkError::WebSocket("/gateway 响应缺少 url".into()))
@@ -379,8 +376,7 @@ impl QQBotClient {
     /// # 错误
     /// 获取网关地址失败或响应缺少 `url` 时返回 `SdkError`。
     pub async fn gateway_bot(&self) -> Result<GatewayBotResponse> {
-        self.request_json(Method::GET, "/gateway/bot", Option::<&Value>::None)
-            .await
+        self.get_json("/gateway/bot").await
     }
 }
 

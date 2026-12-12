@@ -15,11 +15,7 @@ impl<'a> UserApi<'a> {
     /// 请求、鉴权、限频或响应解析失败时返回 `SdkError`；无好友关系时平台返回 40184001。
     pub async fn get(&self, user_openid: &str) -> Result<User> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/v2/users/{}/info", segment(user_openid)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/v2/users/{}/info", segment(user_openid)))
             .await
     }
 
@@ -51,7 +47,7 @@ impl<'a> UserApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/v2/users/{}/stream_messages", segment(user_openid)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -61,9 +57,7 @@ impl<'a> UserApi<'a> {
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn me(&self) -> Result<User> {
-        self.client
-            .request_json(Method::GET, "/users/@me", Option::<&Value>::None)
-            .await
+        self.client.api().bot().me().await
     }
     /// 获取机器人加入的频道列表。
     ///
@@ -86,7 +80,7 @@ impl<'a> UserApi<'a> {
             .request_json(
                 Method::POST,
                 &MediaTarget::C2c(user_openid).upload_path("files"),
-                Some(body),
+                body,
             )
             .await
     }
@@ -99,7 +93,7 @@ impl<'a> UserApi<'a> {
             .request_json(
                 Method::POST,
                 &MediaTarget::C2c(user_id).upload_path("upload_prepare"),
-                Some(body),
+                body,
             )
             .await
     }
@@ -112,7 +106,7 @@ impl<'a> UserApi<'a> {
             .request_json(
                 Method::POST,
                 &MediaTarget::C2c(user_id).upload_path("upload_part_finish"),
-                Some(body),
+                body,
             )
             .await
     }
@@ -125,7 +119,7 @@ impl<'a> UserApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/v2/users/{}/stream_messages", segment(user_openid)),
-                Some(body),
+                body,
             )
             .await
     }

@@ -26,7 +26,7 @@ export function camelAlias(name: string): string {
 
 type EventAlias = keyof SubscriptionEvents
 const noAliases: readonly EventAlias[] = Object.freeze([])
-const aliasesByEvent = new Map(Object.entries(eventTopics).map(([name, topic]) => {
+const routes = new Map(Object.entries(eventTopics).map(([name, topic]) => {
 	const aliases = [camelAlias(name)]
 	let current: string = topic
 	while (true) {
@@ -35,9 +35,16 @@ const aliasesByEvent = new Map(Object.entries(eventTopics).map(([name, topic]) =
 		if (separator === -1) break
 		current = current.slice(0, separator)
 	}
-	return [name, Object.freeze(aliases) as readonly EventAlias[]]
+	return [name, {
+		aliases: Object.freeze(aliases) as readonly EventAlias[],
+		names: Object.freeze([...new Set(['event', name, ...aliases])]),
+	}]
 }))
 
 export function eventAliases(name: string): readonly EventAlias[] {
-	return aliasesByEvent.get(name) ?? noAliases
+	return routes.get(name)?.aliases ?? noAliases
+}
+
+export function subscriptionNames(name: string): readonly string[] {
+	return routes.get(name)?.names ?? (name === 'event' ? ['event'] : ['event', name])
 }

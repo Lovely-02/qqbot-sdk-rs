@@ -3,23 +3,20 @@
 use super::{
     MediaTarget, MessageApi, MessageTarget, RequestBody, decode_or_read_media, file_url_path,
     into_media_bytes, is_http_url,
+    upload::validate_file_type,
     validation::{Attachment, normalize_request},
 };
 use crate::{
+    api::{UploadData, segment},
     error::{Result, SdkError},
-    models::{Media, MediaUploadRequest, Message, MessageRequest},
+    models::{Media, Message, MessageRequest},
     segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use bytes::Bytes;
-use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{borrow::Cow, future::Future};
-
-use crate::api::{UploadData, segment};
-
-const MD5_PREFIX_BYTES: usize = 10_002_432;
 
 impl MediaTarget<'_> {
     pub(in crate::api) fn upload_path(self, endpoint: &str) -> String {
@@ -60,7 +57,7 @@ impl<'a> MessageApi<'a> {
         body: &crate::models::MediaUploadRequest,
     ) -> Result<Media> {
         self.client
-            .request_json(Method::POST, &target.upload_path("files"), Some(body))
+            .request_json(Method::POST, &target.upload_path("files"), body)
             .await
     }
 
@@ -94,107 +91,6 @@ impl<'a> MessageApi<'a> {
             .await
     }
 
-    async fn upload_parts(
-        &self,
-        target: MediaTarget<'_>,
-        file_type: u8,
-        source: UploadData<'_>,
-        srv_send_msg: bool,
-    ) -> Result<Media> {
-        if !(1..=4).contains(&file_type) {
-            return Err(SdkError::InvalidInput(
-                "file_type 必须为 1、2、3 或 4".into(),
-            ));
-        }
-        let data = source.as_slice();
-        if data.is_empty() {
-            return Err(SdkError::InvalidInput("上传文件不能为空".into()));
-        }
-        let file_name = format!("upload.{}", media_extension(file_type));
-        let (prefix, rest) = data.split_at(data.len().min(MD5_PREFIX_BYTES));
-        let mut md5 = Md5::new_with_prefix(prefix);
-        let md5_10m = (!rest.is_empty()).then(|| hex::encode(md5.clone().finalize()));
-        md5.update(rest);
-        let md5 = hex::encode(md5.finalize());
-        let prepare_path = target.upload_path("upload_prepare");
-        let prepare_body = UploadPrepareRequest {
-            file_type,
-            file_size: data.len().to_string(),
-            file_name: &file_name,
-            md5: &md5,
-            sha1: hex::encode(sha1::Sha1::digest(data)),
-            md5_10m: md5_10m.as_deref().unwrap_or(&md5),
-        };
-        let prepare: UploadPrepareResponse = super::upload::UploadPolicy::from_config(None)?
-            .run_locally_limited(|| {
-                self.client
-                    .request_json(Method::POST, &prepare_path, Some(&prepare_body))
-            })
-            .await?;
-        let ranges = part_ranges(prepare.parts, data.len())?;
-        let whole_file_md5 = (ranges.len() == 1).then_some(md5.as_str());
-        let policy = super::upload::UploadPolicy::from_config(prepare.upload_config.as_ref())?;
-        let finish_path = target.upload_path("upload_part_finish");
-        use futures_util::{StreamExt, TryStreamExt, stream};
-        let uploads = ranges.into_iter().map(|(part, range)| {
-            let finish_path = &finish_path;
-            let upload_id = &prepare.upload_id;
-            let policy = &policy;
-            let source = &source;
-            async move {
-                let size = range.len();
-                let md5 = {
-                    let bytes = source.part(range);
-                    policy
-                        .run(|| async {
-                            self.client
-                                .http()
-                                .put(&part.presigned_url)
-                                .body(bytes.clone())
-                                .send()
-                                .await?
-                                .error_for_status()?;
-                            Ok(())
-                        })
-                        .await?;
-                    match whole_file_md5 {
-                        Some(md5) => Cow::Borrowed(md5),
-                        None => Cow::Owned(hex::encode(Md5::digest(&bytes))),
-                    }
-                };
-                let body = UploadPartFinish {
-                    upload_id,
-                    part_index: part.index,
-                    block_size: size.to_string(),
-                    md5,
-                };
-                policy
-                    .run(|| async {
-                        self.client
-                            .request_empty(Method::POST, finish_path, Some(&body))
-                            .await
-                    })
-                    .await
-            }
-        });
-        stream::iter(uploads)
-            .buffer_unordered(policy.concurrency)
-            .try_collect::<()>()
-            .await?;
-        drop(source);
-        let path = target.upload_path("files");
-        let body = MediaUploadRequest {
-            file_type: Some(file_type),
-            file_name: Some(file_name),
-            upload_id: Some(prepare.upload_id),
-            srv_send_msg: Some(srv_send_msg),
-            ..Default::default()
-        };
-        policy
-            .run_locally_limited(|| self.client.request_json(Method::POST, &path, Some(&body)))
-            .await
-    }
-
     /// 上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
     ///
     /// # 错误
@@ -206,11 +102,7 @@ impl<'a> MessageApi<'a> {
         url: &str,
         srv_send_msg: bool,
     ) -> Result<Media> {
-        if !(1..=4).contains(&file_type) {
-            return Err(SdkError::InvalidInput(
-                "file_type 必须为 1、2、3 或 4".into(),
-            ));
-        }
+        validate_file_type(file_type)?;
         if file_url_path(url).is_some() {
             let data = decode_or_read_media(url).await?;
             return self
@@ -228,7 +120,7 @@ impl<'a> MessageApi<'a> {
             url,
         };
         self.client
-            .request_json(Method::POST, &target.upload_path("files"), Some(&body))
+            .request_json(Method::POST, &target.upload_path("files"), &body)
             .await
     }
 
@@ -242,7 +134,7 @@ impl<'a> MessageApi<'a> {
         body: &Value,
     ) -> Result<Media> {
         self.client
-            .request_json(Method::POST, &target.upload_path("files"), Some(body))
+            .request_json(Method::POST, &target.upload_path("files"), body)
             .await
     }
 
@@ -370,24 +262,6 @@ struct UploadByUrl<'a> {
     url: &'a str,
 }
 
-#[derive(Serialize)]
-struct UploadPrepareRequest<'a> {
-    file_type: u8,
-    file_size: String,
-    file_name: &'a str,
-    md5: &'a str,
-    sha1: String,
-    md5_10m: &'a str,
-}
-
-#[derive(Serialize)]
-struct UploadPartFinish<'a> {
-    upload_id: &'a str,
-    part_index: u32,
-    block_size: String,
-    md5: Cow<'a, str>,
-}
-
 #[derive(Debug, Deserialize)]
 pub struct UploadPrepareResponse {
     pub upload_id: String,
@@ -427,41 +301,4 @@ where
         Value::String(value) => value.parse::<u64>().map_err(serde::de::Error::custom),
         _ => Err(serde::de::Error::custom("必须为数字或数字字符串")),
     }
-}
-
-fn media_extension(file_type: u8) -> &'static str {
-    match file_type {
-        1 => "jpg",
-        2 => "mp4",
-        3 => "silk",
-        _ => "bin",
-    }
-}
-
-fn part_ranges(
-    mut parts: Vec<UploadPart>,
-    data_len: usize,
-) -> Result<Vec<(UploadPart, std::ops::Range<usize>)>> {
-    parts.sort_unstable_by_key(|part| part.index);
-    let mut offset = 0usize;
-    let mut ranges = Vec::with_capacity(parts.len());
-    for (index, part) in parts.into_iter().enumerate() {
-        if usize::try_from(part.index).ok() != Some(index)
-            || part.block_size == 0
-            || offset >= data_len
-        {
-            return Err(SdkError::InvalidInput("预上传分片序号或大小无效".into()));
-        }
-        let size = usize::try_from(part.block_size)
-            .map_err(|_| SdkError::InvalidInput("分片大小超出可表示范围".into()))?;
-        let end = offset.saturating_add(size).min(data_len);
-        ranges.push((part, offset..end));
-        offset = end;
-    }
-    if ranges.is_empty() || offset != data_len {
-        return Err(SdkError::InvalidInput(
-            "预上传分片总大小与文件大小不匹配".into(),
-        ));
-    }
-    Ok(ranges)
 }

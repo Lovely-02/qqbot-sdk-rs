@@ -8,7 +8,6 @@ use crate::{
 };
 use base64::Engine;
 use reqwest::{Method, Url};
-use serde_json::Value;
 use std::{borrow::Cow, path::Path};
 use tokio::fs;
 
@@ -197,9 +196,7 @@ impl<'a> MessageApi<'a> {
             segment(channel_id),
             segment(message_id)
         );
-        self.client
-            .request_empty::<serde_json::Value>(Method::DELETE, &path, None)
-            .await
+        self.client.delete(&path).await
     }
 
     /// 撤回单聊中的一条消息（若机器人权限和平台能力允许）。
@@ -212,9 +209,7 @@ impl<'a> MessageApi<'a> {
             segment(user_openid),
             segment(message_id)
         );
-        self.client
-            .request_empty::<serde_json::Value>(Method::DELETE, &path, None)
-            .await
+        self.client.delete(&path).await
     }
 
     /// 撤回群中的一条消息（若机器人权限和平台能力允许）。
@@ -227,9 +222,7 @@ impl<'a> MessageApi<'a> {
             segment(group_openid),
             segment(message_id)
         );
-        self.client
-            .request_empty::<serde_json::Value>(Method::DELETE, &path, None)
-            .await
+        self.client.delete(&path).await
     }
 
     /// 撤回频道私信中的一条消息。
@@ -242,20 +235,12 @@ impl<'a> MessageApi<'a> {
                 "公域 Bot 不支持频道私信撤回，请使用私域 Bot".into(),
             ));
         }
-        let value = if hide_tip { "true" } else { "false" };
-        self.client
-            .request_json_query::<Value, crate::response::DiscardJson, _>(
-                Method::DELETE,
-                &format!(
-                    "/dms/{}/messages/{}",
-                    segment(guild_id),
-                    segment(message_id)
-                ),
-                None,
-                &[("hidetip", value)],
-            )
-            .await
-            .map(|_| ())
+        let path = format!(
+            "/dms/{}/messages/{}",
+            segment(guild_id),
+            segment(message_id)
+        );
+        self.client.delete_message(&path, hide_tip).await
     }
 
     async fn send_to(
@@ -270,7 +255,7 @@ impl<'a> MessageApi<'a> {
                 // raw 的整个请求体由调用方控制，回复辅助方法也不注入元数据。
                 return self
                     .client
-                    .request_json(Method::POST, &target.path(), Some(&body))
+                    .request_json(Method::POST, &target.path(), &body)
                     .await;
             }
             BuiltMessage::Structured {
@@ -385,7 +370,7 @@ impl<'a> MessageApi<'a> {
             );
         }
         self.client
-            .request_json(Method::POST, &target.path(), Some(&request))
+            .request_json(Method::POST, &target.path(), &request)
             .await
     }
 }

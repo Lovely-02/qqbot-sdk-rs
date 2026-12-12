@@ -1,5 +1,5 @@
 use super::{
-    C2cMessageReceive, DirectMessageCreate, Event, EventContext, EventEnvelope,
+    C2cMessageReceive, DirectMessageCreate, Event, EventContext, EventEnvelope, EventRouter,
     GroupAtMessageCreate, GroupMessageCreate, MessageCreateEvent,
     handler::{HandlerFuture, HandlerList},
 };
@@ -17,20 +17,21 @@ use std::{
 static NEXT_LISTENER_ID: AtomicU64 = AtomicU64::new(1);
 
 pub(super) struct NamedHandler {
-    pub(super) id: ListenerId,
+    id: ListenerId,
     callback: Box<dyn Fn(BotEvent) -> HandlerFuture + Send + Sync>,
     once_claimed: Option<AtomicBool>,
 }
 
 impl NamedHandler {
-    pub(super) fn claim_once(&self) -> Option<bool> {
-        self.once_claimed
-            .as_ref()
-            .map(|claimed| !claimed.swap(true, Ordering::AcqRel))
-    }
-
-    pub(super) fn call(&self, event: BotEvent) -> HandlerFuture {
-        (self.callback)(event)
+    pub(super) async fn call(&self, router: &EventRouter, event: &BotEvent) -> Result<()> {
+        if let Some(claimed) = &self.once_claimed {
+            // 并发分发可能持有同一快照，只有首次领取的任务能执行回调。
+            if claimed.swap(true, Ordering::AcqRel) {
+                return Ok(());
+            }
+            router.off(self.id).await;
+        }
+        (self.callback)(event.clone()).await
     }
 }
 
@@ -38,7 +39,8 @@ type HandlersByName = BTreeMap<Arc<str>, HandlerList<NamedHandler>>;
 
 #[derive(Default)]
 pub(super) struct NamedHandlers {
-    by_name: HandlersByName,
+    // 分发只读取主题索引。订阅与分发重叠时才复制索引，未修改的处理器列表继续共享。
+    by_name: Arc<HandlersByName>,
     names_by_id: HashMap<ListenerId, Arc<str>>,
 }
 
@@ -56,7 +58,8 @@ impl NamedHandlers {
             .map(|(name, _)| Arc::clone(name))
             .unwrap_or_else(|| Arc::from(name));
         self.names_by_id.insert(id, Arc::clone(&name));
-        Arc::make_mut(self.by_name.entry(name).or_default()).push(Arc::new(NamedHandler {
+        let group = Arc::make_mut(&mut self.by_name).entry(name).or_default();
+        Arc::make_mut(group).push(Arc::new(NamedHandler {
             id,
             callback: Box::new(callback),
             once_claimed: once.then(AtomicBool::default),
@@ -68,7 +71,7 @@ impl NamedHandlers {
         let Some(name) = self.names_by_id.remove(&id) else {
             return false;
         };
-        if let Entry::Occupied(mut entry) = self.by_name.entry(name) {
+        if let Entry::Occupied(mut entry) = Arc::make_mut(&mut self.by_name).entry(name) {
             if entry.get().len() == 1 {
                 entry.remove();
             } else {
@@ -78,8 +81,8 @@ impl NamedHandlers {
         true
     }
 
-    pub(super) fn by_name(&self) -> &HandlersByName {
-        &self.by_name
+    pub(super) fn snapshot(&self) -> Option<Arc<HandlersByName>> {
+        (!self.by_name.is_empty()).then(|| Arc::clone(&self.by_name))
     }
 }
 

@@ -20,9 +20,7 @@ impl<'a> PanelApi<'a> {
         limit: Option<u16>,
     ) -> Result<Value> {
         let query = (("scope", scope), ("cursor", cursor), ("limit", limit));
-        self.client
-            .request_json_query(Method::GET, "/v2/panels", Option::<&Value>::None, &query)
-            .await
+        self.client.get_json_query("/v2/panels", &query).await
     }
 
     /// 获取指定场景的第一页面板。
@@ -38,7 +36,7 @@ impl<'a> PanelApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn create(&self, body: &Value) -> Result<Value> {
         self.client
-            .request_json(Method::POST, "/v2/panels", Some(body))
+            .request_json(Method::POST, "/v2/panels", body)
             .await
     }
     /// 获取面板详情。
@@ -47,11 +45,7 @@ impl<'a> PanelApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn get(&self, panel_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/v2/panels/{}", segment(panel_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/v2/panels/{}", segment(panel_id)))
             .await
     }
     /// 更新面板。
@@ -63,7 +57,7 @@ impl<'a> PanelApi<'a> {
             .request_json(
                 Method::PUT,
                 &format!("/v2/panels/{}", segment(panel_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -73,11 +67,7 @@ impl<'a> PanelApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn delete(&self, panel_id: &str) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!("/v2/panels/{}", segment(panel_id)),
-                None,
-            )
+            .delete(&format!("/v2/panels/{}", segment(panel_id)))
             .await
     }
     /// 更新面板投放目标。
@@ -89,7 +79,7 @@ impl<'a> PanelApi<'a> {
             .request_json(
                 Method::PUT,
                 &format!("/v2/panels/{}/target", segment(panel_id)),
-                Some(body),
+                body,
             )
             .await
     }

@@ -9,7 +9,6 @@ use bytes::Bytes;
 use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 /// 申请图片素材上传的参数。扩展名必须与 MIME 类型一致。
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,7 +132,7 @@ impl MaterialApi<'_> {
     pub async fn prepare(&self, request: &ImageUploadRequest) -> Result<ImageUploadPreparation> {
         request.validate()?;
         self.client
-            .request_json(Method::POST, "/v2/media-images/prepare", Some(request))
+            .request_json(Method::POST, "/v2/media-images/prepare", request)
             .await
     }
 
@@ -143,7 +142,7 @@ impl MaterialApi<'_> {
     /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn complete(&self, request: &ImageUploadCompletion) -> Result<MaterialImage> {
         self.client
-            .request_json(Method::POST, "/v2/media-images/complete", Some(request))
+            .request_json(Method::POST, "/v2/media-images/complete", request)
             .await
     }
 
@@ -153,14 +152,7 @@ impl MaterialApi<'_> {
     /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn list(&self, cursor: Option<&str>) -> Result<MaterialImagePage> {
         let query = [("cursor", cursor)];
-        self.client
-            .request_json_query(
-                Method::GET,
-                "/v2/media-images",
-                Option::<&Value>::None,
-                &query,
-            )
-            .await
+        self.client.get_json_query("/v2/media-images", &query).await
     }
 
     /// 删除素材并释放配额，引用立即失效，已发送消息不受影响。
@@ -169,11 +161,10 @@ impl MaterialApi<'_> {
     /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn delete(&self, image_id: &str) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!("/v2/media-images/{}/delete", super::segment(image_id)),
-                None,
-            )
+            .delete(&format!(
+                "/v2/media-images/{}/delete",
+                super::segment(image_id)
+            ))
             .await
     }
 

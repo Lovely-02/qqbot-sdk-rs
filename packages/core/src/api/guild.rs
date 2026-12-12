@@ -19,11 +19,7 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn get(&self, guild_id: &str) -> Result<Guild> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}", segment(guild_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/guilds/{}", segment(guild_id)))
             .await
     }
 
@@ -33,11 +29,7 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn channels(&self, guild_id: &str) -> Result<Vec<Channel>> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}/channels", segment(guild_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/guilds/{}/channels", segment(guild_id)))
             .await
     }
 
@@ -50,7 +42,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/guilds/{}/channels", segment(guild_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -64,7 +56,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/guilds/{}/announces", segment(guild_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -74,15 +66,11 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn delete_announcement(&self, guild_id: &str, message_id: &str) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!(
-                    "/guilds/{}/announces/{}",
-                    segment(guild_id),
-                    segment(message_id)
-                ),
-                None,
-            )
+            .delete(&format!(
+                "/guilds/{}/announces/{}",
+                segment(guild_id),
+                segment(message_id)
+            ))
             .await
     }
 
@@ -92,11 +80,7 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn api_permissions(&self, guild_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}/api_permission", segment(guild_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/guilds/{}/api_permission", segment(guild_id)))
             .await
     }
     /// 申请频道 API 权限。
@@ -108,7 +92,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/guilds/{}/api_permission/demand", segment(guild_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -119,11 +103,7 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn roles(&self, guild_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}/roles", segment(guild_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/guilds/{}/roles", segment(guild_id)))
             .await
     }
     /// 创建频道角色。
@@ -135,7 +115,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::POST,
                 &format!("/guilds/{}/roles", segment(guild_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -148,7 +128,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::PATCH,
                 &format!("/guilds/{}/roles/{}", segment(guild_id), segment(role_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -158,11 +138,11 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn delete_role(&self, guild_id: &str, role_id: &str) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!("/guilds/{}/roles/{}", segment(guild_id), segment(role_id)),
-                None,
-            )
+            .delete(&format!(
+                "/guilds/{}/roles/{}",
+                segment(guild_id),
+                segment(role_id)
+            ))
             .await
     }
     /// 给频道成员授予角色。
@@ -185,7 +165,7 @@ impl<'a> GuildApi<'a> {
                     segment(user_id),
                     segment(role_id)
                 ),
-                Some(body),
+                body,
             )
             .await
     }
@@ -200,16 +180,12 @@ impl<'a> GuildApi<'a> {
         role_id: &str,
     ) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!(
-                    "/guilds/{}/members/{}/roles/{}",
-                    segment(guild_id),
-                    segment(user_id),
-                    segment(role_id)
-                ),
-                None,
-            )
+            .delete(&format!(
+                "/guilds/{}/members/{}/roles/{}",
+                segment(guild_id),
+                segment(user_id),
+                segment(role_id)
+            ))
             .await
     }
 
@@ -225,7 +201,7 @@ impl<'a> GuildApi<'a> {
         body: &Value,
     ) -> Result<()> {
         self.client
-            .request_empty(
+            .request_json_discard(
                 Method::DELETE,
                 &format!(
                     "/guilds/{}/members/{}/roles/{}",
@@ -233,7 +209,7 @@ impl<'a> GuildApi<'a> {
                     segment(user_id),
                     segment(role_id)
                 ),
-                Some(body),
+                body,
             )
             .await
     }
@@ -243,11 +219,7 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn members(&self, guild_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}/members", segment(guild_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!("/guilds/{}/members", segment(guild_id)))
             .await
     }
 
@@ -263,12 +235,7 @@ impl<'a> GuildApi<'a> {
     ) -> Result<Value> {
         let query = (("after", after), ("limit", limit));
         self.client
-            .request_json_query(
-                Method::GET,
-                &format!("/guilds/{}/members", segment(guild_id)),
-                Option::<&Value>::None,
-                &query,
-            )
+            .get_json_query(&format!("/guilds/{}/members", segment(guild_id)), &query)
             .await
     }
     /// 获取频道成员详情。
@@ -277,11 +244,11 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn member(&self, guild_id: &str, user_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!("/guilds/{}/members/{}", segment(guild_id), segment(user_id)),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!(
+                "/guilds/{}/members/{}",
+                segment(guild_id),
+                segment(user_id)
+            ))
             .await
     }
     /// 移除频道成员。
@@ -290,11 +257,11 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn remove_member(&self, guild_id: &str, user_id: &str) -> Result<()> {
         self.client
-            .request_empty::<Value>(
-                Method::DELETE,
-                &format!("/guilds/{}/members/{}", segment(guild_id), segment(user_id)),
-                None,
-            )
+            .delete(&format!(
+                "/guilds/{}/members/{}",
+                segment(guild_id),
+                segment(user_id)
+            ))
             .await
     }
 
@@ -309,10 +276,10 @@ impl<'a> GuildApi<'a> {
         body: &Value,
     ) -> Result<()> {
         self.client
-            .request_empty(
+            .request_json_discard(
                 Method::DELETE,
                 &format!("/guilds/{}/members/{}", segment(guild_id), segment(user_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -322,15 +289,11 @@ impl<'a> GuildApi<'a> {
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn role_members(&self, guild_id: &str, role_id: &str) -> Result<Value> {
         self.client
-            .request_json(
-                Method::GET,
-                &format!(
-                    "/guilds/{}/roles/{}/members",
-                    segment(guild_id),
-                    segment(role_id)
-                ),
-                Option::<&Value>::None,
-            )
+            .get_json(&format!(
+                "/guilds/{}/roles/{}/members",
+                segment(guild_id),
+                segment(role_id)
+            ))
             .await
     }
 
@@ -347,14 +310,12 @@ impl<'a> GuildApi<'a> {
     ) -> Result<Value> {
         let query = (("start_index", start_index), ("limit", limit));
         self.client
-            .request_json_query(
-                Method::GET,
+            .get_json_query(
                 &format!(
                     "/guilds/{}/roles/{}/members",
                     segment(guild_id),
                     segment(role_id)
                 ),
-                Option::<&Value>::None,
                 &query,
             )
             .await
@@ -372,7 +333,7 @@ impl<'a> GuildApi<'a> {
                     segment(guild_id),
                     segment(user_id)
                 ),
-                Some(body),
+                body,
             )
             .await
     }
@@ -385,7 +346,7 @@ impl<'a> GuildApi<'a> {
             .request_json(
                 Method::PATCH,
                 &format!("/guilds/{}/mute", segment(guild_id)),
-                Some(body),
+                body,
             )
             .await
     }
@@ -394,12 +355,6 @@ impl<'a> GuildApi<'a> {
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn mute_members(&self, guild_id: &str, body: &Value) -> Result<Value> {
-        self.client
-            .request_json(
-                Method::PATCH,
-                &format!("/guilds/{}/mute", segment(guild_id)),
-                Some(body),
-            )
-            .await
+        self.mute_guild(guild_id, body).await
     }
 }

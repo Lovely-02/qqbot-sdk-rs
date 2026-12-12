@@ -1,15 +1,13 @@
-"""机器人事件订阅和会话快捷入口。"""
+"""机器人、会话和网关入口。"""
 
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable, Iterator, Sequence
-from copy import deepcopy
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import IntFlag
 from functools import cached_property
-from itertools import count
-from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypedDict, TypeVar, cast
+from typing import Any, Literal, TypedDict
 
 from ._errors import invalid_input
 from ._event_topics import EVENT_TOPICS
@@ -17,12 +15,33 @@ from ._native import Bot as _NativeBot
 from ._native import Channel, Group, HttpClient, Target, User, WebhookVerifier
 from .api import AuthMethods, GatewayBotResponse, Message
 from .event_models import EVENT_MODEL_NAMES, ChannelFields, GuildFields, MessageFields
+from .events import (
+    BotEvent,
+    CustomEventModel,
+    CustomFields,
+    DispatchErrorPolicy,
+    EventHandler,
+    EventRouter,
+    EventTargets,
+    Listener,
+    MessageEventData,
+    ParsedEvent,
+    RawEventListener,
+    ReadyEventData,
+)
+from .events import EventFields_co as EventFields
 
-if TYPE_CHECKING:
-    from .event_models import ParseEvent, RegisterEventModel
+# 保留原有的 qqbot_sdk_python.bot 导入路径。
+__all__ = [
+    "EVENT_MODEL_NAMES", "EVENT_TOPICS", "AccessTokenManager", "AuthMethods", "Bot",
+    "BotEvent", "BotMode", "Channel", "ChannelFields", "CustomEventModel", "CustomFields",
+    "DispatchErrorPolicy", "EventFields", "EventHandler", "EventRouter", "EventTargets",
+    "EventTransport", "GatewayBotResponse", "GatewayClient", "GatewayOptions", "GatewayShardManager",
+    "Group", "GroupMember", "Guild", "GuildFields", "GuildMember", "GuildMode", "HttpClient",
+    "Intents", "Listener", "Message", "MessageEventData", "MessageFields", "ParsedEvent",
+    "RawEventListener", "ReadyEventData", "Target", "User", "Webhook", "WebhookVerifier",
+]
 
-EventFields = TypeVar("EventFields", covariant=True)
-CustomFields = TypeVar("CustomFields")
 BotMode = Literal["public", "private", "webhook"]
 GuildMode = Literal["public", "private"]
 EventTransport = Literal["websocket", "webhook"]
@@ -107,279 +126,6 @@ class Intents(IntFlag):
             intents |= cls.GROUP_AND_C2C_EVENT
         return intents
 
-
-class ParsedEvent(dict[str, Any], Generic[EventFields]):
-    def __init__(self, data: dict[str, Any], bot: Bot, event: dict[str, Any], kind: str) -> None:
-        super().__init__(data)
-        self.context = EventTargets(bot, event, kind)
-
-    @property
-    def data(self) -> EventFields:
-        return cast(EventFields, self)
-
-
-class ReadyEventData(ParsedEvent[EventFields]):
-    @property
-    def version(self) -> int | None:
-        return self.get("version")
-
-    @property
-    def session_id(self) -> str | None:
-        return self.get("session_id")
-
-    @property
-    def shard(self) -> tuple[int, int] | None:
-        shard = self.get("shard")
-        return None if shard is None else (shard[0], shard[1])
-
-
-class MessageEventData(ParsedEvent[EventFields]):
-    @property
-    def content(self) -> str | None:
-        return self.get("content")
-
-
-_MESSAGE_EVENT_MODELS = {
-    "MessageCreateEvent", "DirectMessageCreate", "C2cMessageReceive",
-    "GroupAtMessageCreate", "GroupMessageCreate",
-}
-
-
-@dataclass(frozen=True)
-class EventTargets:
-    _bot: Bot
-    _event: dict[str, Any]
-    _kind: str
-
-    async def _ids(self, operation: str) -> list[str]:
-        return await self._bot._call("events.context", self._event, self._kind, operation, None)
-
-    async def channel(self) -> Channel:
-        return self._bot.channel((await self._ids("channel"))[0])
-
-    async def guild(self) -> Guild:
-        return self._bot.guild((await self._ids("guild"))[0])
-
-    async def direct(self) -> Target:
-        return self._bot.direct((await self._ids("direct"))[0])
-
-    async def group(self) -> Group:
-        return self._bot.group((await self._ids("group"))[0])
-
-    async def user(self) -> User:
-        return self._bot.user((await self._ids("user"))[0])
-
-    async def member(self) -> GroupMember | GuildMember:
-        parent, member = await self._ids("member")
-        if self._kind.startswith("GuildMember"):
-            return self._bot.guild_member(parent, member)
-        return self._bot.group_member(parent, member)
-
-    async def reply(self, message: Message) -> MessageFields:
-        return await self._bot._call("events.context", self._event, self._kind, "reply", message)
-
-    async def respond(self, body: dict[str, Any]) -> Any:
-        """确认按钮或快捷菜单互动。"""
-        return await self._bot._call("events.context", self._event, self._kind, "respond", body)
-
-
-@dataclass(frozen=True)
-class CustomEventModel(Generic[CustomFields]):
-    names: Sequence[str]
-    parse: Callable[[dict[str, Any], BotEvent], CustomFields | Awaitable[CustomFields]]
-
-
-class BotEvent(dict[str, Any]):
-    """保留原有事件字典字段，并提供消息回复方法。"""
-
-    def __init__(self, bot: Bot, event: dict[str, Any]) -> None:
-        super().__init__(event)
-        self.bot = bot
-
-    async def reply(self, message: Message) -> MessageFields:
-        return await self.bot._call("events.reply", dict(self), message)
-
-    async def _parse(
-        self, kind: str | CustomEventModel[CustomFields]
-    ) -> ParsedEvent[Any] | CustomFields:
-        if not isinstance(kind, str):
-            if self["name"] not in kind.names:
-                raise invalid_input(ValueError(f"Event {self['name']} does not match the custom model"))
-            parsed = kind.parse(deepcopy(self["data"]), self)
-            return await parsed if inspect.isawaitable(parsed) else cast(CustomFields, parsed)
-        event = dict(self)
-        data = await self.bot._call("events.parse", event, kind)
-        if kind == "ReadyEvent":
-            return ReadyEventData(data, self.bot, event, kind)
-        if kind in _MESSAGE_EVENT_MODELS:
-            return MessageEventData(data, self.bot, event, kind)
-        return ParsedEvent(data, self.bot, event, kind)
-
-    if TYPE_CHECKING:
-        parse: ParseEvent
-    else:
-        parse = _parse
-
-
-DispatchErrorPolicy = Literal["stop", "continue"]
-Listener = Callable[[BotEvent], Awaitable[None] | None]
-RawEventListener = Callable[[dict[str, Any], "Bot"], object]
-_listener_ids = count(1)
-
-
-class EventHandler(Protocol):
-    def handle(self, envelope: dict[str, Any], bot: Bot) -> object: ...
-
-
-@dataclass
-class _Subscription:
-    name: str
-    listener: Listener
-    once: bool
-    claimed: bool = False
-
-
-def _subscription_names(name: str) -> Iterator[str]:
-    yield "event"
-    if name != "event":
-        yield name
-    topic = EVENT_TOPICS.get(name)
-    if topic is None:
-        return
-    head, *tail = name.lower().split("_")
-    yield head + "".join(part.capitalize() for part in tail)
-    while topic:
-        yield topic
-        topic, _, _ = topic.rpartition(".")
-
-
-class EventRouter:
-    def __init__(self, error_policy: DispatchErrorPolicy = "stop") -> None:
-        self.error_policy = error_policy
-        self._listeners: dict[int, _Subscription] = {}
-        self._handlers: dict[int, tuple[tuple[str, ...] | None, Callable[[BotEvent], object]]] = {}
-
-    def on(self, name: str, listener: Listener) -> int:
-        return self._subscribe(name, listener, False)
-
-    def once(self, name: str, listener: Listener) -> int:
-        return self._subscribe(name, listener, True)
-
-    def _subscribe(self, name: str, listener: Listener, once: bool) -> int:
-        if not callable(listener):
-            raise invalid_input(TypeError("listener must be callable"))
-        listener_id = next(_listener_ids)
-        self._listeners[listener_id] = _Subscription(name, listener, once)
-        return listener_id
-
-    def off(self, listener_id: int) -> bool:
-        return (
-            self._listeners.pop(listener_id, None) is not None
-            or self._handlers.pop(listener_id, None) is not None
-        )
-
-    def _on_model(self, kind: str, listener: Callable[[ParsedEvent[Any]], object]) -> int:
-        topics = EVENT_MODEL_NAMES.get(kind)
-        if topics is None:
-            raise invalid_input(ValueError(f"Unknown event model: {kind}"))
-        if not callable(listener):
-            raise invalid_input(TypeError("listener must be callable"))
-
-        async def invoke(event: BotEvent) -> None:
-            result = listener(await event.parse(kind))
-            if inspect.isawaitable(result):
-                await result
-
-        listener_id = next(_listener_ids)
-        self._handlers[listener_id] = (topics, invoke)
-        return listener_id
-
-    if TYPE_CHECKING:
-        on_model: RegisterEventModel
-    else:
-        on_model = _on_model
-
-    def on_custom_model(
-        self, names: Sequence[str],
-        parse: Callable[[dict[str, Any], BotEvent], CustomFields | Awaitable[CustomFields]],
-        listener: Callable[[CustomFields], object],
-    ) -> int:
-        if isinstance(names, str):
-            raise invalid_input(TypeError("Event model requires a sequence of event names"))
-        topics = tuple(names)
-        if not topics or any(not isinstance(name, str) or not name for name in topics):
-            raise invalid_input(ValueError("Event model requires nonempty event names"))
-        if not callable(parse) or not callable(listener):
-            raise invalid_input(TypeError("Event model parser and listener must be callable"))
-
-        model = CustomEventModel(topics, parse)
-
-        async def invoke(event: BotEvent) -> None:
-            result = listener(await event.parse(model))
-            if inspect.isawaitable(result):
-                await result
-
-        listener_id = next(_listener_ids)
-        self._handlers[listener_id] = (topics, invoke)
-        return listener_id
-
-    def on_raw(self, listener: RawEventListener) -> int:
-        if not callable(listener):
-            raise invalid_input(TypeError("listener must be callable"))
-        listener_id = next(_listener_ids)
-        self._handlers[listener_id] = (None, lambda event: listener(deepcopy(dict(event)), event.bot))
-        return listener_id
-
-    def add_handler(self, handler: EventHandler) -> int:
-        return self.on_raw(handler.handle)
-
-    async def dispatch(
-        self, event: dict[str, Any], bot: Bot, policy: DispatchErrorPolicy | None = None
-    ) -> None:
-        await bot.dispatch(event, self.error_policy if policy is None else policy, self)
-
-    async def _deliver(
-        self, event: BotEvent, policy: DispatchErrorPolicy, extra: EventRouter | None
-    ) -> None:
-        if policy not in ("stop", "continue"):
-            raise invalid_input(ValueError("dispatch policy must be stop or continue"))
-        first_error: Exception | None = None
-        route = self if extra is None else extra
-        handlers = tuple(route._handlers.values())
-
-        async def invoke(listener: Callable[[BotEvent], object]) -> None:
-            nonlocal first_error
-            try:
-                result = listener(event)
-                if inspect.isawaitable(result):
-                    await result
-            except Exception as error:
-                if policy == "stop":
-                    raise
-                if first_error is None:
-                    first_error = error
-
-        for topics, listener in handlers:
-            if topics is not None and event["name"] in topics:
-                await invoke(listener)
-        for topics, listener in handlers:
-            if topics is None:
-                await invoke(listener)
-        listeners = tuple(self._listeners.items())
-        if extra is not None and extra is not self:
-            listeners = (*extra._listeners.items(), *listeners)
-        for name in _subscription_names(event["name"]):
-            for listener_id, subscription in listeners:
-                if name != subscription.name or subscription.claimed:
-                    continue
-                if subscription.once:
-                    subscription.claimed = True
-                    self.off(listener_id)
-                    if extra is not None:
-                        extra.off(listener_id)
-                await invoke(subscription.listener)
-        if first_error is not None:
-            raise first_error
 
 class Bot(_NativeBot):
     """支持按官方事件名、camelCase 别名和点分主题订阅。"""

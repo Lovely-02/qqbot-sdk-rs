@@ -13,11 +13,12 @@ import {
 export { LogGuard, RateLimiter, WebhookVerifier, eventDisplayName, parsePayload } from '../native.js';
 export { HttpClient } from '../native.js';
 export type { HttpClientOptions } from '../native.js';
-import { eventAliases, type SubscriptionEvents } from './event-topics';
-import {
-  eventModelNames, type EventModels, type EventOperations, type ImageUploadRequestFields, type MessageFields,
-  type MessageRequestFields, type MessageSceneFields, type ReadyEventFields, type TuwenContentFields,
-  type MessageCardFields,
+import type { SubscriptionEvents } from './event-topics';
+import { EventRouter, type Listener } from './event-router';
+export { EventRouter };
+import type {
+  EventModels, EventOperations, ImageUploadRequestFields, MessageCardFields, MessageFields,
+  MessageRequestFields, MessageSceneFields, ReadyEventFields, TuwenContentFields,
 } from './event-models.generated';
 export { OpCode, eventModelNames, opcodeFromU8 } from './event-models.generated';
 export type * from './event-models.generated';
@@ -231,7 +232,6 @@ export const Intents = Object.freeze({
 });
 type TargetKind = 'user' | 'group' | 'channel' | 'direct';
 
-type Listener<T = BotEvent> = (event: T) => unknown;
 export type RawEventListener = (envelope: EventEnvelope, bot: Bot) => unknown;
 export interface EventHandler {
   handle(envelope: EventEnvelope, bot: Bot): unknown;
@@ -240,115 +240,6 @@ export interface EventHandler {
 export interface CustomEventModel<T> {
   readonly names: readonly string[];
   parse(data: EventData, event: BotEvent): T | Promise<T>;
-}
-type Subscription = { name: string; listener: Listener; once: boolean; claimed: boolean };
-let nextListenerId = 0;
-
-export class EventRouter {
-  #listeners = new Map<number, Subscription>();
-  #handlers = new Map<number, { topics: readonly string[] | null; listener: Listener }>();
-
-  constructor(readonly errorPolicy: DispatchErrorPolicy = 'stop') {}
-
-  on<K extends keyof BotEvents>(name: K, listener: Listener<BotEvents[K][0]>): number;
-  on(name: string, listener: Listener): number;
-  on(name: string, listener: Listener): number {
-    return this.#subscribe(name, listener, false);
-  }
-  once<K extends keyof BotEvents>(name: K, listener: Listener<BotEvents[K][0]>): number;
-  once(name: string, listener: Listener): number;
-  once(name: string, listener: Listener): number {
-    return this.#subscribe(name, listener, true);
-  }
-  off(id: number): boolean {
-    return this.#listeners.delete(id) || this.#handlers.delete(id);
-  }
-
-  onModel<K extends keyof EventModels>(kind: K, listener: Listener<ParsedEvent<K>>): number {
-    if (!Object.hasOwn(eventModelNames, kind)) throw invalidInput(new TypeError(`Unknown event model: ${kind}`));
-    if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
-    const id = ++nextListenerId;
-    this.#handlers.set(id, {
-      topics: eventModelNames[kind],
-      listener: async (event) => listener(await event.parse(kind)),
-    });
-    return id;
-  }
-
-  onCustomModel<T>(model: CustomEventModel<T>, listener: Listener<T>): number {
-    const names = [...model.names];
-    if (!names.length || names.some((name) => typeof name !== 'string' || !name)) {
-      throw invalidInput(new TypeError('Event model requires nonempty event names'));
-    }
-    if (typeof model.parse !== 'function' || typeof listener !== 'function') {
-      throw invalidInput(new TypeError('Event model parser and listener must be callable'));
-    }
-    const id = ++nextListenerId;
-    const registered = { names, parse: model.parse.bind(model) };
-    this.#handlers.set(id, {
-      topics: names,
-      listener: async (event) => listener(await event.parse(registered)),
-    });
-    return id;
-  }
-
-  onRaw(listener: RawEventListener): number {
-    if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
-    const id = ++nextListenerId;
-    this.#handlers.set(id, {
-      topics: null,
-      listener: ({ id, name, sequence, data, bot }) =>
-        listener({ id, name, sequence, data: structuredClone(data) }, bot),
-    });
-    return id;
-  }
-
-  addHandler(handler: EventHandler): number {
-    return this.onRaw(handler.handle.bind(handler));
-  }
-  #subscribe(name: string, listener: Listener, once: boolean): number {
-    if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
-    const id = ++nextListenerId;
-    this.#listeners.set(id, { name, listener, once, claimed: false });
-    return id;
-  }
-  dispatch(envelope: EventEnvelope, bot: Bot, policy = this.errorPolicy): Promise<void> {
-    return bot.dispatch(envelope, policy, this);
-  }
-
-  /** @internal */
-  async deliver(event: BotEvent, policy: DispatchErrorPolicy, extra?: EventRouter): Promise<void> {
-    const route = extra ?? this;
-    const handlers = [...route.#handlers.values()];
-    const typed = handlers.filter(({ topics }) => topics?.includes(event.name));
-    const raw = handlers.filter(({ topics }) => topics === null);
-    const names = new Set(['event', event.name, ...eventAliases(event.name)]);
-    let firstError: { cause: unknown } | undefined;
-    const invoke = async (listener: Listener) => {
-      try {
-        await listener(event);
-      } catch (cause) {
-        if (policy === 'stop') throw cause;
-        firstError ??= { cause };
-      }
-    };
-    for (const { listener } of [...typed, ...raw]) await invoke(listener);
-    const listeners = extra && extra !== this
-      ? [...extra.#listeners, ...this.#listeners]
-      : [...this.#listeners];
-    for (const name of names) {
-      for (const [id, subscription] of listeners) {
-        if (subscription.name !== name || subscription.claimed) continue;
-        if (subscription.once) {
-          subscription.claimed = true;
-          this.off(id);
-          extra?.off(id);
-        }
-        await invoke(subscription.listener);
-      }
-    }
-    if (firstError) throw firstError.cause;
-  }
 }
 
 export class Bot {
