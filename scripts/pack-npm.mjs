@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-const root = join(__dirname, '..');
+
+const root = join(import.meta.dirname, '..', 'packages', 'npm');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 const platforms = ['win32-x64-msvc', 'linux-x64-gnu', 'linux-arm64-gnu', 'darwin-x64', 'darwin-arm64'];
 const packRelease = process.argv.includes('--pack');
@@ -30,7 +31,7 @@ if (packRelease) {
   const metadata = { version, license, repository, homepage, bugs, engines, publishConfig };
   const optionalDependencies = Object.fromEntries(platforms.map((platform) => [`${name}-${platform}`, version]));
 
-  function pack(directory: string, manifest: object) {
+  function pack(directory, manifest) {
     const npmCli = process.env.npm_execpath;
     if (!npmCli) throw new Error('Run npm run pack:release');
     writeFileSync(join(directory, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -63,7 +64,7 @@ if (packRelease) {
 
     const main = join(staging, 'main');
     mkdirSync(main);
-    const files = (pkg.files as string[]).filter((file) => file !== '*.node');
+    const files = pkg.files.filter((file) => file !== '*.node');
     for (const file of files) {
       if (existsSync(join(root, file))) cpSync(join(root, file), join(main, file), { recursive: true });
     }

@@ -1,2 +1,38 @@
-/target
+# Rust
+target/
+
+# Node.js
+node_modules/
+*.tsbuildinfo
+/packages/npm/dist/
+/packages/npm/release-packages/
+/packages/npm/native.js
+/packages/npm/native.d.ts
+/packages/npm/*.node
+/packages/npm/*.tgz
+
+# Python
+.venv/
 __pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+*.whl
+/python-dist/
+/packages/python/dist/
+/packages/python/build/
+/packages/python/**/*.so
+/packages/python/**/*.pyd
+
+# 本地配置、日志和系统文件
+.env
+.env.*
+!.env.example
+!.env.template
+*.log
+qqbot.log.*
+.DS_Store
+Thumbs.db
