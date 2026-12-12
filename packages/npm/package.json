@@ -43,7 +43,7 @@
 		"url": "git+https://github.com/Lovely-02/qqbot-sdk-rs.git",
 		"directory": "packages/npm"
 	},
-	"homepage": "https://github.com/Lovely-02/qqbot-sdk-rs/tree/main/packages/npm#readme",
+	"homepage": "https://lovely-02.github.io/qqbot-sdk-rs/node/",
 	"bugs": {
 		"url": "https://github.com/Lovely-02/qqbot-sdk-rs/issues"
 	},

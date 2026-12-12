@@ -1,5 +1,7 @@
 # Changelog
 
+🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
+
 ## [0.6.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.5.1...qqbot-sdk-rs-v0.6.0) (2026-12-10)
 
 

@@ -1,44 +1,39 @@
-# 🌸 qqbot-sdk-rs · QQ 机器人小助手
+<div align="center">
 
-> **项目总览** · 小助手报到！用 Rust、Node.js 或 Python 接入 QQ 机器人，收发消息、订阅事件，也能管理群聊和频道。
+<a href="https://lovely-02.github.io/qqbot-sdk-rs/"><img src="https://lovely-02.github.io/qqbot-sdk-rs/mascot.webp" width="148" alt="抱着信封的 QQBot 猫耳小助手"></a>
 
-**[在线开发文档](https://lovely-02.github.io/qqbot-sdk-rs/)**
+# 🌸 QQBot SDK
 
-## ✨ 随身技能包
+**给你的小助手发一句 `@机器人 /ping`，等它回一句 `pong`！**
 
-- 💌 **消息收发** · 单聊、群聊、频道消息，支持 Markdown、富媒体和图文卡片。
-- 🌙 **事件处理** · WebSocket、Webhook、事件订阅与自动回复。
-- 🧰 **管理接口** · 用户资料、群成员、频道、菜单与指令面板。
-- 🍵 **运行支持** · Token 缓存、本地限频、日志与统一错误处理。
+[📖 在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [💬 消息段](https://lovely-02.github.io/qqbot-sdk-rs/reference/segments.html) · [🔔 事件](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html) · [🗂️ HTTP API](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html)
 
-## 🪄 快速上手
+[![crates.io](https://img.shields.io/crates/v/qqbot-sdk-rs.svg?color=e46b86)](https://crates.io/crates/qqbot-sdk-rs)
+[![npm](https://img.shields.io/npm/v/qqbot-sdk-js?color=46a486)](https://www.npmjs.com/package/qqbot-sdk-js)
+[![PyPI](https://img.shields.io/pypi/v/qqbot-sdk-python.svg?color=8372d7)](https://pypi.org/project/qqbot-sdk-python/)
+[![MIT](https://img.shields.io/badge/license-MIT-d668a0.svg)](LICENSE)
 
-### 📦 准备工作
+</div>
 
-在[平台与权限指南](https://lovely-02.github.io/qqbot-sdk-rs/guide/console.html)中查看机器人凭据和权限，再按语言指南安装 SDK 并运行示例。
+用 Rust、Node.js 或 Python 开发 QQ 机器人。三端共享 Rust 核心，支持 WebSocket 和 Webhook，可以收发群聊、单聊、频道消息，处理按钮互动和管理成员。
 
-### 💌 使用指南
+## 💌 让小助手上线
 
-| 小伙伴 | 包名 | 文档入口 |
+先在 [QQ 开放平台准备测试环境](https://lovely-02.github.io/qqbot-sdk-rs/guide/console.html)，再选一门语言。想跑通完整流程，直接打开对应的 `/ping` 项目。
+
+| 语言 | 安装与环境 | 第一个机器人 |
 | --- | --- | --- |
-| 🦀 Rust | `qqbot-sdk-rs` | [Rust 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/rust/) |
-| 🍡 Node.js | `qqbot-sdk-js` | [Node.js 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/node/) |
-| 🐍 Python | `qqbot-sdk-python` | [Python 开发指南](https://lovely-02.github.io/qqbot-sdk-rs/python/) |
-| 💎 共享核心 | `qqbot-sdk-core` | [共享核心说明](packages/core/README.md) |
+| 🦀 Rust 1.88+ | [qqbot-sdk-rs · Cargo](https://lovely-02.github.io/qqbot-sdk-rs/rust/) | [用 Tokio 监听群消息](https://lovely-02.github.io/qqbot-sdk-rs/rust/project.html) |
+| 🍡 Node.js 22+ | [qqbot-sdk-js · npm](https://lovely-02.github.io/qqbot-sdk-rs/node/) | [用 TypeScript 写指令](https://lovely-02.github.io/qqbot-sdk-rs/node/project.html) |
+| 🐍 Python 3.10+ | [qqbot-sdk-python · PyPI](https://lovely-02.github.io/qqbot-sdk-rs/python/) | [用 asyncio 处理回复](https://lovely-02.github.io/qqbot-sdk-rs/python/project.html) |
 
-## 📚 开发者书架
+## 🎀 接下来想做什么？
 
-[![crates.io](https://img.shields.io/crates/v/qqbot-sdk-rs.svg)](https://crates.io/crates/qqbot-sdk-rs)
-[![npm](https://img.shields.io/npm/v/qqbot-sdk-js)](https://www.npmjs.com/package/qqbot-sdk-js)
-[![PyPI](https://img.shields.io/pypi/v/qqbot-sdk-python.svg)](https://pypi.org/project/qqbot-sdk-python/)
-[![docs.rs](https://docs.rs/qqbot-sdk-rs/badge.svg)](https://docs.rs/qqbot-sdk-rs)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+- **发一张图**　[上传图片、语音和视频](https://lovely-02.github.io/qqbot-sdk-rs/guide/media.html) · [组合 Markdown 和按钮](https://lovely-02.github.io/qqbot-sdk-rs/guide/message-controls.html)
+- **接收互动**　[选择事件与 Intents](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html) · [处理按钮点击](https://lovely-02.github.io/qqbot-sdk-rs/events/interaction.html)
+- **管理社群**　[群聊和频道管理](https://lovely-02.github.io/qqbot-sdk-rs/guide/management.html) · [菜单与指令面板](https://lovely-02.github.io/qqbot-sdk-rs/api/panels.html)
+- **部署服务**　[配置连接](https://lovely-02.github.io/qqbot-sdk-rs/guide/configuration.html) · [接入 Webhook](https://lovely-02.github.io/qqbot-sdk-rs/guide/webhook.html) · [运行与排错](https://lovely-02.github.io/qqbot-sdk-rs/guide/operations.html)
 
-在线文档还提供[配置指南](https://lovely-02.github.io/qqbot-sdk-rs/guide/configuration.html)、[API 参考](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html)和[事件参考](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html)。
+## 🛠️ 一起开发
 
-协议和类型可查 [QQ 机器人官方文档](https://bot.q.qq.com/wiki/develop/api-v2/) 与 [Rust API 文档](https://docs.rs/qqbot-sdk-rs)。
-
-
-## 🍀 许可证
-
-[MIT](LICENSE)
+[共享核心与代码入口](packages/core/README.md) · [从源码构建](https://lovely-02.github.io/qqbot-sdk-rs/guide/operations.html#维护者从源码构建) · [Rust 类型文档](https://docs.rs/qqbot-sdk-rs) · [版本记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
