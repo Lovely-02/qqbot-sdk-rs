@@ -2,6 +2,24 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.6.1](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.0...qqbot-sdk-rs-v0.6.1) (2026-12-12)
+
+
+### ⚡ 性能优化
+
+* 优化请求限频、消息上传与三端事件分发 ([e0d716c](https://github.com/Lovely-02/qqbot-sdk-rs/commit/e0d716cb5bff25e2b3dc75a90db1dee933b2d754))
+
+
+### 📝 文档
+
+* 整理三端 SDK 使用说明并统一在线文档入口 ([c93e473](https://github.com/Lovely-02/qqbot-sdk-rs/commit/c93e4730997e9e63894be6a7ec9cafd92b38b856))
+* 更新 README 在线文档入口 ([401810f](https://github.com/Lovely-02/qqbot-sdk-rs/commit/401810f3b15bebf2a52c17416b2f590b9410ca99))
+
+
+### 🤖 CI/CD 配置
+
+* 修复 npm 可信发布并升级发布工作流 ([8ff7a9c](https://github.com/Lovely-02/qqbot-sdk-rs/commit/8ff7a9cc17174124561bcaf7586390df995f4708))
+
 ## [0.6.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.5.1...qqbot-sdk-rs-v0.6.0) (2026-12-10)
 
 
