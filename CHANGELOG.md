@@ -2,6 +2,13 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.6.2](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.1...qqbot-sdk-rs-v0.6.2) (2026-12-15)
+
+
+### ⚡ 性能优化
+
+* 三端支持群公告分页、群主标识和机器人群内权限事件 ([076cbcd](https://github.com/Lovely-02/qqbot-sdk-rs/commit/076cbcdf0c9583e89a3c153fe1b97928a5796d54))
+
 ## [0.6.1](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.0...qqbot-sdk-rs-v0.6.1) (2026-12-12)
 
 
