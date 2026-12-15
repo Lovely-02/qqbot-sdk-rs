@@ -50,6 +50,8 @@ SDK 会按顺序拼接文本，不自动添加空格。示例把空格放在问�
 
 ::: tip 🐾 想在群里点名？
 群聊提及单个用户要把 `<qqbot-at-user id="成员OpenID" />` 放进一段 Markdown 正文，使用当前群成员的 OpenID。`at_user` 生成的是文本，不能与 Markdown 拼成一条群聊消息。详见[富文本与按钮](/guide/message-controls)。
+
+群聊 @ 全体成员前，请确认机器人是管理员，且群主已授予 [`at_all_members` 权限](/api/groups#bot-state)。文本消息可用 `group_at_all()`，Markdown 正文用 `<qqbot-at-everyone />`。按[平台规则](https://bot.q.qq.com/wiki/develop/api-v2/changelog.html)，每个群每天最多发送一次。
 :::
 
 ## 区分引用与被动回复

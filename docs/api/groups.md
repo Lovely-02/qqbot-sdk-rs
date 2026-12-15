@@ -10,10 +10,17 @@ outline: 2
 | --- | --- | --- |
 | `bot.api().groups()` | `bot.api.groups` | `bot.api.groups` |
 
+::: tip 版本与接口权限
+[2026 年 12 月 11 日的更新](https://bot.q.qq.com/wiki/develop/api-v2/changelog.html)增加了群公告、群主标识和管理员权限。已发布的 SDK 0.6.1 尚未包含这些新方法和类型，使用前请升级到包含它们的版本或[从源码构建](/guide/operations#维护者从源码构建)。
+
+群资料、群公告和机器人群内状态接口仅向白名单机器人开放。遇到 `11253` 时，请先向平台申请对应接口权限。
+:::
+
 ## 选择分页方式
 
 | 想查什么 | URL 查询参数 | GET 请求体 |
 | --- | --- | --- |
+| 群公告和入群须知 | [公告分页](#announcements-page) | [自定义请求体](#announcements-request) |
 | 群成员 | [成员分页](#members-page) | [自定义请求体](#members-request) |
 | 加群申请 | [申请分页](#join-request-list-page) | [自定义请求体](#join-request-list-request) |
 | 成员黑名单 | [黑名单分页](#member-blacklist-page) | [自定义请求体](#member-blacklist-request) |
@@ -49,27 +56,69 @@ page = await bot.api.groups.members_page(group_openid)
 
 [三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
-[群资料与成员](#群资料与成员) · [聊天限制与黑名单](#聊天限制与黑名单) · [加群申请](#加群申请) · [入群审批策略](#入群审批策略) · [群文件上传](#群文件上传)
+[群公告与入群须知](#群公告与入群须知) · [群资料与成员](#群资料与成员) · [聊天限制与黑名单](#聊天限制与黑名单) · [加群申请](#加群申请) · [入群审批策略](#入群审批策略) · [群文件上传](#群文件上传)
+
+## 群公告与入群须知
+
+[查询群公告列表](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_announces.get.html)使用 `GET /v2/groups/{group_openid}/announces`，每秒最多 30 次。下面三种调用都返回一页数据。也可以直接从[群对象查询和翻页](/guide/management#查看群公告与入群须知)。
+
+| 字段 | 含义 |
+| --- | --- |
+| `announces` | 本页记录。入群须知只在首页首项出现，其余公告按发布时间倒序排列 |
+| `next_cursor` | 原样传给下一页的 `cursor`。空字符串表示结束 |
+| `announces[].type` | `instruction` 是入群须知，`announcement` 是公告。Rust 读 `item.r#type` |
+| `content`、`images` | 每条记录的正文和图片 URL 列表 |
+| `publisher_openid`、`publisher_name`、`publish_time` | 发布人的 OpenID、昵称和 RFC 3339 格式的发布时间 |
+| `pinned`、`read_count` | 是否置顶、已读人数。入群须知分别为 `false` 和 `0` |
+
+### `announcements`
+
+获取首页，平台默认每页 10 条。
+
+- Rust · `announcements(group_openid: &str) -> Result<GroupAnnouncementPage>`。
+- Node.js · `announcements(group_openid: string): Promise<GroupAnnouncementPageFields>`。
+- Python · `announcements(group_openid: str) -> GroupAnnouncementPageFields`。
+
+### `announcements_page`
+
+按官方请求示例把分页参数放在 URL 中。首页可省略游标，Rust 传 `None`。指定每页数量时，SDK 接受 1 到 50。
+
+- Rust · `announcements_page(group_openid: &str, cursor: Option<&str>, limit: Option<u16>) -> Result<GroupAnnouncementPage>`。
+- Node.js · `announcementsPage(group_openid: string, cursor?: string | null, limit?: number | null): Promise<GroupAnnouncementPageFields>`。
+- Python · `announcements_page(group_openid: str, cursor: str | None = None, limit: int | None = None) -> GroupAnnouncementPageFields`。
+
+### `announcements_request`
+
+将 `cursor` 和 `limit` 原样放在 GET 请求体中。如果中间代理会忽略 GET 请求体，请使用 [URL 查询参数](#announcements-page)。
+
+- Rust · `announcements_request(group_openid: &str, body: &Value) -> Result<GroupAnnouncementPage>`。
+- Node.js · `announcementsRequest(group_openid: string, body: Record<string, unknown>): Promise<GroupAnnouncementPageFields>`。
+- Python · `announcements_request(group_openid: str, body: dict[str, Any]) -> GroupAnnouncementPageFields`。
 
 ## 群资料与成员
 
 ### `get`
 
-获取群信息。
+[获取群基本信息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_info.get.html)。平台按 AppID 限制为每秒 30 次，SDK 的[本地总额度](/guide/configuration)仍然生效。
 
 - Rust · `get(openid: &str) -> Result<Group>`。
 - Node.js · `get(openid: string): Promise<GroupFields>`。
 - Python · `get(openid: str) -> GroupFields`。
-- 返回 · 群对象。
+- 返回 · 群名称、简介、分类、标签、人数等。群主标识是 `owner_openid`，如有跨应用标识还会返回 `owner_union_openid`。`union_group_openid` 标识群本身。
 
 ### `bot_state`
 
-获取机器人在群内的状态。
+[查询机器人群内状态](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_bot_state.get.html)，每分钟最多 30 次。需要持续跟踪变化时，订阅[机器人状态与权限事件](/events/group#机器人状态与权限)。
 
 - Rust · `bot_state(group_openid: &str) -> Result<Value>`。
-- Node.js · `botState(group_openid: string): Promise<any>`。
-- Python · `bot_state(group_openid: str) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
+- Node.js · `botState(group_openid: string): Promise<GroupBotStateFields>`。
+- Python · `bot_state(group_openid: str) -> GroupBotStateFields`。
+
+Rust 的分组方法保留原始 JSON。调用 `bot.group(group_openid).bot_state().await?` 可直接取得 `GroupBotState`。Node.js 和 Python 的群对象也提供 `botState()` 和 `bot_state()`。
+
+用 `member_openid`、`joined_at` 和 `member_role` 查看机器人身份、入群时间和角色。`allow_proactive_msg` 是主动消息开关，`recv_msg_setting` 可以是 `all`、`only_mention` 或 `mention_and_context`。
+
+`admin_permissions` 中每项的 `permission` 对应移除成员（`remove_member`）、撤回他人消息（`recall_others_message`）或 @ 全体成员（`at_all_members`）。按权限名查找，检查 `group_authorized` 是否为 `true`。缺少数据时不要推断已授权。
 
 ### `member`
 

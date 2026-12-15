@@ -64,7 +64,7 @@ sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id
 
 ### `reply_c2c`
 
-回复单聊事件，要求携带 `msg_id` 或 `event_id`。
+回复单聊事件时携带 `msg_id` 或 `event_id`。还可以[私聊回复群消息的发送者](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)。双方须为好友，目标用原发送者的 `user_openid`，`msg_id` 用群消息的 `data.id`，次数与[群内回复](#reply-group)共享。
 
 - Rust · `reply_c2c(user_openid: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
 - Node.js · `replyC2c(user_openid: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
@@ -82,7 +82,7 @@ sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id
 
 ### `reply_group`
 
-回复群事件，要求携带 `msg_id` 或 `event_id`。
+回复群事件时携带 `msg_id` 或 `event_id`。按[群消息规则](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)，每条群消息在 60 分钟内最多回复 5 次。机器人账号的管理员是该群群主或管理员时，上限提高到 50 次。向原发送者私聊回复也占用这个额度。
 
 - Rust · `reply_group(group_openid: &str, message: impl Into<Sendable>, msg_id: Option<&str>, event_id: Option<&str>) -> Result<Message>`。
 - Node.js · `replyGroup(group_openid: string, message: Message, msg_id?: string | null, event_id?: string | null): Promise<MessageFields>`。
@@ -142,7 +142,9 @@ sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id
 
 ### `delete_group`
 
-撤回群中的一条消息（若机器人权限和平台能力允许）。
+在发送后 2 分钟内[撤回群消息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html)。普通成员身份的机器人只能撤回自己的消息。机器人是群管理员且有 [`recall_others_message` 权限](/api/groups#bot-state)时，也能用群消息事件的 `data.id` 撤回普通成员的消息。
+
+如果平台返回 `40064009`，说明其他成员已撤回这条消息。`40064010` 表示本机器人已撤回。两种情况都无需重试。Rust 读取 `SdkError::Api` 的 `code`，Node.js 读取 `error.apiCode`，Python 读取 `ApiError.code`。
 
 - Rust · `delete_group(group_openid: &str, message_id: &str) -> Result<()>`。
 - Node.js · `deleteGroup(group_openid: string, message_id: string): Promise<void>`。

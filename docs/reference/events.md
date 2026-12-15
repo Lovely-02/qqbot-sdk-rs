@@ -12,6 +12,10 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 | --- | --- | --- |
 | 只收到群里的 @ | `GROUP_AT_MESSAGE_CREATE` | [群聊](/events/group) |
 | 群里的 @ 和普通消息 | `message.group` | [群聊权限](/events/group) |
+| 机器人能否主动发消息 | `notice.group.bot.proactive` | [主动消息开关](/events/group#机器人状态与权限) |
+| 机器人能收到哪些群消息 | `notice.group.bot.scope` | [接收范围](/events/group#机器人状态与权限) |
+| 机器人被设为或取消管理员 | `notice.group.admin` | [角色与权限快照](/events/group#机器人状态与权限) |
+| 机器人有哪些管理权限发生变化 | `notice.group.bot.permission` | [逐项处理变更](/events/group#处理管理员权限变更) |
 | 好友发来的消息 | `message.private.friend` | [好友单聊](/events/single) |
 | 子频道里的 @ | `message.guild.at` | [公域与私域](/events/channel) |
 | 从频道发起的私信 | `message.private.guild` | [频道私信](/events/direct) |
@@ -32,8 +36,8 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 | `GUILD_MESSAGES` | 9 | 私域频道消息 |
 | `GUILD_MESSAGE_REACTIONS` | 10 | 频道表情回应 |
 | `DIRECT_MESSAGE` | 12 | 频道私信 |
-| `GROUP_MEMBER_EVENT` | 24 | 群成员和入群申请 |
-| `GROUP_AND_C2C_EVENT` | 25 | 群聊与单聊 |
+| `GROUP_MEMBER_EVENT` | 24 | 群成员加入、退出和入群申请 |
+| `GROUP_AND_C2C_EVENT` | 25 | 群聊与单聊、机器人在群里的状态、角色与权限变更 |
 | `INTERACTION` | 26 | 按钮及指令互动 |
 | `MESSAGE_AUDIT` | 27 | 消息审核结果 |
 | `FORUMS_EVENT` | 28 | 私域论坛 |
@@ -66,6 +70,10 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 | `GROUP_MEMBER_REMOVE` | `notice.group.decrease` |
 | `GROUP_ADD_ROBOT` | `notice.group.bot.add` |
 | `GROUP_DEL_ROBOT` | `notice.group.bot.remove` |
+| `GROUP_BOT_PROACTIVE_MSG_CHANGE` | `notice.group.bot.proactive` |
+| `GROUP_BOT_RECV_SCOPE_CHANGE` | `notice.group.bot.scope` |
+| `GROUP_MEMBER_ROLE_CHANGE` | `notice.group.admin` |
+| `GROUP_BOT_PERMISSION_CHANGE` | `notice.group.bot.permission` |
 | `GROUP_MSG_RECEIVE` | `notice.group.message.receive` |
 | `GROUP_MSG_REJECT` | `notice.group.message.reject` |
 | `GROUP_JOIN_REQUEST` | `request.group.add` |

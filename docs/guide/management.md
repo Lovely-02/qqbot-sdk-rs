@@ -34,6 +34,96 @@ first_page = await bot.api.groups.members_page(group_openid)
 
 第一次请求省略游标，Rust 传 `None`。如果响应提供下一页游标，把它传给下一次请求。没有后续页时结束。入群申请、黑名单和审批策略都在[群聊 API](/api/groups)里。
 
+## 查看群公告与入群须知
+
+每次 `list` 只取一页，拿到空的 `next_cursor` 就结束。首页第一项可能是入群须知，展示最新公告时请按 `type` 区分。接口需要[平台白名单权限](/api/groups#群公告与入群须知)。
+
+::: code-group
+
+~~~rust [Rust]
+let group = bot.group(group_openid);
+let mut cursor = String::new();
+loop {
+    let page = group.announcement().list(Some(&cursor), Some(20)).await?;
+    for item in page.announces {
+        let label = if item.r#type == "instruction" { "须知" } else { "公告" };
+        println!("{label} · {}", item.content);
+    }
+    cursor = page.next_cursor;
+    if cursor.is_empty() {
+        break;
+    }
+}
+~~~
+
+~~~js [Node.js]
+const group = bot.group(groupOpenid);
+let cursor = '';
+do {
+  const page = await group.announcement.list(cursor, 20);
+  for (const item of page.announces) {
+    const label = item.type === 'instruction' ? '须知' : '公告';
+    console.log(label, item.content);
+  }
+  cursor = page.next_cursor;
+} while (cursor);
+~~~
+
+~~~python [Python]
+group = bot.group(group_openid)
+cursor = ""
+while True:
+    page = await group.announcement.list(cursor, limit=20)
+    for item in page["announces"]:
+        label = "须知" if item["type"] == "instruction" else "公告"
+        print(label, item["content"])
+    cursor = page["next_cursor"]
+    if not cursor:
+        break
+~~~
+
+:::
+
+只取首页时，Rust 可以用 `group.announcement().list(None, None).await?`，Node.js 和 Python 用 `await group.announcement.list()`。公告多时请按[本地每秒额度](/guide/configuration)控制翻页速度。
+
+## 确认机器人能否移除成员
+
+先查[群内状态](/api/groups#bot-state)，确认机器人是管理员，且群主已经授权 `remove_member`。以下示例只检查权限。
+
+::: code-group
+
+~~~rust [Rust]
+let state = bot.group(group_openid).bot_state().await?;
+let can_remove = state.member_role.as_deref() == Some("admin")
+    && state.admin_permissions.iter().any(|item| {
+        item.permission.as_deref() == Some("remove_member")
+            && item.group_authorized == Some(true)
+    });
+println!("允许移除成员 · {can_remove}");
+~~~
+
+~~~js [Node.js]
+const state = await bot.group(groupOpenid).botState();
+const canRemove = state.member_role === 'admin' &&
+  (state.admin_permissions ?? []).some(item =>
+    item.permission === 'remove_member' && item.group_authorized === true
+  );
+console.log('允许移除成员', canRemove);
+~~~
+
+~~~python [Python]
+state = await bot.group(group_openid).bot_state()
+can_remove = state.get("member_role") == "admin" and any(
+    item.get("permission") == "remove_member" and item.get("group_authorized") is True
+    for item in state.get("admin_permissions", [])
+)
+print("允许移除成员", can_remove)
+~~~
+
+:::
+
+如果缓存了结果，请同时监听[角色和管理员权限变更](/events/group#机器人状态与权限)。角色变更时可能附带完整列表，单独调整权限时只会下发变动项。实际操作以平台响应为准。
+
 ## 频道、子频道和权限
 
 `guild` 是整个频道，`channel` 是其中的子频道。先用 `guild_id` 列出子频道，从结果中选出要检查的 `channel_id`。查询成员权限还要用该频道的成员 ID。

@@ -15,6 +15,7 @@
 | --- | --- |
 | `auth` 或 HTTP 401 | 核对[环境变量](/guide/#领取机器人凭据)与应用身份。复用 Bot 实例，让它缓存访问凭证 |
 | HTTP 403 或业务错误 | 核对[测试范围](/guide/console)、接口授权、频道角色与目标 OpenID。记录业务错误码和 trace ID |
+| 查群资料、公告或群内状态返回 `11253` | 核对[群管理接口白名单](/api/groups)，群主授予的群内管理权限与平台的接口权限分别生效 |
 | 网关已连接，收不到群聊 @ | 检查 `GROUP_AND_C2C_EVENT`、`GROUP_AT_MESSAGE_CREATE` 和测试群权限，再从 QQ 列表点选机器人 |
 | 收不到频道消息 | 公域用 `PUBLIC_GUILD_MESSAGES` 和 `message.guild.at`，私域用 `GUILD_MESSAGES` 和 `message.guild.normal`。详见[频道事件](/events/channel) |
 | `invalid_signature` | 核对应用、两个签名请求头和未经重新编码的[原始请求体](/guide/webhook) |
@@ -32,7 +33,7 @@
 | 语言 | 怎样取错误信息 | 日志生命周期 |
 | --- | --- | --- |
 | Rust | `SdkError::kind()`，`SdkError::Api` 提供 `status`、`code`、`trace_id`、`data` | `let _guard = SakuraLogger::init()?;`，保留到程序退出 |
-| Node.js | `error.kind`，API 错误提供 `status`、`code`、`traceId`、`data` | `const guard = initLogging()`，退出时 `guard.close()` |
+| Node.js | `error.kind`，API 错误提供 `status`、`apiCode`、`traceId`、`data` | `const guard = initLogging()`，退出时 `guard.close()` |
 | Python | 捕获 `BotError` 并读取 `error.kind`，`ApiError` 提供 `status`、`code`、`trace_id`、`data` | `guard = init_logging()`，退出时 `guard.close()` |
 
 反馈问题时附上 SDK 版本、事件名、分片号、错误分类、HTTP 状态、平台错误码和 trace ID。请遮掉凭据、用户标识和消息正文。Node.js 的部分 64 位整数是 `bigint`，写 JSON 日志前可先转为十进制字符串。
@@ -61,14 +62,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 
 ### 构建 Node.js 绑定
 
-先编译原生模块和 TypeScript，再执行类型检查与路由测试。调试时使用 `build:debug`，需要优化版本时换成 `npm run build`。
+先编译原生模块和 TypeScript，再执行类型检查、路由和群管理接口测试。调试时使用 `build:debug`，需要优化版本时换成 `npm run build`。
 
 ~~~sh
 cd packages/npm
 npm ci
 npm run build:debug
 npm run typecheck
-node --test tests/event-router.test.cjs
+node --test tests/event-router.test.cjs tests/groups.test.cjs
 ~~~
 
 ### 构建 Python 绑定

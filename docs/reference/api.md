@@ -10,14 +10,14 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 
 ## 按接口分组查阅
 
-**12 个分组，138 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
+**12 个分组，141 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
 
 | 我想做什么 | API 分组 | 常用入口 |
 | --- | --- | --- |
 | 查询机器人资料或连接网关 | [`bot`](/api/bot) | [当前机器人](/api/bot#me) · [分片配额](/api/bot#gateway-bot) |
 | 发消息、回复或撤回 | [`messages`](/api/messages) | [选择会话](/api/messages#按会话选方法) · [上传附件](/api/messages#上传富媒体) |
 | 查询好友、逐段输出回答 | [`users`](/api/users) | [好友资料](/api/users#get) · [流式回复](/api/users#send-stream) |
-| 管理群聊和入群申请 | [`groups`](/api/groups) | [成员分页](/api/groups#members-page) · [入群审批](/api/groups#approve-join-request) |
+| 管理群聊和入群申请 | [`groups`](/api/groups) | [公告与须知](/api/groups#announcements-page) · [管理权限](/api/groups#bot-state) · [成员分页](/api/groups#members-page) · [入群审批](/api/groups#approve-join-request) |
 | 管理频道、角色和成员 | [`guilds`](/api/guilds) | [角色列表](/api/guilds#roles) · [频道成员](/api/guilds#members-page) |
 | 管理子频道内容和权限 | [`channels`](/api/channels) | [精华消息](/api/channels#list-pins) · [成员权限](/api/channels#member-permissions) |
 | 确认按钮或指令互动 | [`interactions`](/api/interactions) | [确认请求](/api/interactions#respond) · [解析事件](/events/interaction) |
@@ -103,7 +103,7 @@ print(image["url"])
 - **Python** 用 `await bot.api.分组.方法()`，方法名采用 `snake_case`。
 - **请求体** 保留 QQ 平台字段名。接收 `body` 时，Rust 常用 `serde_json::Value`，Node.js 用对象，Python 用字典。具体类型以各方法的签名为准。
 
-请求和返回类型见 [Rust API 文档](https://docs.rs/qqbot-sdk-rs/0.6.0/qqbot_sdk_rs/)、[Node.js BotApi 声明](https://github.com/Lovely-02/qqbot-sdk-rs/blob/qqbot-sdk-rs-v0.6.0/packages/npm/src/api.ts) 和 [Python API 定义](https://github.com/Lovely-02/qqbot-sdk-rs/blob/qqbot-sdk-rs-v0.6.0/packages/python/python/qqbot_sdk_python/api.py)。平台接口字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
+请求和返回类型见 [Rust API 源码](https://github.com/Lovely-02/qqbot-sdk-rs/tree/main/packages/core/src/api)、[Node.js BotApi 声明](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/packages/npm/src/api.ts) 和 [Python API 定义](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/packages/python/python/qqbot_sdk_python/api.py)。平台接口字段和权限见 [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)。
 
 <ReferenceFilter label="筛选 API 方法" placeholder="输入分组或方法，如 replyGroup">
 
@@ -166,6 +166,9 @@ print(image["url"])
 | Rust | Node.js | Python |
 | --- | --- | --- |
 | [`get`](/api/groups#get) | [`get`](/api/groups#get) | [`get`](/api/groups#get) |
+| [`announcements`](/api/groups#announcements) | [`announcements`](/api/groups#announcements) | [`announcements`](/api/groups#announcements) |
+| [`announcements_page`](/api/groups#announcements-page) | [`announcementsPage`](/api/groups#announcements-page) | [`announcements_page`](/api/groups#announcements-page) |
+| [`announcements_request`](/api/groups#announcements-request) | [`announcementsRequest`](/api/groups#announcements-request) | [`announcements_request`](/api/groups#announcements-request) |
 | [`bot_state`](/api/groups#bot-state) | [`botState`](/api/groups#bot-state) | [`bot_state`](/api/groups#bot-state) |
 | [`upload_file`](/api/groups#upload-file) | [`uploadFile`](/api/groups#upload-file) | [`upload_file`](/api/groups#upload-file) |
 | [`members`](/api/groups#members) | [`members`](/api/groups#members) | [`members`](/api/groups#members) |

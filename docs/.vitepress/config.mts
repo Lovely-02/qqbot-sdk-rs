@@ -38,7 +38,7 @@ const messageGuides = {
 const eventGuides = {
   text: '🔔 事件专题',
   items: [
-    { text: '群聊消息', link: '/events/group' },
+    { text: '群聊消息与权限', link: '/events/group' },
     { text: '好友单聊', link: '/events/single' },
     { text: '频道消息', link: '/events/channel' },
     { text: '频道私信', link: '/events/direct' },
