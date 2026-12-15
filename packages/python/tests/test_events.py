@@ -16,6 +16,29 @@ class EventRouterTests(IsolatedAsyncioTestCase):
         self.assertIs(get_type_hints(EventRouter.dispatch)["bot"], Bot)
         self.assertIs(get_type_hints(EventTargets.guild)["return"], Guild)
 
+    async def test_group_bot_settings_and_permission_notifications(self):
+        seen = []
+
+        async def on_change(event):
+            self.assertEqual((await event.context.group()).id, "g")
+            seen.append(event.data)
+
+        changes = [
+            ("GroupBotProactiveMsgChange", "GROUP_BOT_PROACTIVE_MSG_CHANGE", {"allow_proactive_msg": False}),
+            ("GroupBotRecvScopeChange", "GROUP_BOT_RECV_SCOPE_CHANGE", {"recv_msg_setting": "all"}),
+            ("GroupBotPermissionChange", "GROUP_BOT_PERMISSION_CHANGE", {"changes": [
+                {"permission": "remove_member", "enabled": True},
+                {"permission": "at_all_members", "enabled": False},
+            ]}),
+        ]
+        self.bot.on("notice.group.bot", lambda event: seen.append(event["name"]))
+        for kind, name, fields in changes:
+            self.bot.event_router.on_model(kind, on_change)
+            data = {"group_openid": "g", "bot_openid": "bot", **fields}
+            await self.bot.dispatch({"name": name, "data": data})
+            self.assertEqual(seen, [data, name])
+            seen.clear()
+
     async def test_model_raw_and_named_order_across_routers(self):
         seen = []
         router = EventRouter()

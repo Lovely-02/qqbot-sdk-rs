@@ -1,14 +1,23 @@
-//! 群成员、入群与订阅类强类型事件。
+//! 群成员、机器人状态与权限、入群及订阅类强类型事件。
 
 use super::{Event, EventContext};
 use crate::{
     entities::{GroupHandle, GroupMemberHandle, UserHandle},
     error::{Result, SdkError},
-    models::Message,
+    models::{BotPermissionItem, Message},
     segment::Sendable,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+fn event_group(context: Option<&EventContext>, group_openid: Option<&str>) -> Result<GroupHandle> {
+    let id =
+        group_openid.ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
+    let context =
+        context.ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+    Ok(context.client().group(id))
+}
+
 /// 群成员加入事件。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GroupMemberAdd {
@@ -191,15 +200,7 @@ impl GroupAddRobot {
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
     pub fn group(&self) -> Result<GroupHandle> {
-        let id = self
-            .group_openid
-            .clone()
-            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
-        Ok(context.client().group(id))
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
     }
 
     /// 使用事件 ID 发送机器人入群欢迎消息。
@@ -252,15 +253,171 @@ impl GroupDelRobot {
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
     pub fn group(&self) -> Result<GroupHandle> {
-        let id = self
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
+    }
+}
+
+/// 群主或管理员调整机器人主动消息开关。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GroupBotProactiveMsgChange {
+    pub timestamp: Option<i64>,
+    pub group_openid: Option<String>,
+    pub bot_openid: Option<String>,
+    pub op_member_openid: Option<String>,
+    pub allow_proactive_msg: Option<bool>,
+    pub previous_allow_proactive_msg: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Value,
+    #[serde(skip)]
+    context: Option<EventContext>,
+}
+
+impl Event for GroupBotProactiveMsgChange {
+    const NAME: &'static str = "GROUP_BOT_PROACTIVE_MSG_CHANGE";
+
+    fn attach_context(&mut self, context: EventContext) {
+        self.context = Some(context);
+    }
+}
+
+impl GroupBotProactiveMsgChange {
+    /// 返回发生变更的群会话。
+    ///
+    /// # 错误
+    /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
+    pub fn group(&self) -> Result<GroupHandle> {
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
+    }
+}
+
+/// 机器人在群内接收消息的范围变更。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GroupBotRecvScopeChange {
+    pub timestamp: Option<i64>,
+    pub group_openid: Option<String>,
+    pub bot_openid: Option<String>,
+    pub op_member_openid: Option<String>,
+    /// 变更后的范围，当前取值为 `all`、`only_mention` 或 `mention_and_context`。
+    pub recv_msg_setting: Option<String>,
+    pub previous_recv_msg_setting: Option<String>,
+    #[serde(flatten)]
+    pub extra: Value,
+    #[serde(skip)]
+    context: Option<EventContext>,
+}
+
+impl Event for GroupBotRecvScopeChange {
+    const NAME: &'static str = "GROUP_BOT_RECV_SCOPE_CHANGE";
+
+    fn attach_context(&mut self, context: EventContext) {
+        self.context = Some(context);
+    }
+}
+
+impl GroupBotRecvScopeChange {
+    /// 返回发生变更的群会话。
+    ///
+    /// # 错误
+    /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
+    pub fn group(&self) -> Result<GroupHandle> {
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
+    }
+}
+
+/// 机器人在群内的成员角色变更。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GroupMemberRoleChange {
+    pub timestamp: Option<i64>,
+    pub group_openid: Option<String>,
+    pub member_openid: Option<String>,
+    pub op_member_openid: Option<String>,
+    /// 变更后的角色，当前取值为 `member`、`admin` 或 `owner`。
+    pub member_role: Option<String>,
+    pub previous_member_role: Option<String>,
+    /// 设为管理员时的权限快照，平台查询失败时可能为空。
+    pub admin_permissions: Option<Vec<BotPermissionItem>>,
+    #[serde(flatten)]
+    pub extra: Value,
+    #[serde(skip)]
+    context: Option<EventContext>,
+}
+
+impl Event for GroupMemberRoleChange {
+    const NAME: &'static str = "GROUP_MEMBER_ROLE_CHANGE";
+
+    fn attach_context(&mut self, context: EventContext) {
+        self.context = Some(context);
+    }
+}
+
+impl GroupMemberRoleChange {
+    /// 返回发生变更的群会话。
+    ///
+    /// # 错误
+    /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
+    pub fn group(&self) -> Result<GroupHandle> {
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
+    }
+
+    /// 返回角色发生变更的成员。
+    ///
+    /// # 错误
+    /// 未绑定客户端、缺少群 ID 或成员 ID 时返回 `SdkError::InvalidInput`。
+    pub fn member(&self) -> Result<GroupMemberHandle> {
+        let group = self
             .group_openid
-            .clone()
+            .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
+        let member = self
+            .member_openid
+            .as_deref()
+            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 member_openid".into()))?;
         let context = self
             .context
             .as_ref()
             .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
-        Ok(context.client().group(id))
+        Ok(context.client().group_member(group, member))
+    }
+}
+
+/// 单项管理员权限及其变更后的开关状态。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BotPermissionChangeItem {
+    /// 与 [`BotPermissionItem`] 的权限项一致。
+    pub permission: Option<String>,
+    pub enabled: Option<bool>,
+}
+
+/// 群管理调整机器人的管理员权限，一次操作可同时变更多项。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GroupBotPermissionChange {
+    pub timestamp: Option<i64>,
+    pub group_openid: Option<String>,
+    pub bot_openid: Option<String>,
+    pub op_member_openid: Option<String>,
+    #[serde(default)]
+    pub changes: Vec<BotPermissionChangeItem>,
+    #[serde(flatten)]
+    pub extra: Value,
+    #[serde(skip)]
+    context: Option<EventContext>,
+}
+
+impl Event for GroupBotPermissionChange {
+    const NAME: &'static str = "GROUP_BOT_PERMISSION_CHANGE";
+
+    fn attach_context(&mut self, context: EventContext) {
+        self.context = Some(context);
+    }
+}
+
+impl GroupBotPermissionChange {
+    /// 返回发生变更的群会话。
+    ///
+    /// # 错误
+    /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
+    pub fn group(&self) -> Result<GroupHandle> {
+        event_group(self.context.as_ref(), self.group_openid.as_deref())
     }
 }
 

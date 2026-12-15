@@ -5,6 +5,31 @@ const { Bot, EventRouter } = require('..');
 const createBot = () => new Bot({ appId: 'test', appSecret: 'test' });
 const message = { id: null, name: 'MESSAGE_CREATE', sequence: null, data: {} };
 
+test('角色变更可通过 notice.group.admin 订阅，并定位发生变更的成员', async () => {
+  const bot = createBot();
+  const seen = [];
+  bot.eventRouter.onModel('GroupMemberRoleChange', async event => {
+    const group = await event.context.group();
+    const member = await event.context.member();
+    assert.equal(group.id, 'g');
+    assert.equal(member.group_openid, group.id);
+    assert.equal(member.member_openid, 'bot');
+    assert.equal(event.admin_permissions[0].group_authorized, false);
+    seen.push(event.member_role);
+  });
+  bot.on('notice.group.admin', event => seen.push(event.name));
+  await bot.dispatch({
+    ...message,
+    name: 'GROUP_MEMBER_ROLE_CHANGE',
+    data: {
+      group_openid: 'g', member_openid: 'bot', op_member_openid: 'owner',
+      previous_member_role: 'member', member_role: 'admin',
+      admin_permissions: [{ permission: 'at_all_members', group_authorized: false }],
+    },
+  });
+  assert.deepEqual(seen, ['admin', 'GROUP_MEMBER_ROLE_CHANGE']);
+});
+
 test('模型和原始处理器先执行，每个主题下独立路由优先于 Bot', async () => {
   const bot = createBot();
   const router = new EventRouter();

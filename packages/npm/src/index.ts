@@ -132,6 +132,10 @@ export interface User extends Target {
 }
 export interface Group extends Target {
   info(): ReturnType<BotApi['groups']['get']>;
+  botState(): ReturnType<BotApi['groups']['botState']>;
+  readonly announcement: {
+    list(cursor?: string | null, limit?: number | null): ReturnType<BotApi['groups']['announcementsPage']>;
+  };
   members(): ReturnType<BotApi['groups']['members']>;
   member(memberOpenid: string): ReturnType<BotApi['groups']['member']>;
 }
@@ -332,6 +336,10 @@ export class Bot {
     return {
       ...this.#target('group', id),
       info: () => api.get(id),
+      botState: () => api.botState(id),
+      announcement: {
+        list: (cursor, limit) => api.announcementsPage(id, cursor, limit),
+      },
       members: () => api.members(id),
       member: (memberOpenid) => api.member(id, memberOpenid),
     };

@@ -1,5 +1,9 @@
 use super::*;
-use crate::{BotMode, events::C2cMessageReceive};
+use crate::{
+    BotMode, C2cMessageReceive, GroupBotPermissionChange, GroupBotProactiveMsgChange,
+    GroupBotRecvScopeChange, GroupMemberRoleChange,
+};
+use serde_json::json;
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -16,6 +20,90 @@ fn message() -> EventEnvelope {
         sequence: Some(1),
         data: serde_json::json!({}),
     }
+}
+
+#[test]
+fn group_changes_route_by_alias_and_notice_topic() {
+    for (name, alias, topic) in [
+        (
+            GroupBotProactiveMsgChange::NAME,
+            "groupBotProactiveMsgChange",
+            "notice.group.bot.proactive",
+        ),
+        (
+            GroupBotRecvScopeChange::NAME,
+            "groupBotRecvScopeChange",
+            "notice.group.bot.scope",
+        ),
+        (
+            GroupMemberRoleChange::NAME,
+            "groupMemberRoleChange",
+            "notice.group.admin",
+        ),
+        (
+            GroupBotPermissionChange::NAME,
+            "groupBotPermissionChange",
+            "notice.group.bot.permission",
+        ),
+    ] {
+        let names = topics::subscription_names(name).collect::<Vec<_>>();
+        assert_eq!(&names[..4], ["event", name, alias, topic]);
+        assert!(names.ends_with(&["notice.group", "notice"]));
+        assert_ne!(event_display_name(name), "未知事件");
+    }
+}
+
+#[test]
+fn group_changes_preserve_settings_and_distinguish_snapshot_from_changes() {
+    let proactive: GroupBotProactiveMsgChange = serde_json::from_value(json!({
+        "allow_proactive_msg": false, "previous_allow_proactive_msg": true,
+        "bot_openid": "bot", "op_member_openid": "owner", "future": 1
+    }))
+    .unwrap();
+    assert_eq!(proactive.allow_proactive_msg, Some(false));
+    assert_eq!(proactive.previous_allow_proactive_msg, Some(true));
+    assert_eq!(proactive.extra["future"], 1);
+
+    let scope: GroupBotRecvScopeChange = serde_json::from_value(json!({
+        "recv_msg_setting": "mention_and_context", "previous_recv_msg_setting": "only_mention"
+    }))
+    .unwrap();
+    assert_eq!(
+        scope.recv_msg_setting.as_deref(),
+        Some("mention_and_context")
+    );
+    assert_eq!(
+        scope.previous_recv_msg_setting.as_deref(),
+        Some("only_mention")
+    );
+
+    let role: GroupMemberRoleChange = serde_json::from_value(json!({
+        "member_role": "admin", "previous_member_role": "member",
+        "admin_permissions": [{"permission": "at_all_members", "group_authorized": false}]
+    }))
+    .unwrap();
+    assert_eq!(
+        role.admin_permissions.unwrap()[0].group_authorized,
+        Some(false)
+    );
+    for data in [json!({}), json!({"admin_permissions": null})] {
+        let role: GroupMemberRoleChange = serde_json::from_value(data).unwrap();
+        assert!(role.admin_permissions.is_none());
+    }
+
+    let permissions: GroupBotPermissionChange = serde_json::from_value(json!({
+        "changes": [
+            {"permission": "at_all_members", "enabled": true},
+            {"permission": "recall_others_message", "enabled": false}
+        ]
+    }))
+    .unwrap();
+    assert_eq!(permissions.changes.len(), 2);
+    assert_eq!(
+        permissions.changes[0].permission.as_deref(),
+        Some("at_all_members")
+    );
+    assert_eq!(permissions.changes[1].enabled, Some(false));
 }
 
 #[tokio::test]

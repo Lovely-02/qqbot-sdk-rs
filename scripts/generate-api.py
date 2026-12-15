@@ -24,7 +24,7 @@ def emit(path: Path, content: str) -> None:
 
 
 response_models = (
-    "Channel", "Group", "Guild", "ImageUploadPreparation", "MaterialImage",
+    "Channel", "Group", "GroupAnnouncementPage", "GroupBotState", "Guild", "ImageUploadPreparation", "MaterialImage",
     "MaterialImagePage", "Media", "Message", "StreamMessageResponse", "User",
 )
 request_models = (
@@ -172,6 +172,8 @@ for path in sorted(core.rglob("*.rs")):
             ts_results[group, camel] = ts_result
         elif result_type == "()":
             ts_results[group, camel] = "void"
+        elif group == "groups" and name == "bot_state" and result_type == "Value":
+            ts_results[group, camel] = python_result = "GroupBotStateFields"
         elif group in {"groups", "users"} and name == "upload_prepare" and result_type == "Value":
             ts_results[group, camel] = python_result = "UploadPrepareResponseFields"
         if (group, camel) in binary_methods:

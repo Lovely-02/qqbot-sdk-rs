@@ -147,6 +147,20 @@ pub(super) struct PythonGroup;
 
 #[pymethods]
 impl PythonGroup {
+    #[getter]
+    fn announcement(slf: PyRef<'_, Self>) -> PythonGroupAnnouncement {
+        PythonGroupAnnouncement {
+            target: Arc::clone(&slf.as_super().target),
+        }
+    }
+
+    fn bot_state<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&slf.as_super().target);
+        future_response(slf.py(), async move {
+            target.client.api().groups().bot_state(&target.id).await
+        })
+    }
+
     fn info<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         let target = Arc::clone(&slf.as_super().target);
         future_response(slf.py(), async move {
@@ -165,6 +179,36 @@ impl PythonGroup {
         let target = Arc::clone(&slf.as_super().target);
         future_response(slf.py(), async move {
             target.client.group(&target.id).member(&member_openid).await
+        })
+    }
+}
+
+#[pyclass(
+    name = "GroupAnnouncement",
+    module = "qqbot_sdk_python._native",
+    frozen
+)]
+pub(super) struct PythonGroupAnnouncement {
+    target: Arc<Target>,
+}
+
+#[pymethods]
+impl PythonGroupAnnouncement {
+    #[pyo3(signature = (cursor=None, limit=None))]
+    fn list<'py>(
+        &self,
+        py: Python<'py>,
+        cursor: Option<String>,
+        limit: Option<u16>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let target = Arc::clone(&self.target);
+        future_response(py, async move {
+            target
+                .client
+                .api()
+                .groups()
+                .announcements_page(&target.id, cursor.as_deref(), limit)
+                .await
         })
     }
 }

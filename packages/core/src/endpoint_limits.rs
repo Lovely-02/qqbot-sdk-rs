@@ -6,7 +6,7 @@ use reqwest::Method;
 use std::{collections::HashMap, sync::LazyLock, time::Duration};
 use tokio::{sync::Mutex, time::Instant};
 
-// 来源：官方 API v2 v1.46.0 的“接口频率限制”；未知接口仍由全局限频约束。
+// 来源：官方 API v2 v1.55.0 的“接口频率限制”；未知接口仍由全局限频约束。
 const RULES: &[(&str, &str, u32, u64)] = &[
     ("DELETE", "/channels/{channel_id}", 50, 1),
     ("GET", "/channels/{channel_id}", 50, 1),
@@ -21,6 +21,7 @@ const RULES: &[(&str, &str, u32, u64)] = &[
     ("POST", "/v2/generate_url_link", 50, 1),
     ("POST", "/v2/groups/{group_id}/upload_part_finish", 10, 1),
     ("POST", "/v2/groups/{group_id}/upload_prepare", 10, 1),
+    ("GET", "/v2/groups/{group_openid}/announces", 30, 1),
     (
         "POST",
         "/v2/groups/{group_openid}/approval_join_request/{member_openid}",
@@ -35,7 +36,7 @@ const RULES: &[(&str, &str, u32, u64)] = &[
     ),
     ("GET", "/v2/groups/{group_openid}/bot_state", 30, 60),
     ("POST", "/v2/groups/{group_openid}/files", 50, 1),
-    ("GET", "/v2/groups/{group_openid}/info", 30, 60),
+    ("GET", "/v2/groups/{group_openid}/info", 30, 1),
     ("GET", "/v2/groups/{group_openid}/join_request_list", 30, 60),
     ("GET", "/v2/groups/{group_openid}/member_blacklist", 30, 60),
     ("POST", "/v2/groups/{group_openid}/member_blacklist", 60, 60),
@@ -232,6 +233,32 @@ mod tests {
             assert_eq!(rule.index, index, "{method} {template}");
             assert_eq!(rule.limit, limit);
             assert_eq!(rule.period, Duration::from_secs(seconds));
+        }
+    }
+
+    #[test]
+    fn group_info_and_announcements_have_separate_per_second_limits_across_groups() {
+        let mut windows = Windows::default();
+        let now = Instant::now();
+        let endpoints = ["info", "announces", "bot_state"];
+        let rule = |id, endpoint| {
+            EndpointRule::for_request(&Method::GET, &format!("/v2/groups/{id}/{endpoint}")).unwrap()
+        };
+        for endpoint in endpoints {
+            for _ in 0..30 {
+                windows
+                    .acquire(100, Some(rule("a", endpoint)), now)
+                    .unwrap();
+            }
+            assert!(matches!(
+                windows.acquire(100, Some(rule("b", endpoint)), now),
+                Err(SdkError::RateLimited(_))
+            ));
+        }
+        for endpoint in endpoints {
+            let next_second =
+                windows.acquire(100, Some(rule("b", endpoint)), now + Duration::from_secs(1));
+            assert_eq!(next_second.is_ok(), endpoint != "bot_state");
         }
     }
 

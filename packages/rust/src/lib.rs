@@ -25,12 +25,16 @@ pub use api::{
 pub use auth::AccessTokenManager;
 pub use client::{Bot, BotMode, Client, ClientConfig, EventTransport, QQBotClient};
 pub use entities::{
-    ChannelHandle, DirectHandle, GroupHandle, GroupMemberHandle, GuildHandle, GuildMemberHandle,
-    UserHandle,
+    ChannelHandle, DirectHandle, GroupAnnouncementHandle, GroupHandle, GroupMemberHandle,
+    GuildHandle, GuildMemberHandle, UserHandle,
 };
 pub use error::{Result, SdkError};
 pub use events::notifications::*;
 pub use events::{BotEvent, EVENT_TOPICS, GatewayShardManager, ListenerId};
+pub use events::{
+    BotPermissionChangeItem, GroupBotPermissionChange, GroupBotProactiveMsgChange,
+    GroupBotRecvScopeChange, GroupMemberRoleChange,
+};
 pub use events::{
     C2cMessageReceive, C2cMsgReceive, C2cMsgReject, CallbackValidationResponse, ChannelCreate,
     ChannelDelete, ChannelEvent, ChannelUpdate, DirectMessageCreate, Event, EventContext,
@@ -52,6 +56,7 @@ pub use models::{
     Keyboard, Media, Message, MessageAttachment, MessageElement, MessageExtInfo, MessageReference,
     MessageRequest, MessageScene, SessionStartLimit, User,
 };
+pub use models::{BotPermissionItem, GroupAnnouncement, GroupAnnouncementPage, GroupBotState};
 pub use models::{MediaUploadRequest, StreamMessageRequest, StreamMessageResponse};
 pub use models::{MessageCard, TuwenContent};
 pub use segment::{MediaSegment, MediaSource, MessageBuilder, MessageSegment, Sendable};

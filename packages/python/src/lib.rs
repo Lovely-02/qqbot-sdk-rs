@@ -12,7 +12,10 @@ use std::time::Duration;
 
 use crate::bot::PythonBot;
 use crate::bridge::{ApiError, BotError, sdk_error, value_from_python};
-use crate::target::{PythonChannel, PythonGroup, PythonImageSegment, PythonTarget, PythonUser};
+use crate::target::{
+    PythonChannel, PythonGroup, PythonGroupAnnouncement, PythonImageSegment, PythonTarget,
+    PythonUser,
+};
 
 #[pyclass(name = "HttpClient", module = "qqbot_sdk_python._native")]
 struct PythonHttpClient {
@@ -254,6 +257,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<PythonTarget>()?;
     module.add_class::<PythonChannel>()?;
     module.add_class::<PythonGroup>()?;
+    module.add_class::<PythonGroupAnnouncement>()?;
     module.add_class::<PythonUser>()?;
     module.add_class::<PythonImageSegment>()?;
     module.add("BotError", module.py().get_type::<BotError>())?;

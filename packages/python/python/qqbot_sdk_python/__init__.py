@@ -6,6 +6,7 @@ from ._native import ApiError as ApiError
 from ._native import BotError as BotError
 from ._native import Channel as Channel
 from ._native import Group as Group
+from ._native import GroupAnnouncement as GroupAnnouncement
 from ._native import HttpClient as HttpClient
 from ._native import LogGuard as LogGuard
 from ._native import RateLimiter as RateLimiter
@@ -68,7 +69,7 @@ __all__ = [
     "OpCode", "ParsedEvent", "Payload", "ReadyEventData", "SdkErrorKind", "image_upload_request_from_bytes",
     "parse_payload",
     "SessionStartLimit",
-    "Group", "GroupMember", "Guild", "GuildMember", "Intents", "LogGuard",
+    "Group", "GroupAnnouncement", "GroupMember", "Guild", "GuildMember", "Intents", "LogGuard",
     "RateLimiter", "Target", "UploadConfig", "UploadPart", "UploadPrepareResponse",
     "User", "Webhook", "WebhookVerifier", "event_display_name", "init_logging",
     "segment",

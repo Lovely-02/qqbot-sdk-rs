@@ -65,6 +65,16 @@ class AudioOrLiveMemberDataFields(TypedDict, total=False):
     user_id: str | None
 
 
+class BotPermissionChangeItemFields(TypedDict, total=False):
+    permission: str | None
+    enabled: bool | None
+
+
+class BotPermissionItemFields(TypedDict, total=False):
+    permission: str | None
+    group_authorized: bool | None
+
+
 class C2cMessageReceiveFields(TypedDict, total=False):
     id: str | None
     user_openid: str | None
@@ -201,6 +211,8 @@ class GroupFields(TypedDict, total=False):
     group_class_text: str | None
     group_tags: list[str]
     group_member_num: int | None
+    owner_openid: str | None
+    owner_union_openid: str | None
 
 
 class GroupAddRobotFields(TypedDict, total=False):
@@ -208,6 +220,30 @@ class GroupAddRobotFields(TypedDict, total=False):
     group_openid: str | None
     union_group_openid: str | None
     op_member_openid: str | None
+
+
+class _GroupAnnouncementRequired(TypedDict):
+    type: str
+    content: str
+    publish_time: str
+    pinned: bool
+    publisher_openid: str
+    publisher_name: str
+    read_count: int
+    images: list[str]
+
+
+class GroupAnnouncementFields(_GroupAnnouncementRequired, total=False):
+    pass
+
+
+class _GroupAnnouncementPageRequired(TypedDict):
+    announces: list[GroupAnnouncementFields]
+    next_cursor: str
+
+
+class GroupAnnouncementPageFields(_GroupAnnouncementPageRequired, total=False):
+    pass
 
 
 class GroupAtMessageCreateFields(TypedDict, total=False):
@@ -223,6 +259,41 @@ class GroupAtMessageCreateFields(TypedDict, total=False):
     mentions: list[UserFields]
     ark_data: ArkDataFields | None
     msg_elements: list[MessageElementFields]
+
+
+class GroupBotPermissionChangeFields(TypedDict, total=False):
+    timestamp: int | None
+    group_openid: str | None
+    bot_openid: str | None
+    op_member_openid: str | None
+    changes: list[BotPermissionChangeItemFields]
+
+
+class GroupBotProactiveMsgChangeFields(TypedDict, total=False):
+    timestamp: int | None
+    group_openid: str | None
+    bot_openid: str | None
+    op_member_openid: str | None
+    allow_proactive_msg: bool | None
+    previous_allow_proactive_msg: bool | None
+
+
+class GroupBotRecvScopeChangeFields(TypedDict, total=False):
+    timestamp: int | None
+    group_openid: str | None
+    bot_openid: str | None
+    op_member_openid: str | None
+    recv_msg_setting: str | None
+    previous_recv_msg_setting: str | None
+
+
+class GroupBotStateFields(TypedDict, total=False):
+    member_openid: str | None
+    joined_at: str | None
+    allow_proactive_msg: bool | None
+    recv_msg_setting: str | None
+    member_role: str | None
+    admin_permissions: list[BotPermissionItemFields]
 
 
 class GroupDelRobotFields(TypedDict, total=False):
@@ -261,6 +332,16 @@ class GroupMemberRemoveFields(TypedDict, total=False):
     union_group_openid: str | None
     member_openid: str | None
     user_openid: str | None
+
+
+class GroupMemberRoleChangeFields(TypedDict, total=False):
+    timestamp: int | None
+    group_openid: str | None
+    member_openid: str | None
+    op_member_openid: str | None
+    member_role: str | None
+    previous_member_role: str | None
+    admin_permissions: list[BotPermissionItemFields] | None
 
 
 class GroupMessageCreateFields(TypedDict, total=False):
@@ -763,8 +844,12 @@ EVENT_MODEL_NAMES: dict[str, tuple[str, ...]] = {
     'FriendDelete': ('FRIEND_DEL',),
     'GroupMemberAdd': ('GROUP_MEMBER_ADD',),
     'GroupMemberRemove': ('GROUP_MEMBER_REMOVE',),
+    'GroupMemberRoleChange': ('GROUP_MEMBER_ROLE_CHANGE',),
     'GroupAddRobot': ('GROUP_ADD_ROBOT',),
     'GroupDelRobot': ('GROUP_DEL_ROBOT',),
+    'GroupBotProactiveMsgChange': ('GROUP_BOT_PROACTIVE_MSG_CHANGE',),
+    'GroupBotRecvScopeChange': ('GROUP_BOT_RECV_SCOPE_CHANGE',),
+    'GroupBotPermissionChange': ('GROUP_BOT_PERMISSION_CHANGE',),
     'GroupMessageSetting': ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'),
     'GroupJoinRequest': ('GROUP_JOIN_REQUEST',),
     'SubscribeMessageStatus': ('SUBSCRIBE_MESSAGE_STATUS',),
@@ -838,6 +923,12 @@ class ParseEvent(Protocol):
     @overload
     async def __call__(self, kind: Literal["GroupAtMessageCreate"]) -> MessageEventData[GroupAtMessageCreateFields]: ...
     @overload
+    async def __call__(self, kind: Literal["GroupBotPermissionChange"]) -> ParsedEvent[GroupBotPermissionChangeFields]: ...
+    @overload
+    async def __call__(self, kind: Literal["GroupBotProactiveMsgChange"]) -> ParsedEvent[GroupBotProactiveMsgChangeFields]: ...
+    @overload
+    async def __call__(self, kind: Literal["GroupBotRecvScopeChange"]) -> ParsedEvent[GroupBotRecvScopeChangeFields]: ...
+    @overload
     async def __call__(self, kind: Literal["GroupDelRobot"]) -> ParsedEvent[GroupDelRobotFields]: ...
     @overload
     async def __call__(self, kind: Literal["GroupJoinRequest"]) -> ParsedEvent[GroupJoinRequestFields]: ...
@@ -845,6 +936,8 @@ class ParseEvent(Protocol):
     async def __call__(self, kind: Literal["GroupMemberAdd"]) -> ParsedEvent[GroupMemberAddFields]: ...
     @overload
     async def __call__(self, kind: Literal["GroupMemberRemove"]) -> ParsedEvent[GroupMemberRemoveFields]: ...
+    @overload
+    async def __call__(self, kind: Literal["GroupMemberRoleChange"]) -> ParsedEvent[GroupMemberRoleChangeFields]: ...
     @overload
     async def __call__(self, kind: Literal["GroupMessageCreate"]) -> MessageEventData[GroupMessageCreateFields]: ...
     @overload
@@ -901,6 +994,12 @@ class RegisterEventModel(Protocol):
     @overload
     def __call__(self, kind: Literal["GroupAtMessageCreate"], listener: Callable[[MessageEventData[GroupAtMessageCreateFields]], object]) -> int: ...
     @overload
+    def __call__(self, kind: Literal["GroupBotPermissionChange"], listener: Callable[[ParsedEvent[GroupBotPermissionChangeFields]], object]) -> int: ...
+    @overload
+    def __call__(self, kind: Literal["GroupBotProactiveMsgChange"], listener: Callable[[ParsedEvent[GroupBotProactiveMsgChangeFields]], object]) -> int: ...
+    @overload
+    def __call__(self, kind: Literal["GroupBotRecvScopeChange"], listener: Callable[[ParsedEvent[GroupBotRecvScopeChangeFields]], object]) -> int: ...
+    @overload
     def __call__(self, kind: Literal["GroupDelRobot"], listener: Callable[[ParsedEvent[GroupDelRobotFields]], object]) -> int: ...
     @overload
     def __call__(self, kind: Literal["GroupJoinRequest"], listener: Callable[[ParsedEvent[GroupJoinRequestFields]], object]) -> int: ...
@@ -908,6 +1007,8 @@ class RegisterEventModel(Protocol):
     def __call__(self, kind: Literal["GroupMemberAdd"], listener: Callable[[ParsedEvent[GroupMemberAddFields]], object]) -> int: ...
     @overload
     def __call__(self, kind: Literal["GroupMemberRemove"], listener: Callable[[ParsedEvent[GroupMemberRemoveFields]], object]) -> int: ...
+    @overload
+    def __call__(self, kind: Literal["GroupMemberRoleChange"], listener: Callable[[ParsedEvent[GroupMemberRoleChangeFields]], object]) -> int: ...
     @overload
     def __call__(self, kind: Literal["GroupMessageCreate"], listener: Callable[[MessageEventData[GroupMessageCreateFields]], object]) -> int: ...
     @overload

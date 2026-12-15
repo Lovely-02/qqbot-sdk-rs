@@ -20,9 +20,10 @@ pub mod websocket;
 pub use audit::{MessageAuditPass, MessageAuditReject, MessageAudited, RawEvent};
 pub use friend::{C2cMsgReceive, C2cMsgReject, FriendAdd, FriendDelete};
 pub use group::{
-    GroupAddRobot, GroupDelRobot, GroupJoinRequest, GroupMemberAdd, GroupMemberRemove,
-    GroupMessageSetting, JoinAutoApproved, JoinVerifyInfo, ReviewQuestion, SubscribeMessageStatus,
-    SubscribeMessageTemplateResult,
+    BotPermissionChangeItem, GroupAddRobot, GroupBotPermissionChange, GroupBotProactiveMsgChange,
+    GroupBotRecvScopeChange, GroupDelRobot, GroupJoinRequest, GroupMemberAdd, GroupMemberRemove,
+    GroupMemberRoleChange, GroupMessageSetting, JoinAutoApproved, JoinVerifyInfo, ReviewQuestion,
+    SubscribeMessageStatus, SubscribeMessageTemplateResult,
 };
 pub use guild::{
     ChannelCreate, ChannelDelete, ChannelEvent, ChannelUpdate, GuildCreate, GuildDelete,
@@ -68,6 +69,7 @@ pub fn event_display_name(event: &str) -> &'static str {
         "DIRECT_MESSAGE_DELETE" => "私信撤回",
         "GROUP_MEMBER_ADD" => "群成员加入",
         "GROUP_MEMBER_REMOVE" => "群成员移除",
+        "GROUP_MEMBER_ROLE_CHANGE" => "群成员角色变更",
         "GROUP_JOIN_REQUEST" => "用户申请加群",
         "C2C_MESSAGE_CREATE" => "私聊消息",
         "FRIEND_ADD" => "添加好友",
@@ -78,6 +80,9 @@ pub fn event_display_name(event: &str) -> &'static str {
         "GROUP_MESSAGE_CREATE" => "群消息",
         "GROUP_ADD_ROBOT" => "加入群聊",
         "GROUP_DEL_ROBOT" => "移出群聊",
+        "GROUP_BOT_PROACTIVE_MSG_CHANGE" => "机器人主动消息开关变更",
+        "GROUP_BOT_RECV_SCOPE_CHANGE" => "机器人接收消息范围变更",
+        "GROUP_BOT_PERMISSION_CHANGE" => "机器人管理员权限变更",
         "GROUP_MSG_REJECT" => "群关闭通知",
         "GROUP_MSG_RECEIVE" => "群开启通知",
         "SUBSCRIBE_MESSAGE_STATUS" => "订阅消息授权状态变更",

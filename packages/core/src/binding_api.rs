@@ -299,6 +299,31 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             let result = api.groups().get(&openid).await?;
             Ok(serde_json::to_value(result)?)
         }
+        "groups.announcements" => {
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let result = api.groups().announcements(&group_openid).await?;
+            Ok(serde_json::to_value(result)?)
+        }
+        "groups.announcementsPage" => {
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let cursor: Option<String> =
+                serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let result = api
+                .groups()
+                .announcements_page(&group_openid, cursor.as_deref(), limit)
+                .await?;
+            Ok(serde_json::to_value(result)?)
+        }
+        "groups.announcementsRequest" => {
+            let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let body: Value = args.next().unwrap_or(Value::Null);
+            let result = api
+                .groups()
+                .announcements_request(&group_openid, &body)
+                .await?;
+            Ok(serde_json::to_value(result)?)
+        }
         "groups.botState" => {
             let group_openid: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.groups().bot_state(&group_openid).await

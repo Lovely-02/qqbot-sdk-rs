@@ -212,10 +212,11 @@ impl<'a> MessageApi<'a> {
         self.client.delete(&path).await
     }
 
-    /// 撤回群中的一条消息（若机器人权限和平台能力允许）。
+    /// 撤回两分钟内的群消息。拥有撤回权限的机器人管理员还可撤回普通成员的消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 请求失败时返回 HTTP、鉴权、限频或平台业务错误。`SdkError::Api` 中的
+    /// `40064009` 表示其他成员已撤回，`40064010` 表示本机器人已撤回。
     pub async fn delete_group(&self, group_openid: &str, message_id: &str) -> Result<()> {
         let path = format!(
             "/v2/groups/{}/messages/{}",

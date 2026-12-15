@@ -31,7 +31,7 @@
 
 - **发一张图**　[上传图片、语音和视频](https://lovely-02.github.io/qqbot-sdk-rs/guide/media.html) · [组合 Markdown 和按钮](https://lovely-02.github.io/qqbot-sdk-rs/guide/message-controls.html)
 - **接收互动**　[选择事件与 Intents](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html) · [处理按钮点击](https://lovely-02.github.io/qqbot-sdk-rs/events/interaction.html)
-- **管理社群**　[群聊和频道管理](https://lovely-02.github.io/qqbot-sdk-rs/guide/management.html) · [菜单与指令面板](https://lovely-02.github.io/qqbot-sdk-rs/api/panels.html)
+- **管理社群**　[群聊和频道管理](https://lovely-02.github.io/qqbot-sdk-rs/guide/management.html) · [群公告与入群须知](https://lovely-02.github.io/qqbot-sdk-rs/api/groups.html#群公告与入群须知) · [机器人权限变更](https://lovely-02.github.io/qqbot-sdk-rs/events/group.html#机器人状态与权限) · [菜单与指令面板](https://lovely-02.github.io/qqbot-sdk-rs/api/panels.html)
 - **部署服务**　[配置连接](https://lovely-02.github.io/qqbot-sdk-rs/guide/configuration.html) · [接入 Webhook](https://lovely-02.github.io/qqbot-sdk-rs/guide/webhook.html) · [运行与排错](https://lovely-02.github.io/qqbot-sdk-rs/guide/operations.html)
 
 ## 🛠️ 一起开发

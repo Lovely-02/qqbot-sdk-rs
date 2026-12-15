@@ -3,7 +3,8 @@ from typing import Any, Literal, TypedDict
 
 from .api import BotApi, Message
 from .event_models import (
-    ChannelFields, GroupFields, ImageUploadRequestFields, MaterialImageFields,
+    ChannelFields, GroupAnnouncementPageFields, GroupBotStateFields, GroupFields,
+    ImageUploadRequestFields, MaterialImageFields,
     MediaFields, MessageFields, MessageRequestFields, Payload, UserFields,
 )
 from .segment import MessageSegment
@@ -144,8 +145,16 @@ class Target:
 class User(Target):
     def info(self) -> Awaitable[UserFields]: ...
 
+class GroupAnnouncement:
+    def list(
+        self, cursor: str | None = None, limit: int | None = None,
+    ) -> Awaitable[GroupAnnouncementPageFields]: ...
+
 class Group(Target):
+    @property
+    def announcement(self) -> GroupAnnouncement: ...
     def info(self) -> Awaitable[GroupFields]: ...
+    def bot_state(self) -> Awaitable[GroupBotStateFields]: ...
     def members(self) -> Awaitable[Any]: ...
     def member(self, member_openid: str) -> Awaitable[Any]: ...
 

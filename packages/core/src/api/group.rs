@@ -1,5 +1,9 @@
 use super::{MediaTarget, segment};
-use crate::{client::QQBotClient, error::Result, models::Group};
+use crate::{
+    client::QQBotClient,
+    error::{Result, SdkError},
+    models::{Group, GroupAnnouncementPage},
+};
 use reqwest::Method;
 use serde_json::Value;
 
@@ -19,11 +23,70 @@ impl<'a> GroupApi<'a> {
             .await
     }
 
-    /// 获取机器人在群内的状态。
+    /// 获取群公告首页，包含入群须知（如有）。
+    ///
+    /// # 错误
+    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    pub async fn announcements(&self, group_openid: &str) -> Result<GroupAnnouncementPage> {
+        self.announcements_page(group_openid, None, None).await
+    }
+
+    /// 按游标查询群公告。首页传 `None`，后续传上一页的 `next_cursor`。
+    /// `limit` 默认 10，最大 50。
+    ///
+    /// # 错误
+    /// 页大小不在 1 到 50 之间时返回 `SdkError::InvalidInput`。
+    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    pub async fn announcements_page(
+        &self,
+        group_openid: &str,
+        cursor: Option<&str>,
+        limit: Option<u16>,
+    ) -> Result<GroupAnnouncementPage> {
+        if matches!(limit, Some(0 | 51..)) {
+            return Err(SdkError::InvalidInput(
+                "群公告每页数量须在 1 到 50 之间".into(),
+            ));
+        }
+        let query = (("cursor", cursor.unwrap_or_default()), ("limit", limit));
+        self.client
+            .get_json_query(
+                &format!("/v2/groups/{}/announces", segment(group_openid)),
+                &query,
+            )
+            .await
+    }
+
+    /// 用 GET 请求体传递群公告分页参数。URL 查询形式使用 `announcements_page`。
+    ///
+    /// # 错误
+    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    pub async fn announcements_request(
+        &self,
+        group_openid: &str,
+        body: &Value,
+    ) -> Result<GroupAnnouncementPage> {
+        self.client
+            .request_json(
+                Method::GET,
+                &format!("/v2/groups/{}/announces", segment(group_openid)),
+                body,
+            )
+            .await
+    }
+
+    /// 获取机器人在群内的原始状态。强类型调用见 [`crate::GroupHandle::bot_state`]。
     ///
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
     pub async fn bot_state(&self, group_openid: &str) -> Result<Value> {
+        self.fetch_bot_state(group_openid).await
+    }
+
+    pub(crate) async fn fetch_bot_state<T: serde::de::DeserializeOwned>(
+        &self,
+        group_openid: &str,
+    ) -> Result<T> {
         self.client
             .get_json(&format!("/v2/groups/{}/bot_state", segment(group_openid)))
             .await
@@ -405,5 +468,54 @@ impl<'a> GroupApi<'a> {
                 body,
             )
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Group, GroupAnnouncementPage, GroupBotState};
+    use serde_json::json;
+
+    #[test]
+    fn permissions_distinguish_disabled_from_unknown_and_accept_old_responses() {
+        let state: GroupBotState = serde_json::from_value(json!({
+            "member_role": "admin",
+            "allow_proactive_msg": false,
+            "admin_permissions": [
+                {"permission": "remove_member", "group_authorized": true},
+                {"permission": "recall_others_message", "group_authorized": false},
+                {"permission": "at_all_members"}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(state.allow_proactive_msg, Some(false));
+        let flags: Vec<_> = state
+            .admin_permissions
+            .iter()
+            .map(|p| p.group_authorized)
+            .collect();
+        assert_eq!(flags, [Some(true), Some(false), None]);
+
+        let old: GroupBotState = serde_json::from_value(json!({"member_role": "member"})).unwrap();
+        assert!(old.admin_permissions.is_empty());
+        let group: Group = serde_json::from_value(json!({"group_openid": "g"})).unwrap();
+        assert!(group.owner_openid.is_none() && group.owner_union_openid.is_none());
+    }
+
+    #[test]
+    fn announcement_page_preserves_order_and_wire_fields() {
+        let item = json!({
+            "type": "announcement", "publisher_name": "读书会", "publisher_openid": "owner",
+            "publish_time": "2026-12-03T16:31:08+08:00", "pinned": true, "content": "书单",
+            "images": ["https://example.org/cover.jpg"], "read_count": 3
+        });
+        let page: GroupAnnouncementPage = serde_json::from_value(json!({
+            "announces": [{"type": "instruction", "content": "须知"}, item],
+            "next_cursor": "a+b="
+        }))
+        .unwrap();
+        assert_eq!(page.announces[0].r#type, "instruction");
+        assert_eq!(serde_json::to_value(&page.announces[1]).unwrap(), item);
+        assert_eq!(page.next_cursor, "a+b=");
     }
 }

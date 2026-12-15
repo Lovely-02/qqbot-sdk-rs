@@ -1,7 +1,7 @@
 use crate::{
     client::QQBotClient,
     error::Result,
-    models::{Channel, Group, Guild, Message},
+    models::{Channel, Group, GroupAnnouncementPage, GroupBotState, Guild, Message},
     segment::Sendable,
 };
 
@@ -52,6 +52,19 @@ impl GroupHandle {
         self.client.api().groups().get(&self.id).await
     }
 
+    /// 群公告与入群须知。
+    pub fn announcement(&self) -> GroupAnnouncementHandle<'_> {
+        GroupAnnouncementHandle(self)
+    }
+
+    /// 获取机器人在群内的角色、消息设置与群主授予的权限。
+    ///
+    /// # 错误
+    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    pub async fn bot_state(&self) -> Result<GroupBotState> {
+        self.client.api().groups().fetch_bot_state(&self.id).await
+    }
+
     /// 获取群成员列表。
     ///
     /// # 错误
@@ -69,6 +82,29 @@ impl GroupHandle {
             .api()
             .groups()
             .member(&self.id, member_openid)
+            .await
+    }
+}
+
+/// 通过 [`GroupHandle::announcement`] 查询指定群的公告。
+#[derive(Debug, Clone, Copy)]
+pub struct GroupAnnouncementHandle<'a>(&'a GroupHandle);
+
+impl GroupAnnouncementHandle<'_> {
+    /// 查询一页公告，首页用 `list(None, None)`。末页的 `next_cursor` 为空。
+    ///
+    /// # 错误
+    /// 页大小无效或请求失败时，返回 [`crate::GroupApi::announcements_page`] 的错误。
+    pub async fn list(
+        &self,
+        cursor: Option<&str>,
+        limit: Option<u16>,
+    ) -> Result<GroupAnnouncementPage> {
+        self.0
+            .client
+            .api()
+            .groups()
+            .announcements_page(&self.0.id, cursor, limit)
             .await
     }
 }

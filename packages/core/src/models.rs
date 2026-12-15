@@ -45,6 +45,57 @@ pub struct Group {
     #[serde(default)]
     pub group_tags: Vec<String>,
     pub group_member_num: Option<u64>,
+    /// 群主的 OpenID。
+    pub owner_openid: Option<String>,
+    /// 群主在应用或开放平台下的统一标识（如有）。
+    pub owner_union_openid: Option<String>,
+}
+
+/// 群公告或入群须知。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GroupAnnouncement {
+    /// `announcement` 为公告，`instruction` 为入群须知。
+    pub r#type: String,
+    pub content: String,
+    /// RFC 3339 格式的发布时间。
+    pub publish_time: String,
+    pub pinned: bool,
+    pub publisher_openid: String,
+    pub publisher_name: String,
+    pub read_count: u32,
+    pub images: Vec<String>,
+}
+
+/// 公告按时间倒序排列，入群须知只在首页首项出现。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct GroupAnnouncementPage {
+    pub announces: Vec<GroupAnnouncement>,
+    /// 空字符串表示已到末页。
+    pub next_cursor: String,
+}
+
+/// 机器人管理员权限，供群内状态和角色变更事件共用。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BotPermissionItem {
+    /// `remove_member`、`recall_others_message` 或 `at_all_members`。
+    pub permission: Option<String>,
+    /// 群主是否授予该权限。
+    pub group_authorized: Option<bool>,
+}
+
+/// 机器人在当前群的角色、消息设置和管理权限。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct GroupBotState {
+    pub member_openid: Option<String>,
+    pub joined_at: Option<String>,
+    pub allow_proactive_msg: Option<bool>,
+    /// `all`、`only_mention` 或 `mention_and_context`。
+    pub recv_msg_setting: Option<String>,
+    pub member_role: Option<String>,
+    #[serde(default)]
+    pub admin_permissions: Vec<BotPermissionItem>,
 }
 
 /// QQ 子频道信息。

@@ -25,6 +25,12 @@ fn label_value(value: Option<Cow<'_, str>>) -> Cow<'_, str> {
     value.unwrap_or(Cow::Borrowed("未知"))
 }
 
+fn group_change(data: &Value, display_name: &str, detail: &str) -> String {
+    let group = label_value(value_at(data, &["group_openid"]));
+    let operator = label_value(value_at(data, &["op_member_openid"]));
+    format!("[{display_name} ({group})-操作者({operator})] : {detail}")
+}
+
 /// 将官方事件转换为单行业务日志。
 pub(super) fn format(envelope: &EventEnvelope, display_name: &str) -> String {
     let data = &envelope.data;
@@ -101,24 +107,50 @@ pub(super) fn format(envelope: &EventEnvelope, display_name: &str) -> String {
             format!("[{} ({group})-用户({member})] : {action}", display_name)
         }
         "GROUP_ADD_ROBOT" | "GROUP_DEL_ROBOT" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let operator = label_value(value_at(data, &["op_member_openid"]));
             let action = if envelope.name == "GROUP_ADD_ROBOT" {
                 "机器人已加入群聊"
             } else {
                 "机器人已退出群聊"
             };
-            format!("[{} ({group})-操作者({operator})] : {action}", display_name)
+            group_change(data, display_name, action)
+        }
+        "GROUP_BOT_PROACTIVE_MSG_CHANGE" => {
+            let state = match data.get("allow_proactive_msg").and_then(Value::as_bool) {
+                Some(true) => "已开启",
+                Some(false) => "已关闭",
+                None => "未知",
+            };
+            group_change(data, display_name, state)
+        }
+        "GROUP_BOT_RECV_SCOPE_CHANGE" => {
+            let previous = label_value(value_at(data, &["previous_recv_msg_setting"]));
+            let current = label_value(value_at(data, &["recv_msg_setting"]));
+            group_change(data, display_name, &format!("{previous} → {current}"))
+        }
+        "GROUP_MEMBER_ROLE_CHANGE" => {
+            let member = label_value(value_at(data, &["member_openid"]));
+            let previous = label_value(value_at(data, &["previous_member_role"]));
+            let current = label_value(value_at(data, &["member_role"]));
+            group_change(
+                data,
+                display_name,
+                &format!("成员({member}) {previous} → {current}"),
+            )
+        }
+        "GROUP_BOT_PERMISSION_CHANGE" => {
+            let count = data
+                .get("changes")
+                .and_then(Value::as_array)
+                .map_or(0, Vec::len);
+            group_change(data, display_name, &format!("变更了{count}项权限"))
         }
         "GROUP_MSG_RECEIVE" | "GROUP_MSG_REJECT" => {
-            let group = label_value(value_at(data, &["group_openid"]));
-            let operator = label_value(value_at(data, &["op_member_openid"]));
             let action = if envelope.name == "GROUP_MSG_RECEIVE" {
                 "已开启群主动消息接收"
             } else {
                 "已关闭群主动消息接收"
             };
-            format!("[{} ({group})-操作者({operator})] : {action}", display_name)
+            group_change(data, display_name, action)
         }
         "GROUP_JOIN_REQUEST" => {
             let group = label_value(value_at(data, &["group_openid"]));

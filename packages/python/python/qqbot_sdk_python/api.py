@@ -11,6 +11,8 @@ from ._upload_source import parse_media_source
 from .event_models import (
     ChannelFields,
     GroupFields,
+    GroupAnnouncementPageFields,
+    GroupBotStateFields,
     GuildFields,
     ImageUploadPreparationFields,
     MaterialImageFields,
@@ -217,7 +219,25 @@ class GroupsMethods(_ApiGroup):
     async def get(self, openid: str) -> GroupFields:
         return await self._client._call("groups.get", openid)
 
-    async def bot_state(self, group_openid: str) -> Any:
+    async def announcements(self, group_openid: str) -> GroupAnnouncementPageFields:
+        return await self._client._call("groups.announcements", group_openid)
+
+    async def announcements_page(
+        self,
+        group_openid: str,
+        cursor: str | None = None,
+        limit: int | None = None,
+    ) -> GroupAnnouncementPageFields:
+        return await self._client._call("groups.announcementsPage", group_openid, cursor, limit)
+
+    async def announcements_request(
+        self,
+        group_openid: str,
+        body: dict[str, Any],
+    ) -> GroupAnnouncementPageFields:
+        return await self._client._call("groups.announcementsRequest", group_openid, body)
+
+    async def bot_state(self, group_openid: str) -> GroupBotStateFields:
         return await self._client._call("groups.botState", group_openid)
 
     async def upload_file(self, group_openid: str, body: dict[str, Any]) -> Any:

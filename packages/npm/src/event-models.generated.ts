@@ -45,6 +45,16 @@ export interface AudioOrLiveMemberDataFields extends Record<string, unknown> {
   user_id?: string | null;
 }
 
+export interface BotPermissionChangeItemFields extends Record<string, unknown> {
+  permission?: string | null;
+  enabled?: boolean | null;
+}
+
+export interface BotPermissionItemFields extends Record<string, unknown> {
+  permission?: string | null;
+  group_authorized?: boolean | null;
+}
+
 export interface C2cMessageReceiveFields extends Record<string, unknown> {
   id?: string | null;
   user_openid?: string | null;
@@ -181,6 +191,8 @@ export interface GroupFields extends Record<string, unknown> {
   group_class_text?: string | null;
   group_tags?: Array<string>;
   group_member_num?: number | bigint | null;
+  owner_openid?: string | null;
+  owner_union_openid?: string | null;
 }
 
 export interface GroupAddRobotFields extends Record<string, unknown> {
@@ -188,6 +200,22 @@ export interface GroupAddRobotFields extends Record<string, unknown> {
   group_openid?: string | null;
   union_group_openid?: string | null;
   op_member_openid?: string | null;
+}
+
+export interface GroupAnnouncementFields extends Record<string, unknown> {
+  type: string;
+  content: string;
+  publish_time: string;
+  pinned: boolean;
+  publisher_openid: string;
+  publisher_name: string;
+  read_count: number;
+  images: Array<string>;
+}
+
+export interface GroupAnnouncementPageFields extends Record<string, unknown> {
+  announces: Array<GroupAnnouncementFields>;
+  next_cursor: string;
 }
 
 export interface GroupAtMessageCreateFields extends Record<string, unknown> {
@@ -203,6 +231,41 @@ export interface GroupAtMessageCreateFields extends Record<string, unknown> {
   mentions?: Array<UserFields>;
   ark_data?: ArkDataFields | null;
   msg_elements?: Array<MessageElementFields>;
+}
+
+export interface GroupBotPermissionChangeFields extends Record<string, unknown> {
+  timestamp?: number | bigint | null;
+  group_openid?: string | null;
+  bot_openid?: string | null;
+  op_member_openid?: string | null;
+  changes?: Array<BotPermissionChangeItemFields>;
+}
+
+export interface GroupBotProactiveMsgChangeFields extends Record<string, unknown> {
+  timestamp?: number | bigint | null;
+  group_openid?: string | null;
+  bot_openid?: string | null;
+  op_member_openid?: string | null;
+  allow_proactive_msg?: boolean | null;
+  previous_allow_proactive_msg?: boolean | null;
+}
+
+export interface GroupBotRecvScopeChangeFields extends Record<string, unknown> {
+  timestamp?: number | bigint | null;
+  group_openid?: string | null;
+  bot_openid?: string | null;
+  op_member_openid?: string | null;
+  recv_msg_setting?: string | null;
+  previous_recv_msg_setting?: string | null;
+}
+
+export interface GroupBotStateFields extends Record<string, unknown> {
+  member_openid?: string | null;
+  joined_at?: string | null;
+  allow_proactive_msg?: boolean | null;
+  recv_msg_setting?: string | null;
+  member_role?: string | null;
+  admin_permissions?: Array<BotPermissionItemFields>;
 }
 
 export interface GroupDelRobotFields extends Record<string, unknown> {
@@ -241,6 +304,16 @@ export interface GroupMemberRemoveFields extends Record<string, unknown> {
   union_group_openid?: string | null;
   member_openid?: string | null;
   user_openid?: string | null;
+}
+
+export interface GroupMemberRoleChangeFields extends Record<string, unknown> {
+  timestamp?: number | bigint | null;
+  group_openid?: string | null;
+  member_openid?: string | null;
+  op_member_openid?: string | null;
+  member_role?: string | null;
+  previous_member_role?: string | null;
+  admin_permissions?: Array<BotPermissionItemFields> | null;
 }
 
 export interface GroupMessageCreateFields extends Record<string, unknown> {
@@ -704,8 +777,12 @@ export interface EventModels {
   FriendDelete: FriendDeleteFields;
   GroupMemberAdd: GroupMemberAddFields;
   GroupMemberRemove: GroupMemberRemoveFields;
+  GroupMemberRoleChange: GroupMemberRoleChangeFields;
   GroupAddRobot: GroupAddRobotFields;
   GroupDelRobot: GroupDelRobotFields;
+  GroupBotProactiveMsgChange: GroupBotProactiveMsgChangeFields;
+  GroupBotRecvScopeChange: GroupBotRecvScopeChangeFields;
+  GroupBotPermissionChange: GroupBotPermissionChangeFields;
   GroupMessageSetting: GroupMessageSettingFields;
   GroupJoinRequest: GroupJoinRequestFields;
   SubscribeMessageStatus: SubscribeMessageStatusFields;
@@ -760,8 +837,12 @@ export interface EventOperations {
   FriendAdd: "user" | "reply";
   GroupMemberAdd: "group" | "user" | "member";
   GroupMemberRemove: "group" | "user" | "member";
+  GroupMemberRoleChange: "group" | "member";
   GroupAddRobot: "group" | "reply";
   GroupDelRobot: "group";
+  GroupBotProactiveMsgChange: "group";
+  GroupBotRecvScopeChange: "group";
+  GroupBotPermissionChange: "group";
   GroupMessageSetting: "group" | "reply";
   GroupJoinRequest: "group" | "member";
   SubscribeMessageStatus: "group" | "user";
@@ -790,8 +871,12 @@ export const eventModelNames = {
   FriendDelete: ["FRIEND_DEL"],
   GroupMemberAdd: ["GROUP_MEMBER_ADD"],
   GroupMemberRemove: ["GROUP_MEMBER_REMOVE"],
+  GroupMemberRoleChange: ["GROUP_MEMBER_ROLE_CHANGE"],
   GroupAddRobot: ["GROUP_ADD_ROBOT"],
   GroupDelRobot: ["GROUP_DEL_ROBOT"],
+  GroupBotProactiveMsgChange: ["GROUP_BOT_PROACTIVE_MSG_CHANGE"],
+  GroupBotRecvScopeChange: ["GROUP_BOT_RECV_SCOPE_CHANGE"],
+  GroupBotPermissionChange: ["GROUP_BOT_PERMISSION_CHANGE"],
   GroupMessageSetting: ["GROUP_MSG_RECEIVE", "GROUP_MSG_REJECT"],
   GroupJoinRequest: ["GROUP_JOIN_REQUEST"],
   SubscribeMessageStatus: ["SUBSCRIBE_MESSAGE_STATUS"],

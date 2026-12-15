@@ -26,7 +26,7 @@ impl Intents {
     pub const GUILD_MESSAGE_REACTIONS: u64 = 1 << 10;
     /// 频道私信消息（`1 << 12`）。
     pub const DIRECT_MESSAGE: u64 = 1 << 12;
-    /// 群聊与单聊事件（`1 << 25`）。
+    /// 群聊与单聊事件（`1 << 25`），包括机器人主动消息开关、接收范围、群角色与管理员权限变更。
     pub const GROUP_AND_C2C_EVENT: u64 = 1 << 25;
     /// 群成员与入群申请事件。
     pub const GROUP_MEMBER_EVENT: u64 = 1 << 24;
