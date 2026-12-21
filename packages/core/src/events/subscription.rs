@@ -119,6 +119,15 @@ impl Deref for BotEvent {
 }
 
 impl BotEvent {
+    /// 消息发送者的头像地址，未下发或类型不符时返回空字符串。
+    #[must_use]
+    pub fn avatar(&self) -> &str {
+        self.data
+            .pointer("/author/avatar")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn new(envelope: EventEnvelope, bot: Arc<Bot>) -> Self {
         Self {
             inner: Arc::new(BotEventInner { envelope, bot }),

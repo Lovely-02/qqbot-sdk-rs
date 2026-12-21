@@ -3,10 +3,19 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
 from unittest import IsolatedAsyncioTestCase
 
-from qqbot_sdk_python import ApiError, Bot, GroupAnnouncement
+from qqbot_sdk_python import ApiError, Bot, BotEvent, GroupAnnouncement
 
 
 class GroupApiTests(IsolatedAsyncioTestCase):
+    def test_user_avatar_url(self):
+        bot = Bot("test", "test")
+        self.assertEqual(bot.user("user-id").get_avatar_url(), "https://q.qlogo.cn/qqapp/test/user-id/640")
+        member = bot.group_member("group-openid", "member-id")
+        self.assertEqual(member.get_avatar_url(), "https://q.qlogo.cn/qqapp/test/member-id/640")
+        for value in ("https://example.org/photo", None, 123):
+            event = BotEvent(bot, {"data": {"author": {"avatar": value}}})
+            self.assertEqual(event.avatar, value if isinstance(value, str) else "")
+
     async def test_group_handles_and_pagination(self):
         requests = []
 
@@ -20,6 +29,8 @@ class GroupApiTests(IsolatedAsyncioTestCase):
                 self.send_json({"access_token": "test", "expires_in": 7200})
 
             def do_GET(self):
+                if self.path == "/v2/users/user-id/info":
+                    return self.send_json({"avatar": "https://example.org/photo"})
                 requests.append(self.path)
                 if self.path.endswith("/bot_state"):
                     self.send_json({"admin_permissions": [
@@ -41,8 +52,10 @@ class GroupApiTests(IsolatedAsyncioTestCase):
             thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
             thread.start()
             try:
-                bot = Bot("test", "test", api_base_url=f"http://127.0.0.1:{server.server_port}")
+                bot = Bot("test", "test", bot_qps=20, api_base_url=f"http://127.0.0.1:{server.server_port}")
                 group = bot.group("g")
+                profile = await bot.user("user-id").info()
+                self.assertEqual(profile["avatar"], "https://example.org/photo")
                 state = await group.bot_state()
                 self.assertIs(state["admin_permissions"][0]["group_authorized"], False)
                 self.assertIsInstance(group.announcement, GroupAnnouncement)

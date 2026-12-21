@@ -4,6 +4,19 @@ const { createServer } = require('node:http');
 const { test } = require('node:test');
 const { Bot } = require('..');
 
+test('用户和群成员通过 AppID 和 OpenID 获取个人头像地址', async () => {
+  const bot = new Bot({ appId: 'test', appSecret: 'test' });
+  assert.equal(bot.user('user-id').getAvatarUrl(), 'https://q.qlogo.cn/qqapp/test/user-id/640');
+  const member = bot.groupMember('group-openid', 'member-id');
+  assert.equal(member.getAvatarUrl(), 'https://q.qlogo.cn/qqapp/test/member-id/640');
+  const seen = [];
+  bot.on('MESSAGE_CREATE', event => seen.push(event.avatar));
+  for (const avatar of ['https://example.org/photo', undefined, 123]) {
+    await bot.dispatch({ id: null, name: 'MESSAGE_CREATE', sequence: null, data: { author: { avatar } } });
+  }
+  assert.deepEqual(seen, ['https://example.org/photo', '', '']);
+});
+
 test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', async (t) => {
   const requests = [];
   const cursor = 'a+b /?=';
@@ -19,6 +32,7 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
     if (req.url === '/app/getAppAccessToken') {
       return send({ access_token: 'test', expires_in: 7200 });
     }
+    if (req.url === '/v2/users/user-id/info') return send({ avatar: 'https://example.org/photo' });
     requests.push([req.method, req.url, body]);
     if (req.url.endsWith('/info')) {
       return send({ owner_openid: 'owner', owner_union_openid: 'union' });
@@ -46,6 +60,7 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
     apiBaseUrl: 'http://127.0.0.1:' + server.address().port,
   });
   const group = bot.group('a/b');
+  assert.equal((await bot.user('user-id').info()).avatar, 'https://example.org/photo');
   const info = await group.info();
   assert.equal(info.owner_openid, 'owner');
   assert.equal(info.owner_union_openid, 'union');

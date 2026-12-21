@@ -65,6 +65,10 @@ class GroupMember:
     group_openid: str
     member_openid: str
 
+    def get_avatar_url(self, size: int = 640) -> str:
+        """使用 member_openid 获取个人头像地址。"""
+        return self._bot.user(self.member_openid).get_avatar_url(size)
+
     async def info(self) -> Any:
         return await self._bot.api.groups.member(self.group_openid, self.member_openid)
 

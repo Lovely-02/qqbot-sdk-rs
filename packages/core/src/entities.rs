@@ -125,7 +125,20 @@ pub struct UserHandle {
     pub id: String,
 }
 
+fn user_avatar_url(client: &QQBotClient, openid: &str, size: u32) -> String {
+    use crate::api::segment;
+    let app_id = segment(client.auth().app_id());
+    let user_id = segment(openid);
+    format!("https://q.qlogo.cn/qqapp/{app_id}/{user_id}/{size}")
+}
+
 impl UserHandle {
+    /// 按 AppID 和用户 OpenID 拼接头像地址，推荐尺寸 640。
+    #[must_use]
+    pub fn get_avatar_url(&self, size: u32) -> String {
+        user_avatar_url(&self.client, &self.id, size)
+    }
+
     /// 获取用户基本信息。
     ///
     /// # 错误
@@ -184,6 +197,12 @@ pub struct GroupMemberHandle {
 }
 
 impl GroupMemberHandle {
+    /// 按 AppID 和 member_openid 拼接个人头像地址，推荐尺寸 640。
+    #[must_use]
+    pub fn get_avatar_url(&self, size: u32) -> String {
+        user_avatar_url(&self.client, &self.member_openid, size)
+    }
+
     pub(crate) fn new(
         client: QQBotClient,
         group_openid: impl Into<String>,

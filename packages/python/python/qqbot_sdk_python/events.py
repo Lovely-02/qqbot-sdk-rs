@@ -118,6 +118,13 @@ class BotEvent(dict[str, Any]):
     async def reply(self, message: Message) -> MessageFields:
         return await self.bot._call("events.reply", dict(self), message)
 
+    @property
+    def avatar(self) -> str:
+        data = self.get("data")
+        author = data.get("author") if isinstance(data, dict) else None
+        value = author.get("avatar") if isinstance(author, dict) else None
+        return value if isinstance(value, str) else ""
+
     async def _parse(
         self, kind: str | CustomEventModel[CustomFields]
     ) -> ParsedEvent[Any] | CustomFields:

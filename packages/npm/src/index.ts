@@ -128,6 +128,8 @@ export interface Target {
   recall(messageId: string, hideTip?: boolean): Promise<void>;
 }
 export interface User extends Target {
+  /** 按 AppID 和用户 OpenID 拼接头像地址，默认尺寸 640。 */
+  getAvatarUrl(size?: number): string;
   info(): ReturnType<BotApi['users']['get']>;
 }
 export interface Group extends Target {
@@ -174,6 +176,7 @@ function normalizeWebhookNumbers(value: object): void {
   }
 }
 export interface BotEvent extends EventEnvelope {
+  readonly avatar: string;
   readonly bot: Bot;
   parse<K extends string>(kind: K): Promise<ParsedEvent<K>>;
   parse<T>(model: CustomEventModel<T>): Promise<T>;
@@ -249,7 +252,12 @@ export interface CustomEventModel<T> {
 export class Bot {
   readonly eventRouter: EventRouter;
 
+  readonly #appId: string;
   #native: NativeBot;
+
+  #userAvatarUrl(openid: string, size = 640): string {
+    return `https://q.qlogo.cn/qqapp/${encodeURIComponent(this.#appId)}/${encodeURIComponent(openid)}/${size}`;
+  }
   readonly api: BotApi;
   readonly auth: BotApi["auth"];
   #running?: Promise<void>;
@@ -278,6 +286,7 @@ export class Bot {
       throw invalidInput(new TypeError('dispatchErrorPolicy must be stop or continue'));
     }
     this.#native = new NativeBot(options);
+    this.#appId = options.appId;
     this.#dispatchErrorPolicy = options.dispatchErrorPolicy ?? "stop";
     this.eventRouter = new EventRouter(this.#dispatchErrorPolicy);
     this.api = createApi(
@@ -329,7 +338,11 @@ export class Bot {
     return this.api.bot.gatewayBot();
   }
   user(id: string): User {
-    return { ...this.#target('user', id), info: () => this.api.users.get(id) };
+    return {
+      ...this.#target('user', id),
+      getAvatarUrl: size => this.#userAvatarUrl(id, size),
+      info: () => this.api.users.get(id),
+    };
   }
   group(id: string): Group {
     const api = this.api.groups;
@@ -355,6 +368,8 @@ export class Bot {
     return {
       group_openid: groupOpenid,
       member_openid: memberOpenid,
+      /** 使用 member_openid 获取个人头像地址。 */
+      getAvatarUrl: (size?: number) => this.#userAvatarUrl(memberOpenid, size),
       info: () => this.api.groups.member(groupOpenid, memberOpenid),
     };
   }
@@ -430,6 +445,10 @@ export class Bot {
     const event: BotEvent = {
       ...envelope,
       get bot() { return bot; },
+      get avatar() {
+        const value = envelope.data?.author?.avatar;
+        return typeof value === 'string' ? value : '';
+      },
       parse,
       reply: (message) =>
         this.#native.apiCall('events.reply', [envelope, message]) as Promise<MessageResponse>,

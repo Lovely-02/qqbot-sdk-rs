@@ -134,6 +134,13 @@ pub(super) struct PythonUser;
 
 #[pymethods]
 impl PythonUser {
+    /// 按 AppID 和用户 OpenID 拼接头像地址。
+    #[pyo3(signature = (size=640))]
+    fn get_avatar_url(slf: PyRef<'_, Self>, size: u32) -> String {
+        let target = &slf.as_super().target;
+        target.client.user(&target.id).get_avatar_url(size)
+    }
+
     fn info<'py>(slf: PyRef<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
         let target = Arc::clone(&slf.as_super().target);
         future_response(slf.py(), async move {
