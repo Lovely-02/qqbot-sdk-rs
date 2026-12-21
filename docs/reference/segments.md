@@ -15,11 +15,12 @@
 | 内容 | 消息段 | 怎么选 |
 | --- | --- | --- |
 | 文本 | `text` | 多段文字按顺序拼接 |
-| 频道内联内容 | `at`、`at_all`、`face`、`link` | 提及成员、提及全体、表情和子频道链接 |
-| 用户与群提及 | `at_user`、`at_everyone`、`group_at_all` | 群内提及全体前，先核对管理权限和平台限制 |
+| 频道内联内容 | `face`、`link` | 表情和子频道链接 |
+| 用户与群提及 | `at`、`at_all`、`at_user`、`at_everyone`、`group_at_all` | 群内提及全体前，先核对管理权限和平台限制 |
 | 指令 | `cmd_enter`、`cmd_input` | 选择直接发送指令或填入输入框 |
 | 输入状态 | `input_notify` | 传输入类型和持续秒数 |
-| Markdown | `markdown`、`markdown_template`、`markdown_value` | 传正文、模板及参数，或完整 Markdown 对象 |
+| Markdown | `markdown`、`markdown_template`、`markdown_value` | 传正文、频道模板或完整 Markdown 对象 |
+| [单聊自动建议](/guide/message-controls#单聊自动建议) | `suggest_prompt` | 每段一条建议，最多 3 条，搭配文本或 Markdown |
 | 键盘 | `keyboard`、`keyboard_content`、`button` | 传键盘 ID、完整键盘对象或按钮对象 |
 | 媒体来源 | `image`、`audio`、`video`、`file` | 群聊和单聊可在发送时自动上传，一条消息至多含一个富媒体段 |
 | 内存数据 | `image_bytes`、`audio_bytes`、`video_bytes`、`file_bytes` | 直接传对应类型的字节数据 |
@@ -32,7 +33,7 @@
 
 ## 组合频道文本
 
-下面的 `user_id` 是频道成员 ID，`channel_id` 是目标子频道。频道的 `at` 段能和普通文本一起使用。
+下面的 `user_openid` 是频道成员的 OpenID，`channel_id` 是目标子频道。文字子频道可以把 `at` 或 `at_user` 和普通文本一起使用。`at("all")`、`at_all()` 和 `at_everyone()` 都会提及全体成员。
 
 ::: code-group
 
@@ -40,7 +41,7 @@
 use qqbot_sdk_rs::segment;
 
 bot.channel(channel_id).send([
-    segment::at(user_id),
+    segment::at(user_openid),
     segment::text(" 你好，欢迎入站！🌸"),
 ]).await?;
 ~~~
@@ -49,7 +50,7 @@ bot.channel(channel_id).send([
 import { segment } from 'qqbot-sdk-js';
 
 await bot.channel(channelId).send([
-  segment.at(userId),
+  segment.at(userOpenid),
   segment.text(' 你好，欢迎入站！🌸'),
 ]);
 ~~~
@@ -58,7 +59,7 @@ await bot.channel(channelId).send([
 from qqbot_sdk_python import segment
 
 await bot.channel(channel_id).send([
-    segment.at(user_id),
+    segment.at(user_openid),
     segment.text(" 你好，欢迎入站！🌸"),
 ])
 ~~~
@@ -94,7 +95,7 @@ await event.reply([
 
 :::
 
-模板正文用 `markdown_template(template_id, params)`。若官方接口要求字符串形式的模板 ID 或其它额外字段，可使用 `markdown_value` 传完整对象。按钮回调的处理入口见 [菜单、面板和按钮互动](../guide/management#菜单、面板和按钮互动)。
+单聊和群聊请用 `markdown(content)` 发送正文。子频道和频道私信可以用 [`markdown_template(template_id, params)`](/guide/message-controls#频道模板) 发送数字模板，也可以用 `markdown_value` 传完整对象。按钮回调的处理入口见 [菜单、面板和按钮互动](../guide/management#菜单、面板和按钮互动)。
 
 ## 选择富媒体入口
 

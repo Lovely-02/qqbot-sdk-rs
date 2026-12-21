@@ -46,9 +46,9 @@ roles = await bot.api.guilds.roles(guild_id)
 
 [三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
-[频道、子频道与公告](#频道、子频道与公告) · [接口权限](#接口权限) · [角色与授权](#角色与授权) · [成员查询与管理](#成员查询与管理) · [禁言范围](#禁言范围)
+[频道与子频道](#频道与子频道) · [接口权限](#接口权限) · [角色与授权](#角色与授权) · [成员查询与管理](#成员查询与管理) · [禁言范围](#禁言范围)
 
-## 频道、子频道与公告
+## 频道与子频道
 
 ### `get`
 
@@ -76,24 +76,6 @@ roles = await bot.api.guilds.roles(guild_id)
 - Node.js · `createChannel(guild_id: string, body: Record<string, unknown>): Promise<ChannelFields>`。
 - Python · `create_channel(guild_id: str, body: dict[str, Any]) -> ChannelFields`。
 - 返回 · 子频道对象。
-
-### `create_announcement`
-
-发布频道公告。
-
-- Rust · `create_announcement(guild_id: &str, body: &Value) -> Result<Value>`。
-- Node.js · `createAnnouncement(guild_id: string, body: Record<string, unknown>): Promise<any>`。
-- Python · `create_announcement(guild_id: str, body: dict[str, Any]) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `delete_announcement`
-
-删除频道公告。
-
-- Rust · `delete_announcement(guild_id: &str, message_id: &str) -> Result<()>`。
-- Node.js · `deleteAnnouncement(guild_id: string, message_id: string): Promise<void>`。
-- Python · `delete_announcement(guild_id: str, message_id: str) -> None`。
-- 返回 · 无响应数据。
 
 ## 接口权限
 
@@ -220,11 +202,11 @@ roles = await bot.api.guilds.roles(guild_id)
 
 ### `role_members_page`
 
-获取指定角色下的成员列表并传入官方分页参数。
+查询[指定身份组的成员](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/role/member/get_role_members.html)。首页可省略 `start_index`。下一页直接传入上一页的 `next` 字符串，保留前导零和特殊字符。`limit` 范围为 1–400，默认值为 1。
 
-- Rust · `role_members_page(guild_id: &str, role_id: &str, start_index: Option<u16>, limit: Option<u16>) -> Result<Value>`。
-- Node.js · `roleMembersPage(guild_id: string, role_id: string, start_index?: number | null, limit?: number | null): Promise<any>`。
-- Python · `role_members_page(guild_id: str, role_id: str, start_index: int | None = None, limit: int | None = None) -> Any`。
+- Rust · `role_members_page(guild_id: &str, role_id: &str, start_index: Option<&str>, limit: Option<u16>) -> Result<Value>`。
+- Node.js · `roleMembersPage(guild_id: string, role_id: string, start_index?: string | null, limit?: number | null): Promise<any>`。
+- Python · `role_members_page(guild_id: str, role_id: str, start_index: str | None = None, limit: int | None = None) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
 
 ### `remove_member`

@@ -4,7 +4,7 @@
 
 ## 提及用户和频道
 
-下面的片段用于**文字子频道**。把 `segment` 的导入放在文件顶部，回复语句放进异步处理器。`user_id` 或 `userId` 取自当前频道的成员 ID。
+下面的片段用于**文字子频道**。把 `segment` 的导入放在文件顶部，回复语句放进异步处理器。`user_openid` 或 `userOpenid` 是被提及用户在文字子频道中的 OpenID。
 
 ::: code-group
 
@@ -12,7 +12,7 @@
 use qqbot_sdk_rs::segment;
 
 event.reply([
-    segment::at(user_id),
+    segment::at(user_openid),
     segment::text(" 欢迎回来，今天的活动已经置顶啦！🌸"),
 ]).await?;
 ~~~
@@ -21,7 +21,7 @@ event.reply([
 import { segment } from 'qqbot-sdk-js';
 
 await event.reply([
-  segment.at(userId),
+  segment.at(userOpenid),
   segment.text(' 欢迎回来，今天的活动已经置顶啦！🌸'),
 ]);
 ~~~
@@ -30,7 +30,7 @@ await event.reply([
 from qqbot_sdk_python import segment
 
 await event.reply([
-    segment.at(user_id),
+    segment.at(user_openid),
     segment.text(" 欢迎回来，今天的活动已经置顶啦！🌸"),
 ])
 ~~~
@@ -41,15 +41,13 @@ SDK 会按顺序拼接文本，不自动添加空格。示例把空格放在问�
 
 | 想表达什么 | 消息段 | 场景与参数 |
 | --- | --- | --- |
-| 提及一位频道成员 | `at(user_id)` | 子频道行内提及，传频道成员 ID |
-| 提及全体频道成员 | `at_all()` | 子频道，需相应权限 |
 | 放一个频道表情 | `face(id)` | 传平台表情 ID，普通 emoji 可直接写入字符串 |
 | 链接到子频道 | `link(channel_id)` | 传目标子频道 ID |
-| 用平台标签提及用户 | `at_user(openid)` | 生成文字子频道的文本标签 |
-| 用平台标签提及全体 | `at_everyone()` | 群聊或文字子频道，群聊也可写 `group_at_all()` |
+| 提及一位频道成员 | `at(user_openid)` 或 `at_user(user_openid)` | 生成 `<qqbot-at-user id="..." />` |
+| 提及全体成员 | `at_all()`、`at("all")` 或 `at_everyone()` | 生成 `<qqbot-at-everyone />`，群聊也可写 `group_at_all()` |
 
 ::: tip 🐾 想在群里点名？
-群聊提及单个用户要把 `<qqbot-at-user id="成员OpenID" />` 放进一段 Markdown 正文，使用当前群成员的 OpenID。`at_user` 生成的是文本，不能与 Markdown 拼成一条群聊消息。详见[富文本与按钮](/guide/message-controls)。
+群聊提及单个用户要把 `<qqbot-at-user id="成员OpenID" />` 放进一段 Markdown 正文，使用当前群成员的 OpenID。`at` 和 `at_user` 生成的是文本，不能与 Markdown 拼成一条群聊消息。详见[富文本与按钮](/guide/message-controls)。
 
 群聊 @ 全体成员前，请确认机器人是管理员，且群主已授予 [`at_all_members` 权限](/api/groups#bot-state)。文本消息可用 `group_at_all()`，Markdown 正文用 `<qqbot-at-everyone />`。按[平台规则](https://bot.q.qq.com/wiki/develop/api-v2/changelog.html)，每个群每天最多发送一次。
 :::

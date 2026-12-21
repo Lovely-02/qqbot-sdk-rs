@@ -20,7 +20,9 @@ outline: 2
 | [频道私信](/events/direct) · 会话 `guild_id` | [`send_dm`](#send-dm) | [`reply_dm`](#reply-dm) | [`delete_dm`](#delete-dm) |
 
 ::: tip 📨 哪个消息 ID 才对？
-回复时带上收到的 `msg_id` 或 `event_id`。要撤回机器人发出的消息，请保存**发送结果的 `id`**，把它传给撤回接口的 `message_id`。频道私信使用[私信会话的 `guild_id`](/api/bot#create-dm)。
+被动回复必须提供一个非空标识。回复消息用 `d.id` 填写 `msg_id`，回复支持被动发送的通知或互动用外层 `id` 填写 `event_id`。两个标识同时传入或都缺失时，回复方法会报错。主动发送请用 `send_*` 系列方法。
+
+要撤回机器人发出的消息，请保存**发送结果的 `id`**，把它传给撤回接口的 `message_id`。频道私信使用[私信会话的 `guild_id`](/api/bot#create-dm)。
 :::
 
 ## 调用示例
@@ -52,6 +54,8 @@ sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id
 [好友单聊与群聊](#好友单聊与群聊) · [子频道与频道私信](#子频道与频道私信) · [消息撤回](#消息撤回) · [上传富媒体](#上传富媒体) · [上传后立即发送](#上传后立即发送)
 
 ## 好友单聊与群聊
+
+单聊文本和 Markdown 可以附带[自动建议](/guide/message-controls#单聊自动建议)。
 
 ### `send_c2c`
 
@@ -170,6 +174,8 @@ sent = await bot.api.messages.reply_group(group_openid, "收到啦 🌸", msg_id
 - 返回 · 无响应数据。
 
 ## 上传富媒体
+
+单聊和群聊的结构化消息只发送 `media.file_info`。上传响应中的下载链接、有效期等字段留给应用使用。通过 `upload_media_with`（Node.js 为 `uploadMediaWith`）提交 `upload_id` 或 `file_data` 时，必须提供非空 `file_name`。
 
 群聊和单聊使用 `MediaTarget`。Rust 传 `MediaTarget::Group(group_openid)` 或 `MediaTarget::C2c(user_openid)`。Node.js 和 Python 传含 `kind` 与 `id` 的对象，`kind` 分别为 `group` 或 `user`。
 

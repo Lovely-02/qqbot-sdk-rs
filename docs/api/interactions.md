@@ -4,7 +4,7 @@ outline: 2
 
 # 🎯 按钮与指令互动接口 {#按钮与指令互动接口}
 
-机器人收到 [`INTERACTION_CREATE`](/events/interaction) 后，取出互动对象的 `id`，用 [`respond`](#respond) 向 QQ 确认这次操作。
+收到 [`INTERACTION_CREATE`](/events/interaction) 后，消息按钮（`type = 11`）和快捷菜单（`type = 12`）需要调用 [`respond`](#respond) 确认。其他类型无需确认。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ outline: 2
 
 ## 调用示例
 
-`interaction_id` 取自互动数据的 `id`。按该互动类型的要求准备响应体 `body`，保留平台字段名。
+[互动确认](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/interactions_interaction_id.put.html)使用 `d.id`，不带 `INTERACTION_CREATE:` 前缀。`body` 是 JSON 对象，可选字段 `code` 为 0–5 的整数，`0` 表示成功。每个互动只能确认一次，遇到服务端错误时 SDK 不会自动重放。发送被动聊天消息则使用外层事件 ID。
 
 ::: code-group
 

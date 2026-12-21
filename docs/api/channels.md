@@ -4,7 +4,7 @@ outline: 2
 
 # 📌 子频道内容与权限 {#子频道内容与权限}
 
-给子频道发公告、置顶消息、排日程，都从 `channels` 开始。已有 `guild_id` 时，先用 [`list`](#list) 找到目标 `channel_id`。想直接发消息，前往 [`messages.send_channel`](/api/messages#send-channel)。
+给子频道置顶消息、排日程，都从 `channels` 开始。已有 `guild_id` 时，先用 [`list`](#list) 找到目标 `channel_id`。想直接发消息，前往 [`messages.send_channel`](/api/messages#send-channel)。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ pins = await bot.api.channels.list_pins(channel_id)
 
 [三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
-[子频道资料与设置](#子频道资料与设置) · [公告、精华与撤回](#公告、精华与撤回) · [帖子](#帖子) · [日程](#日程) · [表情回应](#表情回应) · [语音与麦克风](#语音与麦克风) · [成员与角色权限](#成员与角色权限)
+[子频道资料与设置](#子频道资料与设置) · [精华与撤回](#精华与撤回) · [帖子](#帖子) · [日程](#日程) · [表情回应](#表情回应) · [语音与麦克风](#语音与麦克风) · [成员与角色权限](#成员与角色权限)
 
 ## 子频道资料与设置
 
@@ -98,25 +98,7 @@ pins = await bot.api.channels.list_pins(channel_id)
 - Python · `online_numbers(channel_id: str) -> Any`。
 - 返回 · QQ 接口返回的 JSON。
 
-## 公告、精华与撤回
-
-### `create_announcement`
-
-发布子频道公告。
-
-- Rust · `create_announcement(channel_id: &str, body: &Value) -> Result<Value>`。
-- Node.js · `createAnnouncement(channel_id: string, body: Record<string, unknown>): Promise<any>`。
-- Python · `create_announcement(channel_id: str, body: dict[str, Any]) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `delete_announcement`
-
-删除子频道公告。
-
-- Rust · `delete_announcement(channel_id: &str, message_id: &str) -> Result<()>`。
-- Node.js · `deleteAnnouncement(channel_id: string, message_id: string): Promise<void>`。
-- Python · `delete_announcement(channel_id: str, message_id: str) -> None`。
-- 返回 · 无响应数据。
+## 精华与撤回
 
 ### `list_pins`
 

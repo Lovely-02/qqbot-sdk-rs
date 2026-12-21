@@ -69,7 +69,7 @@ SDK 0.6.2 起支持下表中的四种事件。群主或管理员关闭主动消�
 四种事件都有 `group_openid`、操作者 `op_member_openid` 和以秒为单位的 `timestamp`。角色变更用 `member_openid` 标识被调整的成员，其余三种用 `bot_openid` 标识机器人。
 
 - **主动消息开关**　`allow_proactive_msg` 表示现在能否主动发消息，`previous_allow_proactive_msg` 记录原值。
-- **接收范围**　比较 `previous_recv_msg_setting` 和 `recv_msg_setting`。范围可以是全部消息 `all`、仅 @ 机器人 `only_mention` 或 @ 及上下文 `mention_and_context`。
+- **接收范围**　比较 `previous_recv_msg_setting` 和 `recv_msg_setting`。范围可以是全部消息 `all`、仅 @ 机器人 `only_mention` 或 @ 及上下文 `mention_and_context`。在这个事件里调用 `event.reply` 时，SDK 使用外层事件 ID 作为 `event_id`。Node.js 和 Python 的模型回调使用 `event.context.reply`。
 - **角色变更**　`previous_member_role` 和 `member_role` 表示变更前后的角色，取值有 `member`、`admin` 和 `owner`。机器人被设为管理员时，`admin_permissions` 中每项用 `permission` 标识权限，`group_authorized` 表示群主是否授权。平台查询失败时快照可能为空，有接口权限时可[查询机器人群内状态](/api/groups#bot-state)。
 - **管理员权限变更**　`changes` 只列出本次改动的项目，`enabled` 表示变更后的开关状态。更新本地记录时，保留没有出现在列表中的权限。
 

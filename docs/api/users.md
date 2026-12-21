@@ -14,9 +14,17 @@ outline: 2
 
 1. 首片携带原消息的 `msg_id`，从 `index = 0`、`input_state = 1` 开始。
 2. 保存**首片响应的 `id`**，后续片用它填写 `stream_msg_id`。每发一片就递增 `index`。
-3. 最后一片把 `input_state` 设为 `10`。想查看还能写多少字符，读取响应里的 `remain_msg_len`。
+3. 根据是否需要[自动建议](/guide/message-controls#单聊自动建议)选择结束方式。响应的 `remain_msg_len` 表示剩余可写字符数。
 
-[查看 Rust 流式消息完整示例](https://github.com/Lovely-02/qqbot-sdk-rs/blob/qqbot-sdk-rs-v0.6.0/packages/rust/examples/stream.rs)
+| 使用场景 | `input_state` 顺序 | 最后一片 |
+| --- | --- | --- |
+| 只输出正文 | `1 → 10` | 正文生成结束 |
+| 正文和建议一起完成 | `1 → 20` | 附上 `suggest_prompt` |
+| 正文结束后还要等待建议 | `1 → 11 → 20` | 生成建议时用 `11`，只在 `20` 附上建议 |
+
+按[流式消息协议](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_stream_messages.post.html)，需要建议时请跳过 `10`。完成片可以填写 `"suggest_prompt": [{"text": "继续讲解"}]`。
+
+[查看 Rust 流式消息完整示例](https://github.com/Lovely-02/qqbot-sdk-rs/blob/main/packages/rust/examples/stream.rs)
 
 ## 调用示例
 

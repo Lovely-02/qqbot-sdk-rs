@@ -18,13 +18,13 @@ SDK 0.6.2 起支持 [QQ 在 2026 年 12 月 11 日新增的群公告、群主标
 
 ## 选择分页方式
 
-| 想查什么 | URL 查询参数 | GET 请求体 |
+| 想查什么 | 分页方法与参数位置 | 自定义 GET 请求体 |
 | --- | --- | --- |
-| 群公告和入群须知 | [公告分页](#announcements-page) | [自定义请求体](#announcements-request) |
-| 群成员 | [成员分页](#members-page) | [自定义请求体](#members-request) |
-| 加群申请 | [申请分页](#join-request-list-page) | [自定义请求体](#join-request-list-request) |
-| 成员黑名单 | [黑名单分页](#member-blacklist-page) | [自定义请求体](#member-blacklist-request) |
-| 入群审批策略 | [策略分页](#list-join-approval-strategies-page) | [自定义请求体](#list-join-approval-strategies-request) |
+| 群公告和入群须知 | [公告分页](#announcements-page)（URL 查询参数） | [自定义请求体](#announcements-request) |
+| 群成员 | [成员分页](#members-page)（URL 查询参数） | [自定义请求体](#members-request) |
+| 加群申请 | [申请分页](#join-request-list-page)（GET 请求体，最多 50 条） | [自定义请求体](#join-request-list-request) |
+| 成员黑名单 | [黑名单分页](#member-blacklist-page)（GET 请求体，最多 100 条） | [自定义请求体](#member-blacklist-request) |
+| 入群审批策略 | [策略分页](#list-join-approval-strategies-page)（GET 请求体，最多 50 条） | [自定义请求体](#list-join-approval-strategies-request) |
 
 ::: tip 🌱 翻到最后一页
 查成员时，首个请求省略游标，Rust 传 `None`。后续把上一页返回的下一页游标传给 `cursor`，没有后续游标时停止。审批策略按策略 ID 管理，列表接口无需群 OpenID。
@@ -108,7 +108,7 @@ page = await bot.api.groups.members_page(group_openid)
 
 ### `bot_state`
 
-[查询机器人群内状态](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_bot_state.get.html)，每分钟最多 30 次。需要持续跟踪变化时，订阅[机器人状态与权限事件](/events/group#机器人状态与权限)。
+[查询机器人群内状态](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_bot_state.get.html)，每秒最多 30 次。需要持续跟踪变化时，订阅[机器人状态与权限事件](/events/group#机器人状态与权限)。
 
 - Rust · `bot_state(group_openid: &str) -> Result<Value>`。
 - Node.js · `botState(group_openid: string): Promise<GroupBotStateFields>`。
@@ -205,7 +205,7 @@ Rust 的分组方法保留原始 JSON。调用 `bot.group(group_openid).bot_stat
 
 ### `member_blacklist_request`
 
-将 `cursor`、`limit` 放进 GET 请求体。使用 URL 查询参数时，改用 `member_blacklist_page`。
+将 `cursor`、`limit` 放进 GET 请求体。只需指定游标和数量时，可直接调用 `member_blacklist_page`。
 
 - Rust · `member_blacklist_request(group_openid: &str, body: &Value) -> Result<Value>`。
 - Node.js · `memberBlacklistRequest(group_openid: string, body: Record<string, unknown>): Promise<any>`。
@@ -243,7 +243,7 @@ Rust 的分组方法保留原始 JSON。调用 `bot.group(group_openid).bot_stat
 
 ### `join_request_list_request`
 
-将 `cursor`、`limit` 放进 GET 请求体。使用 URL 查询参数时，改用 `join_request_list_page`。
+将 `cursor`、`limit` 放进 GET 请求体。只需指定游标和数量时，可直接调用 `join_request_list_page`。
 
 - Rust · `join_request_list_request(group_openid: &str, body: &Value) -> Result<Value>`。
 - Node.js · `joinRequestListRequest(group_openid: string, body: Record<string, unknown>): Promise<any>`。
@@ -281,7 +281,7 @@ Rust 的分组方法保留原始 JSON。调用 `bot.group(group_openid).bot_stat
 
 ### `list_join_approval_strategies_request`
 
-将 `cursor`、`limit` 放进 GET 请求体。使用 URL 查询参数时，改用 `list_join_approval_strategies_page`。
+将 `cursor`、`limit` 放进 GET 请求体。只需指定游标和数量时，可直接调用 `list_join_approval_strategies_page`。
 
 - Rust · `list_join_approval_strategies_request(body: &Value) -> Result<Value>`。
 - Node.js · `listJoinApprovalStrategiesRequest(body: Record<string, unknown>): Promise<any>`。

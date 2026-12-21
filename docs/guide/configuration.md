@@ -26,7 +26,9 @@
 
 ## 网关地址与分片
 
-单连接默认通过 `/gateway` 查询地址。手动指定时，传入完整的 `ws://` 或 `wss://` URL。分片管理器则从 `/gateway/bot` 获取地址、建议分片数和会话启动配额，自动分配编号。
+单连接默认通过 [`/gateway`](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/gateway.get.html) 查询地址。SDK 按每分钟 2 次的速率恢复额度，每 30 秒恢复 1 次。最多可累积 10 次，每分钟最多突发 10 次，仍受全局 `bot_qps` 限制。
+
+手动指定时，传入完整的 `ws://` 或 `wss://` URL。分片管理器则从 `/gateway/bot` 获取地址、建议分片数和会话启动配额，自动分配编号。
 
 | 设置 | Rust · `GatewayConfig` | Node.js | Python |
 | --- | --- | --- | --- |

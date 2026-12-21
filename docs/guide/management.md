@@ -148,7 +148,7 @@ permissions = await bot.api.channels.member_permissions(channel_id, user_id)
 :::
 
 - 要管理成员、角色或禁言，查[频道 API](/api/guilds#roles)。
-- 要管理公告、精华、日程、帖子、表情或音频，查[子频道 API](/api/channels)。
+- 要管理精华、日程、帖子、表情或音频，查[子频道 API](/api/channels)。
 
 ## 菜单、面板和按钮互动
 
@@ -168,4 +168,4 @@ permissions = await bot.api.channels.member_permissions(channel_id, user_id)
 
 1. 首片携带被动回复上下文，`index` 从 `0` 开始。
 2. 取出首片响应的 `id`，作为后续每片的 `stream_msg_id`，逐片递增 `index`。
-3. 末片设置 `input_state` 为 `10`，结束本次输出。
+3. 不附建议时用 `input_state = 10` 结束。需要[自动建议](/api/users#让回答逐段出现)时，跳过 `10`，在 `20` 完成片中附上 `suggest_prompt`。

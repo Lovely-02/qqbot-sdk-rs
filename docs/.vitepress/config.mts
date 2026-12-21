@@ -17,6 +17,7 @@ const setup = [
   { text: 'Webhook 回调', link: '/guide/webhook' },
   { text: '群聊与频道管理', link: '/guide/management' },
   { text: '运行与排错', link: '/guide/operations' },
+  { text: '从 0.6.2 迁移', link: '/guide/migration' },
 ]
 const guides = { text: '🌱 开发指南', items: [...intro, ...setup] }
 
@@ -114,7 +115,7 @@ export default defineConfig({
       },
       {
         text: '开发指南',
-        activeMatch: '^/guide/(configuration|webhook|management|operations|media|message-)|^/reference/(segments|bindings)',
+        activeMatch: '^/guide/(configuration|webhook|management|operations|migration|media|message-)|^/reference/(segments|bindings)',
         items: [
           { text: '连接与运行', items: setup },
           { ...messageGuides, items: [segmentIndex, ...messageGuides.items] },

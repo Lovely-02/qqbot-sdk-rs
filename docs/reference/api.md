@@ -10,7 +10,7 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 
 ## 按接口分组查阅
 
-**12 个分组，141 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
+**12 个分组，137 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
 
 | 我想做什么 | API 分组 | 常用入口 |
 | --- | --- | --- |
@@ -130,8 +130,6 @@ print(image["url"])
 | [`list`](/api/channels#list) | [`list`](/api/channels#list) | [`list`](/api/channels#list) |
 | [`update`](/api/channels#update) | [`update`](/api/channels#update) | [`update`](/api/channels#update) |
 | [`delete`](/api/channels#delete) | [`delete`](/api/channels#delete) | [`delete`](/api/channels#delete) |
-| [`create_announcement`](/api/channels#create-announcement) | [`createAnnouncement`](/api/channels#create-announcement) | [`create_announcement`](/api/channels#create-announcement) |
-| [`delete_announcement`](/api/channels#delete-announcement) | [`deleteAnnouncement`](/api/channels#delete-announcement) | [`delete_announcement`](/api/channels#delete-announcement) |
 | [`audio_control`](/api/channels#audio-control) | [`audioControl`](/api/channels#audio-control) | [`audio_control`](/api/channels#audio-control) |
 | [`enable_mic`](/api/channels#enable-mic) | [`enableMic`](/api/channels#enable-mic) | [`enable_mic`](/api/channels#enable-mic) |
 | [`disable_mic`](/api/channels#disable-mic) | [`disableMic`](/api/channels#disable-mic) | [`disable_mic`](/api/channels#disable-mic) |
@@ -206,8 +204,6 @@ print(image["url"])
 | [`get`](/api/guilds#get) | [`get`](/api/guilds#get) | [`get`](/api/guilds#get) |
 | [`channels`](/api/guilds#channels) | [`channels`](/api/guilds#channels) | [`channels`](/api/guilds#channels) |
 | [`create_channel`](/api/guilds#create-channel) | [`createChannel`](/api/guilds#create-channel) | [`create_channel`](/api/guilds#create-channel) |
-| [`create_announcement`](/api/guilds#create-announcement) | [`createAnnouncement`](/api/guilds#create-announcement) | [`create_announcement`](/api/guilds#create-announcement) |
-| [`delete_announcement`](/api/guilds#delete-announcement) | [`deleteAnnouncement`](/api/guilds#delete-announcement) | [`delete_announcement`](/api/guilds#delete-announcement) |
 | [`api_permissions`](/api/guilds#api-permissions) | [`apiPermissions`](/api/guilds#api-permissions) | [`api_permissions`](/api/guilds#api-permissions) |
 | [`request_api_permission`](/api/guilds#request-api-permission) | [`requestApiPermission`](/api/guilds#request-api-permission) | [`request_api_permission`](/api/guilds#request-api-permission) |
 | [`roles`](/api/guilds#roles) | [`roles`](/api/guilds#roles) | [`roles`](/api/guilds#roles) |

@@ -42,15 +42,42 @@ await event.reply([
 | 你已经有了 | 该用的消息段 |
 | --- | --- |
 | 写好的 Markdown 字符串 | `markdown(content)` |
-| 数字模板 ID 和参数列表 | `markdown_template(template_id, params)` |
+| 子频道或频道私信的数字模板 ID 和参数 | [`markdown_template(template_id, params)`](#频道模板) |
 | 完整 Markdown 对象 | `markdown_value(value)` |
 | 键盘模板 ID | `keyboard(id)` |
-| 自定义键盘的 `content` 对象 | `keyboard_content(content)`，传入含 `rows` 的内容 |
+| 自定义键盘的 `content` 对象 | `keyboard_content(content)`，传入含 `rows` 的内容，最多 5 行，每行最多 5 个按钮 |
 | 独立的按钮对象 | 每个按钮调用一次 `button(payload)`，SDK 每 5 个排成一行 |
+
+键盘模板 `id` 和自定义 `content` 只能选一个。单聊和群聊的 Markdown 请传 `content` 正文。
 
 ::: tip 🕹️ 点击以后发生什么？
 回调类按钮触发 [`INTERACTION_CREATE`](/events/interaction)。在 `interaction.create` 监听器里处理操作，按[互动接口](/api/interactions#respond)确认结果。发送键盘本身不会自动注册监听。
 :::
+
+### 频道模板
+
+[子频道](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/message/send.html)和[频道私信](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/message/dms.html)可以使用 [Markdown 数字模板](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/template/model.html)。将示例里的 `7` 换成已申请的模板 ID，`title` 换成模板定义的参数名。每个参数的 `values` 是字符串数组。
+
+::: code-group
+
+~~~rust [Rust]
+let params = [serde_json::json!({"key": "title", "values": ["活动通知"]})];
+event.reply(segment::markdown_template(7, params)).await?;
+~~~
+
+~~~js [Node.js]
+const params = [{ key: 'title', values: ['活动通知'] }];
+await event.reply(segment.markdown_template(7, params));
+~~~
+
+~~~python [Python]
+params = [{"key": "title", "values": ["活动通知"]}]
+await event.reply(segment.markdown_template(7, params))
+~~~
+
+:::
+
+使用 `markdown_value` 传完整对象时，`template_id`、`params` 不能和 `content` 同时填写。好友单聊和群聊已停用模板字段，SDK 在发送前会拒绝这两种会话的模板消息。
 
 ### 把指令放进消息
 
@@ -58,11 +85,47 @@ await event.reply([
 
 每个指令段都会生成一份 Markdown 正文。同一条消息只能有一个 Markdown 或指令段，需要多段内容时先合并为一份 Markdown。
 
+## 单聊自动建议
+
+在[好友单聊](/events/single)里，给文本或 Markdown 附上建议，用户点击就能发送下一条消息。每个 `suggest_prompt` 段提供一个选项，每条消息最多 3 个选项。每个选项限 1–20 个字符，不能全为空白。
+
+在 `C2C_MESSAGE_CREATE` 处理器中使用上面导入的 `segment`。
+
+::: code-group
+
+~~~rust [Rust]
+event.reply([
+    segment::text("已整理好笔记"),
+    segment::suggest_prompt("生成复习题"),
+    segment::suggest_prompt("列出重点"),
+]).await?;
+~~~
+
+~~~js [Node.js]
+await event.reply([
+  segment.text('已整理好笔记'),
+  segment.suggest_prompt('生成复习题'),
+  segment.suggest_prompt('列出重点'),
+]);
+~~~
+
+~~~python [Python]
+await event.reply([
+    segment.text("已整理好笔记"),
+    segment.suggest_prompt("生成复习题"),
+    segment.suggest_prompt("列出重点"),
+])
+~~~
+
+:::
+
+直接构造[单聊请求](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)时，填写 `"suggest_prompt": [{"text": "生成复习题"}, {"text": "列出重点"}]`。流式回复只在[完成片](/api/users#让回答逐段出现)上附加建议。
+
 ## Ark、Embed 与图文卡片
 
 | 形式 | 适用场景 | 组装方法 |
 | --- | --- | --- |
-| Ark | 按平台模板展示内容 | `ark(template_id, kv)`，传模板 ID 和字段列表 |
+| Ark | [频道发送](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/message/send.html)，单聊和群聊只接收 | `ark(template_id, kv)`，传模板 ID 和字段列表 |
 | Embed | 频道消息 | `embed(title, prompt, thumbnail, fields)` 或 `embed_value(value)` |
 | 图文卡片 | 群聊或好友单聊 | 用 `MessageCard::tuwen`（Rust）或 `MessageCard.tuwen` 创建卡片，再传给 `card` 消息段 |
 
@@ -70,6 +133,6 @@ await event.reply([
 
 ## 直接传原生正文
 
-`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。SDK 会原样提交，不推断类型、上传媒体或校验消息字段。即使经由 `event.reply` 发送，也要自己填好所需的 `msg_id`、`event_id` 或 `msg_seq`。
+`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。SDK 不推断类型或上传媒体，仍会拒绝[已废弃的模板和按钮字段](/guide/migration#消息与按钮)。通过 `event.reply` 发送时，必须在正文中自行填入 `msg_id` 或 `event_id` 之一。需要去重时，配合 `msg_id` 自行填写 `msg_seq`。
 
 需要自动填写回复上下文时，优先使用[普通消息段](/guide/message-format)或 `MessageRequest`。请求参数见[消息接口](/api/messages)。
