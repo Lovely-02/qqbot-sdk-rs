@@ -2,6 +2,13 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.6.4](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.3...qqbot-sdk-rs-v0.6.4) (2026-12-21)
+
+
+### ⚡ 性能优化
+
+* 三端移除本地限频和业务校验，恢复单聊与群聊 Ark 消息发送 ([cb5cb8c](https://github.com/Lovely-02/qqbot-sdk-rs/commit/cb5cb8cbdcb9ce9c596ff693111626cb161e6287))
+
 ## [0.6.3](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.2...qqbot-sdk-rs-v0.6.3) (2026-12-21)
 
 
