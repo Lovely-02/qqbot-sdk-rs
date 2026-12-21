@@ -26,10 +26,16 @@ class EventRouterTests(IsolatedAsyncioTestCase):
         changes = [
             ("GroupBotProactiveMsgChange", "GROUP_BOT_PROACTIVE_MSG_CHANGE", {"allow_proactive_msg": False}),
             ("GroupBotRecvScopeChange", "GROUP_BOT_RECV_SCOPE_CHANGE", {"recv_msg_setting": "all"}),
-            ("GroupBotPermissionChange", "GROUP_BOT_PERMISSION_CHANGE", {"changes": [
-                {"permission": "remove_member", "enabled": True},
-                {"permission": "at_all_members", "enabled": False},
-            ]}),
+            (
+                "GroupBotPermissionChange",
+                "GROUP_BOT_PERMISSION_CHANGE",
+                {
+                    "changes": [
+                        {"permission": "remove_member", "enabled": True},
+                        {"permission": "at_all_members", "enabled": False},
+                    ]
+                },
+            ),
         ]
         self.bot.on("notice.group.bot", lambda event: seen.append(event["name"]))
         for kind, name, fields in changes:
@@ -55,9 +61,7 @@ class EventRouterTests(IsolatedAsyncioTestCase):
     async def test_custom_model_is_isolated_and_can_be_removed(self):
         seen = []
         router = self.bot.event_router
-        listener_id = router.on_custom_model(
-            ["CUSTOM"], lambda data, _: data.pop("value"), seen.append
-        )
+        listener_id = router.on_custom_model(["CUSTOM"], lambda data, _: data.pop("value"), seen.append)
         self.bot.on("CUSTOM", lambda event: seen.append(event["data"]["value"]))
         event = {"name": "CUSTOM", "data": {"value": 42}}
         await self.bot.dispatch(event)

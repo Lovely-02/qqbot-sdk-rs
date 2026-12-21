@@ -46,7 +46,10 @@ export function nativeUploadBuffer(source: UploadSource): Buffer | undefined {
 }
 
 function decodeBase64(source: string): Buffer {
-  const base64 = source.trim().replace(/^data:[\w.+-]+\/[\w.+-]+;base64,/i, '').replace(/[\t\n\r ]/g, '');
+  const base64 = source
+    .trim()
+    .replace(/^data:[\w.+-]+\/[\w.+-]+;base64,/i, '')
+    .replace(/[\t\n\r ]/g, '');
   const bytes = Buffer.from(base64, 'base64');
   const encoded = bytes.toString('base64');
   if (base64 !== encoded && base64 !== encoded.replace(/=+$/, '')) {
@@ -59,7 +62,7 @@ async function downloadMaterial(url: URL): Promise<Buffer> {
   const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok || !response.body) {
     await response.body?.cancel();
-    throw classifyError(new Error(`Material download failed (HTTP ${response.status})`), "http");
+    throw classifyError(new Error(`Material download failed (HTTP ${response.status})`), 'http');
   }
 
   return Buffer.from(await response.arrayBuffer());

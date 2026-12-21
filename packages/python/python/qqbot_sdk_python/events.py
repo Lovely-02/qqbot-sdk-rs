@@ -26,9 +26,7 @@ CustomFields = TypeVar("CustomFields")
 
 
 class ParsedEvent(dict[str, Any], Generic[EventFields_co]):
-    def __init__(
-        self, data: dict[str, Any], bot: bot_module.Bot, event: dict[str, Any], kind: str
-    ) -> None:
+    def __init__(self, data: dict[str, Any], bot: bot_module.Bot, event: dict[str, Any], kind: str) -> None:
         super().__init__(data)
         self.context = EventTargets(bot, event, kind)
 
@@ -59,8 +57,11 @@ class MessageEventData(ParsedEvent[EventFields_co]):
 
 
 _MESSAGE_EVENT_MODELS = {
-    "MessageCreateEvent", "DirectMessageCreate", "C2cMessageReceive",
-    "GroupAtMessageCreate", "GroupMessageCreate",
+    "MessageCreateEvent",
+    "DirectMessageCreate",
+    "C2cMessageReceive",
+    "GroupAtMessageCreate",
+    "GroupMessageCreate",
 }
 
 
@@ -125,9 +126,7 @@ class BotEvent(dict[str, Any]):
         value = author.get("avatar") if isinstance(author, dict) else None
         return value if isinstance(value, str) else ""
 
-    async def _parse(
-        self, kind: str | CustomEventModel[CustomFields]
-    ) -> ParsedEvent[Any] | CustomFields:
+    async def _parse(self, kind: str | CustomEventModel[CustomFields]) -> ParsedEvent[Any] | CustomFields:
         if not isinstance(kind, str):
             if self["name"] not in kind.names:
                 raise invalid_input(ValueError(f"Event {self['name']} does not match the custom model"))
@@ -238,7 +237,8 @@ class EventRouter:
         on_model = _on_model
 
     def on_custom_model(
-        self, names: Sequence[str],
+        self,
+        names: Sequence[str],
         parse: Callable[[dict[str, Any], BotEvent], CustomFields | Awaitable[CustomFields]],
         listener: Callable[[CustomFields], object],
     ) -> int:
@@ -253,7 +253,9 @@ class EventRouter:
         return self._register_model(topics, CustomEventModel(topics, parse), listener)
 
     def _register_model(
-        self, topics: tuple[str, ...], model: str | CustomEventModel[Any],
+        self,
+        topics: tuple[str, ...],
+        model: str | CustomEventModel[Any],
         listener: Callable[[Any], object],
     ) -> int:
         async def invoke(event: BotEvent) -> None:
@@ -280,9 +282,7 @@ class EventRouter:
     ) -> None:
         await bot.dispatch(event, self.error_policy if policy is None else policy, self)
 
-    async def _deliver(
-        self, event: BotEvent, policy: DispatchErrorPolicy, extra: EventRouter | None
-    ) -> None:
+    async def _deliver(self, event: BotEvent, policy: DispatchErrorPolicy, extra: EventRouter | None) -> None:
         if policy not in ("stop", "continue"):
             raise invalid_input(ValueError("dispatch policy must be stop or continue"))
         first_error: Exception | None = None

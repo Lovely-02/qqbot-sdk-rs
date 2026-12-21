@@ -15,7 +15,7 @@ def parse_media_source(source: bytes | str) -> bytes | str:
     if not isinstance(source, str):
         return source
     if scheme := _MEDIA_URL_PREFIX.match(source):
-        return scheme[0].lower() + source[scheme.end():]
+        return scheme[0].lower() + source[scheme.end() :]
     encoded = _DATA_URL_PREFIX.sub("", source.strip()).translate(_BASE64_WHITESPACE)
     try:
         decoded = base64.b64decode(encoded + "=" * (-len(encoded) % 4), validate=True)

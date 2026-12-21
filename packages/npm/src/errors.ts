@@ -1,5 +1,14 @@
-export type SdkErrorKind = 'http' | 'serialization' | 'api' | 'auth' | 'websocket'
-  | 'invalid_signature' | 'invalid_input' | 'rate_limited' | 'logging' | 'timeout';
+export type SdkErrorKind =
+  | 'http'
+  | 'serialization'
+  | 'api'
+  | 'auth'
+  | 'websocket'
+  | 'invalid_signature'
+  | 'invalid_input'
+  | 'rate_limited'
+  | 'logging'
+  | 'timeout';
 
 export interface SdkError extends Error {
   kind: SdkErrorKind;

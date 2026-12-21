@@ -375,7 +375,10 @@ impl GatewayClient {
                                 return Err(SdkError::Timeout(context.into()).into());
                             }
                             ConnectionTimer::Heartbeat { ack_pending: true } => {
-                                return Err(GatewayFailure::retryable(SdkError::WebSocket("心跳 ACK 超时，主动重连".into()), true));
+                                return Err(GatewayFailure::retryable(
+                                    SdkError::WebSocket("心跳 ACK 超时，主动重连".into()),
+                                    true,
+                                ));
                             }
                             ConnectionTimer::Heartbeat { ack_pending: false } => {
                                 self.send_heartbeat(&mut socket, &mut phase).await?;
@@ -383,8 +386,10 @@ impl GatewayClient {
                         }
                     }
                     incoming = socket.next() => {
-                        let incoming = incoming.ok_or_else(|| SdkError::WebSocket("网关连接已关闭".into()))?;
-                        let incoming = incoming.map_err(|error| SdkError::WebSocket(error.to_string()))?;
+                        let incoming = incoming
+                            .ok_or_else(|| SdkError::WebSocket("网关连接已关闭".into()))?;
+                        let incoming = incoming
+                            .map_err(|error| SdkError::WebSocket(error.to_string()))?;
                         let text = match incoming {
                             WsMessage::Text(ref text) => text.as_str(),
                             WsMessage::Binary(ref bytes) => std::str::from_utf8(bytes)
@@ -415,8 +420,13 @@ impl GatewayClient {
                                     return Err(SdkError::WebSocket("重复收到网关 Hello".into()).into());
                                 }
                                 let hello: HelloData = serde_json::from_value(payload.d)?;
-                                let Some(heartbeat_interval) = NonZeroU64::new(hello.heartbeat_interval) else {
-                                    return Err(SdkError::WebSocket("Hello 中的 heartbeat_interval 不能为 0".into()).into());
+                                let Some(heartbeat_interval) = NonZeroU64::new(hello.heartbeat_interval)
+                                else {
+                                    return Err(
+                                        SdkError::WebSocket(
+                                            "Hello 中的 heartbeat_interval 不能为 0".into(),
+                                        ).into(),
+                                    );
                                 };
 
                                 let resume = resume_session.is_some();
@@ -450,14 +460,20 @@ impl GatewayClient {
                                     request_timeout,
                                     heartbeat_interval,
                                 )?;
-                                info!(heartbeat_interval = hello.heartbeat_interval, resume, "收到 Hello 并发送鉴权");
+                                info!(
+                                    heartbeat_interval = hello.heartbeat_interval,
+                                    resume,
+                                    "收到 Hello 并发送鉴权"
+                                );
                             }
                             Some(OpCode::Dispatch) => {
                                 let envelope = payload.into_envelope();
                                 if matches!(envelope.name.as_str(), "READY" | "RESUMED") {
                                     phase.complete_authentication()?;
                                     if envelope.name == "READY"
-                                        && let Some(session_id) = envelope.data.get("session_id").and_then(Value::as_str)
+                                        && let Some(session_id) = envelope.data
+                                            .get("session_id")
+                                            .and_then(Value::as_str)
                                     {
                                         self.state.lock().await.session_id = Some(session_id.to_owned());
                                     }
@@ -466,7 +482,10 @@ impl GatewayClient {
                                 // 队列满时进入重连流程，排空已接受的事件，并从最后成功处理的序号恢复。
                                 // 等待队列腾出空间会阻塞此循环中的心跳和帧读取。
                                 QueuedItem::enqueue(event_tx, envelope)
-                                    .map_err(|error| GatewayFailure::retryable(error, phase.is_authenticated()))?;
+                                    .map_err(|error| GatewayFailure::retryable(
+                                        error,
+                                        phase.is_authenticated(),
+                                    ))?;
                             }
                             Some(OpCode::Heartbeat) => {
                                 self.send_heartbeat(&mut socket, &mut phase).await?;
@@ -476,7 +495,10 @@ impl GatewayClient {
                                 debug!("收到心跳 ACK");
                             }
                             Some(OpCode::Reconnect) => {
-                                return Err(GatewayFailure::retryable(SdkError::WebSocket("服务端要求重连".into()), phase.is_authenticated()));
+                                return Err(GatewayFailure::retryable(
+                                    SdkError::WebSocket("服务端要求重连".into()),
+                                    phase.is_authenticated(),
+                                ));
                             }
                             Some(OpCode::InvalidSession) => {
                                 return Err(GatewayFailure {
@@ -486,12 +508,19 @@ impl GatewayClient {
                                     authenticated: phase.is_authenticated(),
                                 });
                             }
-                            Some(OpCode::Identify | OpCode::Resume | OpCode::HttpCallbackAck | OpCode::CallbackVerify)
-                            | None => debug!(opcode = payload.op, "收到未处理的网关操作码"),
+                            Some(
+                                OpCode::Identify
+                                | OpCode::Resume
+                                | OpCode::HttpCallbackAck
+                                | OpCode::CallbackVerify,
+                            ) | None => debug!(opcode = payload.op, "收到未处理的网关操作码"),
                         }
                     }
                     _ = event_tx.closed() => {
-                        return Err(GatewayFailure::retryable(dispatcher_stopped(), phase.is_authenticated()));
+                        return Err(GatewayFailure::retryable(
+                            dispatcher_stopped(),
+                            phase.is_authenticated(),
+                        ));
                     }
                 }
             }

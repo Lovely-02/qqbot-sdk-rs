@@ -7,7 +7,10 @@ export type { BotApi, GatewayBotResponse, MediaTarget, SessionStartLimit } from 
 import { segment, type MessageSegment } from './segment';
 export { segment, type MessageSegment } from './segment';
 import {
-  HttpClient, NativeBot, WebhookVerifier, imageUploadRequestFromBytes as nativeImageUploadRequest,
+  HttpClient,
+  NativeBot,
+  WebhookVerifier,
+  imageUploadRequestFromBytes as nativeImageUploadRequest,
   initLogging as nativeInitLogging,
 } from '../native.js';
 export { LogGuard, RateLimiter, WebhookVerifier, eventDisplayName, parsePayload } from '../native.js';
@@ -17,8 +20,15 @@ import type { SubscriptionEvents } from './event-topics';
 import { EventRouter, type Listener } from './event-router';
 export { EventRouter };
 import type {
-  EventModels, EventOperations, ImageUploadRequestFields, MessageCardFields, MessageFields,
-  MessageRequestFields, MessageSceneFields, ReadyEventFields, TuwenContentFields,
+  EventModels,
+  EventOperations,
+  ImageUploadRequestFields,
+  MessageCardFields,
+  MessageFields,
+  MessageRequestFields,
+  MessageSceneFields,
+  ReadyEventFields,
+  TuwenContentFields,
 } from './event-models.generated';
 export { OpCode, eventModelNames, opcodeFromU8 } from './event-models.generated';
 export type * from './event-models.generated';
@@ -35,8 +45,7 @@ export type EventTransport = 'websocket' | 'webhook';
 export type GatewayOptions = Pick<BotOptions, 'intents' | 'shard' | 'reconnectDelayMs' | 'autoReconnect'>;
 
 function validateIntents(intents: GatewayOptions['intents']): void {
-  if (typeof intents === 'number' &&
-      (!Number.isInteger(intents) || intents < 0 || intents > 0xffffffff)) {
+  if (typeof intents === 'number' && (!Number.isInteger(intents) || intents < 0 || intents > 0xffffffff)) {
     throw invalidInput(new RangeError('Use bigint for intent masks beyond unsigned 32-bit integers'));
   }
   if (typeof intents === 'bigint' && (intents < 0n || intents > 0xffff_ffff_ffff_ffffn)) {
@@ -47,7 +56,9 @@ function validateIntents(intents: GatewayOptions['intents']): void {
 export type Payload = ReturnType<typeof import('../native.js').parsePayload>;
 
 export function imageUploadRequestFromBytes(
-  fileName: string, contentType: string, data: Buffer,
+  fileName: string,
+  contentType: string,
+  data: Buffer,
 ): ImageUploadRequestFields {
   return nativeImageUploadRequest(fileName, contentType, data);
 }
@@ -56,8 +67,7 @@ export interface LogOptions {
   format?: 'pretty' | 'json';
   ansi?: boolean;
   level?: string;
-  target?: { kind: 'stdout' | 'stderr' }
-    | { kind: 'file_daily' | 'file_hourly'; path: string };
+  target?: { kind: 'stdout' | 'stderr' } | { kind: 'file_daily' | 'file_hourly'; path: string };
 }
 
 /** 保留返回的守卫以持续写入日志，结束时调用 close() 刷新缓冲区。 */
@@ -101,9 +111,15 @@ export const MessageScene = Object.freeze({
       if (separator >= 0 && item.slice(0, separator) === key) return item.slice(separator + 1);
     }
   },
-  msgIdx(scene: MessageSceneFields): string | undefined { return MessageScene.extension(scene, 'msg_idx'); },
-  refMsgIdx(scene: MessageSceneFields): string | undefined { return MessageScene.extension(scene, 'ref_msg_idx'); },
-  authToken(scene: MessageSceneFields): string | undefined { return MessageScene.extension(scene, 'auth_token'); },
+  msgIdx(scene: MessageSceneFields): string | undefined {
+    return MessageScene.extension(scene, 'msg_idx');
+  },
+  refMsgIdx(scene: MessageSceneFields): string | undefined {
+    return MessageScene.extension(scene, 'ref_msg_idx');
+  },
+  authToken(scene: MessageSceneFields): string | undefined {
+    return MessageScene.extension(scene, 'auth_token');
+  },
 });
 
 export const MessageCard = Object.freeze({
@@ -196,10 +212,9 @@ export interface EventTargets {
 
 export type ReadyEventData = ReadyEventFields;
 
-export type ParsedEvent<K extends string> =
-  (K extends keyof EventModels ? EventModels[K] : EventData) & {
-    readonly context: K extends keyof EventOperations ? Pick<EventTargets, EventOperations[K]> : {};
-  };
+export type ParsedEvent<K extends string> = (K extends keyof EventModels ? EventModels[K] : EventData) & {
+  readonly context: K extends keyof EventOperations ? Pick<EventTargets, EventOperations[K]> : {};
+};
 export interface MessageEvent extends BotEvent {
   reply(message: Message): Promise<MessageResponse>;
 }
@@ -207,18 +222,28 @@ export interface BotEvents extends SubscriptionEvents {
   event: [BotEvent];
 }
 export const Intents = Object.freeze({
-  GUILDS: 1, GUILD_MEMBERS: 1 << 1, GUILD_MESSAGES: 1 << 9,
-  GUILD_MESSAGE_REACTIONS: 1 << 10, DIRECT_MESSAGE: 1 << 12,
-  GROUP_MEMBER_EVENT: 1 << 24, GROUP_AND_C2C_EVENT: 1 << 25,
-  INTERACTION: 1 << 26, MESSAGE_AUDIT: 1 << 27,
-  FORUMS_EVENT: 1 << 28, AUDIO_ACTION: 1 << 29,
+  GUILDS: 1,
+  GUILD_MEMBERS: 1 << 1,
+  GUILD_MESSAGES: 1 << 9,
+  GUILD_MESSAGE_REACTIONS: 1 << 10,
+  DIRECT_MESSAGE: 1 << 12,
+  GROUP_MEMBER_EVENT: 1 << 24,
+  GROUP_AND_C2C_EVENT: 1 << 25,
+  INTERACTION: 1 << 26,
+  MESSAGE_AUDIT: 1 << 27,
+  FORUMS_EVENT: 1 << 28,
+  AUDIO_ACTION: 1 << 29,
   PUBLIC_GUILD_MESSAGES: 1 << 30,
-  empty(): bigint { return 0n; },
+  empty(): bigint {
+    return 0n;
+  },
   fromBits(bits: number | bigint): bigint {
     validateIntents(bits);
     return BigInt(bits);
   },
-  bits(mask: number | bigint): bigint { return Intents.fromBits(mask); },
+  bits(mask: number | bigint): bigint {
+    return Intents.fromBits(mask);
+  },
   insert(mask: number | bigint, bits: number | bigint): bigint {
     return Intents.fromBits(mask) | Intents.fromBits(bits);
   },
@@ -230,10 +255,12 @@ export const Intents = Object.freeze({
     if (mode !== 'public' && mode !== 'private') {
       throw invalidInput(new TypeError('Guild mode must be public or private'));
     }
-    return Intents.GUILDS
-      | (mode === 'public' ? Intents.PUBLIC_GUILD_MESSAGES : Intents.GUILD_MESSAGES)
-      | (directMessage ? Intents.DIRECT_MESSAGE : 0)
-      | (groupAndC2c ? Intents.GROUP_AND_C2C_EVENT : 0);
+    return (
+      Intents.GUILDS |
+      (mode === 'public' ? Intents.PUBLIC_GUILD_MESSAGES : Intents.GUILD_MESSAGES) |
+      (directMessage ? Intents.DIRECT_MESSAGE : 0) |
+      (groupAndC2c ? Intents.GROUP_AND_C2C_EVENT : 0)
+    );
   },
 });
 type TargetKind = 'user' | 'group' | 'channel' | 'direct';
@@ -258,12 +285,14 @@ export class Bot {
     return `https://q.qlogo.cn/qqapp/${encodeURIComponent(this.#appId)}/${encodeURIComponent(openid)}/${size}`;
   }
   readonly api: BotApi;
-  readonly auth: BotApi["auth"];
+  readonly auth: BotApi['auth'];
   #running?: Promise<void>;
   #stopped = false;
   #dispatchErrorPolicy: DispatchErrorPolicy;
 
-  get mode(): BotMode { return this.#native.mode as BotMode; }
+  get mode(): BotMode {
+    return this.#native.mode as BotMode;
+  }
   get guildMode(): GuildMode | null {
     const mode = this.mode;
     return mode === 'webhook' ? null : mode;
@@ -271,8 +300,12 @@ export class Bot {
   get eventTransport(): EventTransport {
     return this.mode === 'webhook' ? 'webhook' : 'websocket';
   }
-  get defaultIntents(): number { return this.#native.defaultIntents; }
-  get gatewayIntents(): bigint { return this.#native.gatewayIntents; }
+  get defaultIntents(): number {
+    return this.#native.defaultIntents;
+  }
+  get gatewayIntents(): bigint {
+    return this.#native.gatewayIntents;
+  }
 
   gatewayShardCount(): Promise<number> {
     return this.#native.gatewayShardCount();
@@ -280,18 +313,21 @@ export class Bot {
 
   constructor(options: BotOptions) {
     validateIntents(options.intents);
-    if (options.dispatchErrorPolicy !== undefined &&
-        options.dispatchErrorPolicy !== 'stop' && options.dispatchErrorPolicy !== 'continue') {
+    if (
+      options.dispatchErrorPolicy !== undefined &&
+      options.dispatchErrorPolicy !== 'stop' &&
+      options.dispatchErrorPolicy !== 'continue'
+    ) {
       throw invalidInput(new TypeError('dispatchErrorPolicy must be stop or continue'));
     }
     this.#native = new NativeBot(options);
     this.#appId = options.appId;
-    this.#dispatchErrorPolicy = options.dispatchErrorPolicy ?? "stop";
+    this.#dispatchErrorPolicy = options.dispatchErrorPolicy ?? 'stop';
     this.eventRouter = new EventRouter(this.#dispatchErrorPolicy);
     this.api = createApi(
       (operation, args) => this.#native.apiCall(operation, args),
       async (fileName, contentType, source) => {
-        const data = nativeUploadBuffer(source) ?? await readMaterialSource(source);
+        const data = nativeUploadBuffer(source) ?? (await readMaterialSource(source));
         return this.#native.uploadMaterial(fileName, contentType, data);
       },
       {
@@ -313,11 +349,17 @@ export class Bot {
   }
   on<K extends keyof BotEvents>(name: K, listener: Listener<BotEvents[K][0]>): number;
   on(name: string, listener: Listener): number;
-  on(name: string, listener: Listener): number { return this.eventRouter.on(name, listener); }
+  on(name: string, listener: Listener): number {
+    return this.eventRouter.on(name, listener);
+  }
   once<K extends keyof BotEvents>(name: K, listener: Listener<BotEvents[K][0]>): number;
   once(name: string, listener: Listener): number;
-  once(name: string, listener: Listener): number { return this.eventRouter.once(name, listener); }
-  off(id: number): boolean { return this.eventRouter.off(id); }
+  once(name: string, listener: Listener): number {
+    return this.eventRouter.once(name, listener);
+  }
+  off(id: number): boolean {
+    return this.eventRouter.off(id);
+  }
   sendC2cMessage(userOpenid: string, message: Message): Promise<MessageResponse> {
     return this.api.messages.sendC2c(userOpenid, message);
   }
@@ -339,7 +381,7 @@ export class Bot {
   user(id: string): User {
     return {
       ...this.#target('user', id),
-      getAvatarUrl: size => this.#userAvatarUrl(id, size),
+      getAvatarUrl: (size) => this.#userAvatarUrl(id, size),
       info: () => this.api.users.get(id),
     };
   }
@@ -359,7 +401,9 @@ export class Bot {
   channel(id: string): Channel {
     return { ...this.#target('channel', id), info: () => this.api.channels.get(id) };
   }
-  direct(id: string): Target { return this.#target('direct', id); }
+  direct(id: string): Target {
+    return this.#target('direct', id);
+  }
   guild(id: string): Guild {
     return { id, info: () => this.api.guilds.get(id), channels: () => this.api.guilds.channels(id) };
   }
@@ -385,20 +429,32 @@ export class Bot {
       send: (message) => this.#native.send(kind, id, message) as Promise<MessageResponse>,
       recall: async (messageId, hideTip = false) => {
         switch (kind) {
-          case 'user': await this.api.messages.deleteC2c(id, messageId); break;
-          case 'group': await this.api.messages.deleteGroup(id, messageId); break;
-          case 'channel': await this.api.channels.recallMessage(id, messageId, hideTip); break;
-          case 'direct': await this.api.messages.deleteDm(id, messageId, hideTip); break;
+          case 'user':
+            await this.api.messages.deleteC2c(id, messageId);
+            break;
+          case 'group':
+            await this.api.messages.deleteGroup(id, messageId);
+            break;
+          case 'channel':
+            await this.api.channels.recallMessage(id, messageId, hideTip);
+            break;
+          case 'direct':
+            await this.api.messages.deleteDm(id, messageId, hideTip);
+            break;
         }
       },
     };
   }
   /** 传入未经 JSON 解析的 HTTP 请求体及签名头；将返回值作为 JSON 响应。 */
   async handleWebhook(
-    timestamp: string, signature: string, body: Buffer, router?: EventRouter,
+    timestamp: string,
+    signature: string,
+    body: Buffer,
+    router?: EventRouter,
   ): Promise<Record<string, unknown>> {
     const result = this.#native.webhook(timestamp, signature, body) as {
-      response: Record<string, unknown>; event?: EventEnvelope;
+      response: Record<string, unknown>;
+      event?: EventEnvelope;
     };
     if (result.event) {
       normalizeWebhookNumbers(result.event);
@@ -406,7 +462,11 @@ export class Bot {
     }
     return result.response;
   }
-  async dispatch(envelope: EventEnvelope, policy = this.#dispatchErrorPolicy, router?: EventRouter): Promise<void> {
+  async dispatch(
+    envelope: EventEnvelope,
+    policy = this.#dispatchErrorPolicy,
+    router?: EventRouter,
+  ): Promise<void> {
     if (policy !== 'stop' && policy !== 'continue') {
       throw invalidInput(new TypeError('dispatch policy must be stop or continue'));
     }
@@ -431,7 +491,7 @@ export class Bot {
         group: async () => bot.group(await firstId('group')),
         user: async () => bot.user(await firstId('user')),
         member: async () => {
-          const [parent, member] = await invoke('member') as [string, string];
+          const [parent, member] = (await invoke('member')) as [string, string];
           return kind.startsWith('GuildMember')
             ? bot.guildMember(parent, member)
             : bot.groupMember(parent, member);
@@ -443,7 +503,9 @@ export class Bot {
     }
     const event: BotEvent = {
       ...envelope,
-      get bot() { return bot; },
+      get bot() {
+        return bot;
+      },
       get avatar() {
         const value = envelope.data?.author?.avatar;
         return typeof value === 'string' ? value : '';
@@ -481,7 +543,7 @@ export class Bot {
       shardCount: () => gateway.gatewayShardCount(),
       run: (router?: EventRouter) => {
         if (stopped) return Promise.reject(new Error('Gateway already stopped'));
-        return running ??= this.#runGateway(gateway, router);
+        return (running ??= this.#runGateway(gateway, router));
       },
       stop: async () => {
         stopped = true;
@@ -500,12 +562,15 @@ export class Bot {
 /** 独立管理一组 Gateway 分片。 */
 export class GatewayShardManager {
   private constructor(
-    readonly bot: Bot, readonly shardCount: number,
+    readonly bot: Bot,
+    readonly shardCount: number,
     private readonly connection: { run(router?: EventRouter): Promise<void>; stop(): Promise<void> },
   ) {}
 
   static async create(
-    options: BotOptions | Bot, count?: number, overrides?: GatewayOptions,
+    options: BotOptions | Bot,
+    count?: number,
+    overrides?: GatewayOptions,
   ): Promise<GatewayShardManager> {
     if (options instanceof Bot) {
       const connection = options.forkGateway(true, count, overrides);
@@ -513,28 +578,40 @@ export class GatewayShardManager {
     }
     const bot = new Bot({ ...options, ...overrides, sharded: true, shardCount: count ?? options.shardCount });
     return new GatewayShardManager(bot, await bot.gatewayShardCount(), {
-      run: (router) => bot.start(router), stop: () => bot.stop(),
+      run: (router) => bot.start(router),
+      stop: () => bot.stop(),
     });
   }
 
-  run(router?: EventRouter): Promise<void> { return this.connection.run(router); }
-  stop(): Promise<void> { return this.connection.stop(); }
+  run(router?: EventRouter): Promise<void> {
+    return this.connection.run(router);
+  }
+  stop(): Promise<void> {
+    return this.connection.stop();
+  }
 }
 
 export class AccessTokenManager {
   readonly #auth: BotApi['auth'];
 
   constructor(
-    options: Pick<BotOptions, 'appId' | 'appSecret' | 'apiBaseUrl' | 'requestTimeoutMs'>
-      & { httpClient?: HttpClient },
+    options: Pick<BotOptions, 'appId' | 'appSecret' | 'apiBaseUrl' | 'requestTimeoutMs'> & {
+      httpClient?: HttpClient;
+    },
   ) {
     const client = options.httpClient ?? new HttpClient({ timeoutMs: options.requestTimeoutMs });
     this.#auth = client.tokenManager(options.appId, options.appSecret, options.apiBaseUrl);
   }
 
-  appId(): Promise<string> { return this.#auth.appId(); }
-  token(): Promise<string> { return this.#auth.token(); }
-  invalidate(): Promise<void> { return this.#auth.invalidate(); }
+  appId(): Promise<string> {
+    return this.#auth.appId();
+  }
+  token(): Promise<string> {
+    return this.#auth.token();
+  }
+  invalidate(): Promise<void> {
+    return this.#auth.invalidate();
+  }
 }
 
 export class GatewayClient {
@@ -543,16 +620,22 @@ export class GatewayClient {
 
   constructor(
     options: Omit<BotOptions, 'sharded' | 'shardCount'> | Bot,
-    readonly router?: EventRouter, overrides?: GatewayOptions,
+    readonly router?: EventRouter,
+    overrides?: GatewayOptions,
   ) {
-    this.bot = options instanceof Bot
-      ? options
-      : new Bot({ ...options, ...overrides, sharded: false, shardCount: undefined });
+    this.bot =
+      options instanceof Bot
+        ? options
+        : new Bot({ ...options, ...overrides, sharded: false, shardCount: undefined });
     this.#connection = options instanceof Bot ? options.forkGateway(false, undefined, overrides) : undefined;
   }
 
-  run(): Promise<void> { return this.#connection?.run(this.router) ?? this.bot.start(this.router); }
-  stop(): Promise<void> { return this.#connection?.stop() ?? this.bot.stop(); }
+  run(): Promise<void> {
+    return this.#connection?.run(this.router) ?? this.bot.start(this.router);
+  }
+  stop(): Promise<void> {
+    return this.#connection?.stop() ?? this.bot.stop();
+  }
 }
 
 export class Webhook {
@@ -575,7 +658,11 @@ export class Webhook {
   }
 
   async dispatch(
-    timestamp: string, signature: string, body: Buffer, router: EventRouter, bot: Bot,
+    timestamp: string,
+    signature: string,
+    body: Buffer,
+    router: EventRouter,
+    bot: Bot,
   ): Promise<void> {
     if (bot.mode !== 'webhook') throw invalidInput(new TypeError('Webhook dispatch requires a Webhook bot'));
     await router.dispatch(this.parseEnvelope(timestamp, signature, body), bot);

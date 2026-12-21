@@ -2,8 +2,15 @@ import { invalidInput } from './errors';
 import { eventModelNames, type EventModels } from './event-models.generated';
 import { subscriptionNames } from './event-topics';
 import type {
-  Bot, BotEvent, BotEvents, CustomEventModel, DispatchErrorPolicy, EventEnvelope,
-  EventHandler, ParsedEvent, RawEventListener,
+  Bot,
+  BotEvent,
+  BotEvents,
+  CustomEventModel,
+  DispatchErrorPolicy,
+  EventEnvelope,
+  EventHandler,
+  ParsedEvent,
+  RawEventListener,
 } from './index';
 
 export type Listener<T = BotEvent> = (event: T) => unknown;
@@ -49,7 +56,8 @@ export class EventRouter {
   }
 
   onModel<K extends keyof EventModels>(kind: K, listener: Listener<ParsedEvent<K>>): number {
-    if (!Object.hasOwn(eventModelNames, kind)) throw invalidInput(new TypeError(`Unknown event model: ${kind}`));
+    if (!Object.hasOwn(eventModelNames, kind))
+      throw invalidInput(new TypeError(`Unknown event model: ${kind}`));
     if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
     const id = ++nextListenerId;
     this.#handlers.set(id, {

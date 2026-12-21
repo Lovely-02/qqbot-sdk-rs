@@ -7,8 +7,16 @@ from . import segment
 from .event_models import MessageCardFields, MessageRequestFields, MessageSceneFields, TuwenContentFields
 
 SdkErrorKind = Literal[
-    "http", "serialization", "api", "auth", "websocket", "invalid_signature",
-    "invalid_input", "rate_limited", "logging", "timeout",
+    "http",
+    "serialization",
+    "api",
+    "auth",
+    "websocket",
+    "invalid_signature",
+    "invalid_input",
+    "rate_limited",
+    "logging",
+    "timeout",
 ]
 
 

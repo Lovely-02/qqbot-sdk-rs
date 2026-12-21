@@ -65,7 +65,9 @@ async fn context_returns_target_ids_in_binding_order() {
     let result = event("READY", json!({}))
         .context(bot, "ReadyEvent", "reply", Value::Null)
         .await;
-    assert!(
-        matches!(result, Err(SdkError::InvalidInput(message)) if message == "event model ReadyEvent does not expose reply")
-    );
+    assert!(matches!(
+        result,
+        Err(SdkError::InvalidInput(message))
+            if message == "event model ReadyEvent does not expose reply"
+    ));
 }

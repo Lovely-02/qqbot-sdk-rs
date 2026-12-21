@@ -10,7 +10,7 @@ test('用户和群成员通过 AppID 和 OpenID 获取个人头像地址', async
   const member = bot.groupMember('group-openid', 'member-id');
   assert.equal(member.getAvatarUrl(), 'https://q.qlogo.cn/qqapp/test/member-id/640');
   const seen = [];
-  bot.on('MESSAGE_CREATE', event => seen.push(event.avatar));
+  bot.on('MESSAGE_CREATE', (event) => seen.push(event.avatar));
   for (const avatar of ['https://example.org/photo', undefined, 123]) {
     await bot.dispatch({ id: null, name: 'MESSAGE_CREATE', sequence: null, data: { author: { avatar } } });
   }
@@ -26,7 +26,7 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
     { permission: 'at_all_members', group_authorized: false },
   ];
   const server = createServer(async (req, res) => {
-    const send = data => res.end(JSON.stringify(data));
+    const send = (data) => res.end(JSON.stringify(data));
     let body = '';
     for await (const chunk of req) body += chunk;
     if (req.url === '/app/getAppAccessToken') {
@@ -43,9 +43,16 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
       return send({
         announces: [
           { type: 'instruction', content: '入群须知', pinned: false, read_count: 0 },
-          { type: 'announcement', content: '读书会', images: ['https://example.org/book.jpg'],
-            pinned: true, publish_time: '2026-12-03T16:31:08+08:00', read_count: 2,
-            publisher_name: '主持人', publisher_openid: 'owner' },
+          {
+            type: 'announcement',
+            content: '读书会',
+            images: ['https://example.org/book.jpg'],
+            pinned: true,
+            publish_time: '2026-12-03T16:31:08+08:00',
+            read_count: 2,
+            publisher_name: '主持人',
+            publisher_openid: 'owner',
+          },
         ],
         next_cursor: cursor,
       });
@@ -56,7 +63,8 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
   await once(server, 'listening');
   t.after(() => server.close());
   const bot = new Bot({
-    appId: 'test', appSecret: 'test',
+    appId: 'test',
+    appSecret: 'test',
     apiBaseUrl: 'http://127.0.0.1:' + server.address().port,
   });
   const group = bot.group('a/b');
@@ -68,7 +76,10 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
 
   const first = await group.announcement.list();
   assert.deepEqual(first, await bot.api.groups.announcements(group.id));
-  assert.deepEqual(first.announces.map(item => item.type), ['instruction', 'announcement']);
+  assert.deepEqual(
+    first.announces.map((item) => item.type),
+    ['instruction', 'announcement'],
+  );
   assert.equal(first.announces[0].pinned, false);
   assert.equal(first.announces[1].read_count, 2);
   assert.equal(first.announces[1].images.length, 1);

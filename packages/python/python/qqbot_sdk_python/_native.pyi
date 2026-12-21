@@ -3,9 +3,17 @@ from typing import Any, Literal, TypedDict
 
 from .api import BotApi, Message
 from .event_models import (
-    ChannelFields, GroupAnnouncementPageFields, GroupBotStateFields, GroupFields,
-    ImageUploadRequestFields, MaterialImageFields,
-    MediaFields, MessageFields, MessageRequestFields, Payload, UserFields,
+    ChannelFields,
+    GroupAnnouncementPageFields,
+    GroupBotStateFields,
+    GroupFields,
+    ImageUploadRequestFields,
+    MaterialImageFields,
+    MediaFields,
+    MessageFields,
+    MessageRequestFields,
+    Payload,
+    UserFields,
 )
 from .segment import MessageSegment
 from .models import SdkErrorKind
@@ -24,11 +32,17 @@ class _NativeAccessTokenManager:
 
 class HttpClient:
     def __init__(
-        self, *, timeout_ms: int | None = None, user_agent: str | None = None,
+        self,
+        *,
+        timeout_ms: int | None = None,
+        user_agent: str | None = None,
         proxy_url: str | None = None,
     ) -> None: ...
     def _token_manager(
-        self, app_id: str, app_secret: str, api_base_url: str | None = None,
+        self,
+        app_id: str,
+        app_secret: str,
+        api_base_url: str | None = None,
     ) -> _NativeAccessTokenManager: ...
 
 class _ConsoleLogTarget(TypedDict):
@@ -115,18 +129,24 @@ class Bot:
         self, file_name: str, content_type: str, data: bytes
     ) -> Awaitable[MaterialImageFields]: ...
     def _upload_media(
-        self, kind: Literal["user", "group"], id: str, file_type: int,
-        data: bytes, srv_send_msg: bool = False,
+        self,
+        kind: Literal["user", "group"],
+        id: str,
+        file_type: int,
+        data: bytes,
+        srv_send_msg: bool = False,
     ) -> Awaitable[MediaFields]: ...
     def _send_media(
-        self, kind: Literal["user", "group"], id: str, file_type: int,
-        data: bytes, message: Message,
+        self,
+        kind: Literal["user", "group"],
+        id: str,
+        file_type: int,
+        data: bytes,
+        message: Message,
     ) -> Awaitable[MessageFields]: ...
     @property
     def _dispatch_error_policy(self) -> Literal["stop", "continue"]: ...
-    def _verify_webhook(
-        self, timestamp: str, signature: str, body: bytes
-    ) -> dict[str, Any]: ...
+    def _verify_webhook(self, timestamp: str, signature: str, body: bytes) -> dict[str, Any]: ...
     def run(self, callback: Callable[[dict[str, Any]], Awaitable[None] | None]) -> Awaitable[None]: ...
     def stop(self) -> None: ...
 
@@ -147,7 +167,9 @@ class User(Target):
 
 class GroupAnnouncement:
     def list(
-        self, cursor: str | None = None, limit: int | None = None,
+        self,
+        cursor: str | None = None,
+        limit: int | None = None,
     ) -> Awaitable[GroupAnnouncementPageFields]: ...
 
 class Group(Target):

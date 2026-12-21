@@ -68,8 +68,22 @@ impl PythonBot {
     }
 
     #[new]
-    #[pyo3(signature = (app_id, app_secret, *, mode="public", intents=None, api_base_url=None,
-        gateway_url=None, request_timeout_ms=None, reconnect_delay_ms=None, auto_reconnect=None, sharded=None, shard_count=None, shard=None, dispatch_error_policy="stop"))]
+    #[pyo3(signature = (
+        app_id,
+        app_secret,
+        *,
+        mode="public",
+        intents=None,
+        api_base_url=None,
+        gateway_url=None,
+        request_timeout_ms=None,
+        reconnect_delay_ms=None,
+        auto_reconnect=None,
+        sharded=None,
+        shard_count=None,
+        shard=None,
+        dispatch_error_policy="stop"
+    ))]
     #[expect(
         clippy::too_many_arguments,
         reason = "Python exposes optional settings as keyword arguments"

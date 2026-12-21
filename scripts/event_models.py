@@ -6,7 +6,9 @@ import re
 
 def read_event_models(path):
     """Read the dispatch table shared with the Rust bindings."""
-    table = re.search(r"^event_models!\s*\{(.*?)^\}", path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL)
+    table = re.search(
+        r"^event_models!\s*\{(.*?)^\}", path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
+    )
     if table is None:
         raise ValueError(f"Missing event_models! table in {path}")
     models = {}
@@ -24,8 +26,7 @@ def read_event_models(path):
 
 def event_models(source_root, response_models):
     event_sources = {
-        path.stem: path.read_text(encoding="utf-8")
-        for path in (source_root / "events").glob("*.rs")
+        path.stem: path.read_text(encoding="utf-8") for path in (source_root / "events").glob("*.rs")
     }
     sources = [
         *event_sources.values(),
@@ -40,19 +41,26 @@ def event_models(source_root, response_models):
     }
     guild_models = {
         model: {"guild": "GuildEvent", "channel": "ChannelEvent", "guild_member": "GuildMemberEvent"}[kind]
-        for kind, model in re.findall(r'define_(\w+)_event!\((\w+),', event_sources["guild"])
+        for kind, model in re.findall(r"define_(\w+)_event!\((\w+),", event_sources["guild"])
     }
     notification_models = {
         model: data
-        for data, body in re.findall(r"^events!\((\w+);(.*?)^\);", event_sources["notifications"], re.MULTILINE | re.DOTALL)
-        for model in re.findall(r'^\s*(\w+)\s*=>', body, re.MULTILINE)
+        for data, body in re.findall(
+            r"^events!\((\w+);(.*?)^\);", event_sources["notifications"], re.MULTILINE | re.DOTALL
+        )
+        for model in re.findall(r"^\s*(\w+)\s*=>", body, re.MULTILINE)
     }
     operations = read_event_models(source_root / "binding_event" / "models.rs")
     names = operations.keys()
-    declared = {
-        name for source in event_sources.values()
-        for name in re.findall(r"^impl Event for (\w+) \{", source, re.MULTILINE)
-    } | guild_models.keys() | notification_models.keys()
+    declared = (
+        {
+            name
+            for source in event_sources.values()
+            for name in re.findall(r"^impl Event for (\w+) \{", source, re.MULTILINE)
+        }
+        | guild_models.keys()
+        | notification_models.keys()
+    )
     if names != declared:
         raise ValueError(f"Rust event model mismatch: {sorted(declared.symmetric_difference(names))}")
     for source in event_sources.values():
@@ -68,7 +76,7 @@ def event_models(source_root, response_models):
         for source in event_sources.values()
         for name, primary, aliases in re.findall(
             r'^impl Event for (\w+) \{\s*const NAME:[^=]+ = "([^"]+)";'
-            r'(?:\s*const NAMES:[^=]+ = &\[([^\]]+)\];)?',
+            r"(?:\s*const NAMES:[^=]+ = &\[([^\]]+)\];)?",
             source,
             re.MULTILINE,
         )
@@ -208,16 +216,23 @@ def event_models(source_root, response_models):
     py += ["", "", "EVENT_MODEL_NAMES: dict[str, tuple[str, ...]] = {"]
     py += [f"    {kind!r}: {tuple(topics[kind])!r}," for kind in by_kind]
     py += ["}"]
-    py += ["", "", "_CustomFields = TypeVar(\"_CustomFields\")", "", "", "class ParseEvent(Protocol):"]
+    py += ["", "", '_CustomFields = TypeVar("_CustomFields")', "", "", "class ParseEvent(Protocol):"]
     registration = ["", "", "class RegisterEventModel(Protocol):"]
     for name in sorted(set(by_kind.values())):
         kinds = ", ".join(f'"{kind}"' for kind, model_name in by_kind.items() if model_name == name)
         parsed = (
-            "ReadyEventData" if name == "ReadyEvent" else
-            "MessageEventData" if name in {
-                "MessageCreateEvent", "DirectMessageCreate", "C2cMessageReceive",
-                "GroupAtMessageCreate", "GroupMessageCreate",
-            } else "ParsedEvent"
+            "ReadyEventData"
+            if name == "ReadyEvent"
+            else "MessageEventData"
+            if name
+            in {
+                "MessageCreateEvent",
+                "DirectMessageCreate",
+                "C2cMessageReceive",
+                "GroupAtMessageCreate",
+                "GroupMessageCreate",
+            }
+            else "ParsedEvent"
         )
         py += [
             "    @overload",

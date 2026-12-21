@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -19,7 +28,10 @@ if (packRelease || process.argv.includes('--all')) {
     if (!binaries.includes(file)) throw new Error(`Missing release binary: ${file}`);
   }
 }
-if (process.env.RELEASE_TAG && ![`qqbot-sdk-rs-v${pkg.version}`, `npm-v${pkg.version}`].includes(process.env.RELEASE_TAG)) {
+if (
+  process.env.RELEASE_TAG &&
+  ![`qqbot-sdk-rs-v${pkg.version}`, `npm-v${pkg.version}`].includes(process.env.RELEASE_TAG)
+) {
   throw new Error(`Release tag ${process.env.RELEASE_TAG} does not match qqbot-sdk-rs-v${pkg.version}`);
 }
 console.log(`Package ${pkg.name}@${pkg.version}: ${binaries.length} native binaries verified`);
@@ -29,7 +41,9 @@ if (packRelease) {
   const staging = mkdtempSync(join(tmpdir(), 'qqbot-sdk-npm-'));
   const { name, version, license, repository, homepage, bugs, engines, publishConfig } = pkg;
   const metadata = { version, license, repository, homepage, bugs, engines, publishConfig };
-  const optionalDependencies = Object.fromEntries(platforms.map((platform) => [`${name}-${platform}`, version]));
+  const optionalDependencies = Object.fromEntries(
+    platforms.map((platform) => [`${name}-${platform}`, version]),
+  );
 
   function pack(directory, manifest) {
     const npmCli = process.env.npm_execpath;

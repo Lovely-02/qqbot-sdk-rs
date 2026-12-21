@@ -33,9 +33,13 @@ class GroupApiTests(IsolatedAsyncioTestCase):
                     return self.send_json({"avatar": "https://example.org/photo"})
                 requests.append(self.path)
                 if self.path.endswith("/bot_state"):
-                    self.send_json({"admin_permissions": [
-                        {"permission": "at_all_members", "group_authorized": False},
-                    ]})
+                    self.send_json(
+                        {
+                            "admin_permissions": [
+                                {"permission": "at_all_members", "group_authorized": False},
+                            ]
+                        }
+                    )
                 elif self.path.endswith("?cursor="):
                     self.send_json({"announces": [{"type": "instruction"}], "next_cursor": "a+b"})
                 else:
@@ -64,12 +68,15 @@ class GroupApiTests(IsolatedAsyncioTestCase):
                 last = await bot.api.groups.announcements_page("g", first["next_cursor"], limit=5)
                 self.assertEqual(last, {"announces": [], "next_cursor": ""})
                 await group.announcement.list(limit=51)
-                self.assertEqual(requests, [
-                    "/v2/groups/g/bot_state",
-                    "/v2/groups/g/announces?cursor=",
-                    "/v2/groups/g/announces?cursor=a%2Bb&limit=5",
-                    "/v2/groups/g/announces?cursor=&limit=51",
-                ])
+                self.assertEqual(
+                    requests,
+                    [
+                        "/v2/groups/g/bot_state",
+                        "/v2/groups/g/announces?cursor=",
+                        "/v2/groups/g/announces?cursor=a%2Bb&limit=5",
+                        "/v2/groups/g/announces?cursor=&limit=51",
+                    ],
+                )
                 for message_id, code in [("other", 40064009), ("self", 40064010)]:
                     with self.assertRaises(ApiError) as error:
                         await group.recall(message_id)

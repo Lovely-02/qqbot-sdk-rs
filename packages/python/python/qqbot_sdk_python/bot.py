@@ -33,13 +33,46 @@ from .events import EventFields_co as EventFields
 
 # 保留原有的 qqbot_sdk_python.bot 导入路径。
 __all__ = [
-    "EVENT_MODEL_NAMES", "EVENT_TOPICS", "AccessTokenManager", "AuthMethods", "Bot",
-    "BotEvent", "BotMode", "Channel", "ChannelFields", "CustomEventModel", "CustomFields",
-    "DispatchErrorPolicy", "EventFields", "EventHandler", "EventRouter", "EventTargets",
-    "EventTransport", "GatewayBotResponse", "GatewayClient", "GatewayOptions", "GatewayShardManager",
-    "Group", "GroupMember", "Guild", "GuildFields", "GuildMember", "GuildMode", "HttpClient",
-    "Intents", "Listener", "Message", "MessageEventData", "MessageFields", "ParsedEvent",
-    "RawEventListener", "ReadyEventData", "Target", "User", "Webhook", "WebhookVerifier",
+    "EVENT_MODEL_NAMES",
+    "EVENT_TOPICS",
+    "AccessTokenManager",
+    "AuthMethods",
+    "Bot",
+    "BotEvent",
+    "BotMode",
+    "Channel",
+    "ChannelFields",
+    "CustomEventModel",
+    "CustomFields",
+    "DispatchErrorPolicy",
+    "EventFields",
+    "EventHandler",
+    "EventRouter",
+    "EventTargets",
+    "EventTransport",
+    "GatewayBotResponse",
+    "GatewayClient",
+    "GatewayOptions",
+    "GatewayShardManager",
+    "Group",
+    "GroupMember",
+    "Guild",
+    "GuildFields",
+    "GuildMember",
+    "GuildMode",
+    "HttpClient",
+    "Intents",
+    "Listener",
+    "Message",
+    "MessageEventData",
+    "MessageFields",
+    "ParsedEvent",
+    "RawEventListener",
+    "ReadyEventData",
+    "Target",
+    "User",
+    "Webhook",
+    "WebhookVerifier",
 ]
 
 BotMode = Literal["public", "private", "webhook"]
@@ -118,9 +151,7 @@ class Intents(IntFlag):
         return (self & subset) == subset
 
     @classmethod
-    def for_mode(
-        cls, mode: GuildMode, direct_message: bool = False, group_and_c2c: bool = False
-    ) -> Intents:
+    def for_mode(cls, mode: GuildMode, direct_message: bool = False, group_and_c2c: bool = False) -> Intents:
         if mode not in ("public", "private"):
             raise invalid_input(ValueError("Guild mode must be public or private"))
         intents = cls.GUILDS | (cls.PUBLIC_GUILD_MESSAGES if mode == "public" else cls.GUILD_MESSAGES)
@@ -188,20 +219,22 @@ class Bot(_NativeBot):
         return self.event_router.off(listener_id)
 
     async def dispatch(
-        self, event: dict[str, Any], policy: DispatchErrorPolicy | None = None,
+        self,
+        event: dict[str, Any],
+        policy: DispatchErrorPolicy | None = None,
         router: EventRouter | None = None,
     ) -> None:
         policy = self._dispatch_error_policy if policy is None else policy
         await self.event_router._deliver(BotEvent(self, event), policy, router)
 
-    def run(
-        self, callback: Listener | None = None, *, router: EventRouter | None = None
-    ) -> Awaitable[None]:
+    def run(self, callback: Listener | None = None, *, router: EventRouter | None = None) -> Awaitable[None]:
         return self._run_gateway(super().run, callback, router)
 
     def _run_gateway(
-        self, run: Callable[[Callable[[dict[str, Any]], Awaitable[None]]], Awaitable[None]],
-        callback: Listener | None, router: EventRouter | None,
+        self,
+        run: Callable[[Callable[[dict[str, Any]], Awaitable[None]]], Awaitable[None]],
+        callback: Listener | None,
+        router: EventRouter | None,
     ) -> Awaitable[None]:
         if callback is not None and not callable(callback):
             raise invalid_input(TypeError("callback must be callable"))
@@ -272,12 +305,19 @@ class GatewayShardManager:
 
 class GatewayClient:
     def __init__(
-        self, app_id: str | Bot, app_secret: str | None = None, *,
-        router: EventRouter | None = None, overrides: GatewayOptions | None = None, **options: Any,
+        self,
+        app_id: str | Bot,
+        app_secret: str | None = None,
+        *,
+        router: EventRouter | None = None,
+        overrides: GatewayOptions | None = None,
+        **options: Any,
     ) -> None:
         if isinstance(app_id, Bot):
             if app_secret is not None or options:
-                raise invalid_input(TypeError("GatewayClient with an existing Bot inherits its configuration"))
+                raise invalid_input(
+                    TypeError("GatewayClient with an existing Bot inherits its configuration")
+                )
             self.bot = app_id
             self._connection = app_id._fork_gateway(False, options=overrides)
         else:
@@ -308,8 +348,12 @@ class GatewayClient:
 
 class AccessTokenManager:
     def __init__(
-        self, app_id: str, app_secret: str, *,
-        api_base_url: str | None = None, request_timeout_ms: int | None = None,
+        self,
+        app_id: str,
+        app_secret: str,
+        *,
+        api_base_url: str | None = None,
+        request_timeout_ms: int | None = None,
         http_client: HttpClient | None = None,
     ) -> None:
         client = http_client if http_client is not None else HttpClient(timeout_ms=request_timeout_ms)
