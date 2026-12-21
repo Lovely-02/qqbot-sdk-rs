@@ -2,6 +2,14 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.6.3](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.2...qqbot-sdk-rs-v0.6.3) (2026-12-21)
+
+
+### ⚡ 性能优化
+
+* 三端支持单聊自动建议，优化请求重试与限频并移除已下线接口 ([1d3f461](https://github.com/Lovely-02/qqbot-sdk-rs/commit/1d3f461d23c1f1310927596bbd0dbaffee77c78c))
+* 三端支持通过 OpenID 和消息事件获取个人头像地址 ([d9a6687](https://github.com/Lovely-02/qqbot-sdk-rs/commit/d9a6687c0c80849a9a296f8fa08b3dfe0cb1499d))
+
 ## [0.6.2](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.1...qqbot-sdk-rs-v0.6.2) (2026-12-15)
 
 
