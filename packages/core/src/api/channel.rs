@@ -54,32 +54,6 @@ impl<'a> ChannelApi<'a> {
             .await
     }
 
-    /// 发布子频道公告。
-    ///
-    /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。 公域 Bot 调用仅私域开放的接口时返回 `SdkError::InvalidInput`。
-    pub async fn create_announcement(&self, channel_id: &str, body: &Value) -> Result<Value> {
-        self.client
-            .request_json(
-                Method::POST,
-                &format!("/channels/{}/announces", segment(channel_id)),
-                body,
-            )
-            .await
-    }
-    /// 删除子频道公告。
-    ///
-    /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。 公域 Bot 调用仅私域开放的接口时返回 `SdkError::InvalidInput`。
-    pub async fn delete_announcement(&self, channel_id: &str, message_id: &str) -> Result<()> {
-        self.client
-            .delete(&format!(
-                "/channels/{}/announces/{}",
-                segment(channel_id),
-                segment(message_id)
-            ))
-            .await
-    }
     /// 音频控制。
     ///
     /// # 错误

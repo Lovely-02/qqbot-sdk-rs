@@ -88,7 +88,6 @@ impl InteractionCreate {
         let event_id = context
             .event_id
             .as_deref()
-            .or(self.id.as_deref())
             .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 event_id".into()))?;
         match self.scene.as_deref() {
             Some("c2c") => {

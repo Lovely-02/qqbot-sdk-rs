@@ -19,6 +19,12 @@ impl<'a> PanelApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
+        if !matches!(scope, "c2c" | "group" | "channel" | "dm") {
+            return Err(crate::SdkError::InvalidInput(
+                "面板 scope 仅支持 c2c、group、channel 或 dm".into(),
+            ));
+        }
+        super::validate_page_limit(limit, 50)?;
         let query = (("scope", scope), ("cursor", cursor), ("limit", limit));
         self.client.get_json_query("/v2/panels", &query).await
     }

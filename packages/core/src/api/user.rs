@@ -35,19 +35,28 @@ impl<'a> UserApi<'a> {
                 .is_some_and(|mode| !matches!(mode, "append" | "replace"))
             || body
                 .input_state
-                .is_some_and(|state| !matches!(state, 1 | 10))
+                .is_some_and(|state| !matches!(state, 1 | 10 | 11 | 20))
             || body
                 .content_type
                 .as_deref()
                 .is_some_and(|kind| !matches!(kind, "text" | "markdown"))
         {
-            return Err(crate::error::SdkError::InvalidInput("流式消息需使用 append/replace、状态 1/10、text/markdown；msg_id 与 event_id 二选一".into()));
+            return Err(crate::error::SdkError::InvalidInput("流式消息需使用 append/replace、状态 1/10/11/20、text/markdown；msg_id 与 event_id 二选一".into()));
+        }
+        if let Some(prompts) = &body.suggest_prompt {
+            if body.input_state != Some(20) {
+                return Err(crate::SdkError::InvalidInput(
+                    "流式消息仅在 input_state 为 20 时可携带 suggest_prompt".into(),
+                ));
+            }
+            crate::SuggestPrompt::validate(prompts)?;
         }
         self.client
-            .request_json(
-                Method::POST,
+            .post_message(
                 &format!("/v2/users/{}/stream_messages", segment(user_openid)),
                 body,
+                body.msg_id.as_deref(),
+                body.msg_seq,
             )
             .await
     }

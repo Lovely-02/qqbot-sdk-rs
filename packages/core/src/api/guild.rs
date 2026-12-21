@@ -47,33 +47,6 @@ impl<'a> GuildApi<'a> {
             .await
     }
 
-    /// 发布频道公告。
-    ///
-    /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
-    pub async fn create_announcement(&self, guild_id: &str, body: &Value) -> Result<Value> {
-        self.client
-            .request_json(
-                Method::POST,
-                &format!("/guilds/{}/announces", segment(guild_id)),
-                body,
-            )
-            .await
-    }
-    /// 删除频道公告。
-    ///
-    /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
-    pub async fn delete_announcement(&self, guild_id: &str, message_id: &str) -> Result<()> {
-        self.client
-            .delete(&format!(
-                "/guilds/{}/announces/{}",
-                segment(guild_id),
-                segment(message_id)
-            ))
-            .await
-    }
-
     /// 获取频道 API 权限。
     ///
     /// # 错误
@@ -233,6 +206,7 @@ impl<'a> GuildApi<'a> {
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
+        super::validate_page_limit(limit, 400)?;
         let query = (("after", after), ("limit", limit));
         self.client
             .get_json_query(&format!("/guilds/{}/members", segment(guild_id)), &query)
@@ -297,7 +271,7 @@ impl<'a> GuildApi<'a> {
             .await
     }
 
-    /// 获取指定角色下的成员列表并传入官方分页参数。
+    /// 获取指定角色的成员列表。首页省略 start_index，后续原样传入上一页的 next 字符串。
     ///
     /// # 错误
     /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
@@ -305,9 +279,10 @@ impl<'a> GuildApi<'a> {
         &self,
         guild_id: &str,
         role_id: &str,
-        start_index: Option<u16>,
+        start_index: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
+        super::validate_page_limit(limit, 400)?;
         let query = (("start_index", start_index), ("limit", limit));
         self.client
             .get_json_query(

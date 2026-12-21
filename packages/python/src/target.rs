@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use pyo3::prelude::*;
 use qqbot_sdk_core::{Bot, binding_api, segment};
-use serde_json::{Map, Value};
 
 use crate::bridge::{future_response, invalid_input, value_from_python};
 
@@ -62,43 +61,29 @@ impl PythonTarget {
         if self.id().trim().is_empty() {
             return Err(invalid_input("target id must not be empty"));
         }
-        let (message, reply_id) = if let Ok(image) = content.cast::<PythonImageSegment>() {
-            (
-                Ok(segment::image(image.get().source.clone()).into()),
-                msg_id,
-            )
+        let message = if let Ok(image) = content.cast::<PythonImageSegment>() {
+            Ok(segment::image(image.get().source.clone()).into())
         } else {
-            let mut message = value_from_python(content)?;
-            let mut reply_id = msg_id;
-            if let Some(id) = &reply_id {
-                match &mut message {
-                    Value::String(_) => {
-                        message = Value::Object(Map::from_iter([
-                            ("content".into(), message),
-                            ("msg_id".into(), Value::String(id.clone())),
-                        ]));
-                        reply_id = None;
-                    }
-                    Value::Object(body) if !body.contains_key("__qqbot_segment") => {
-                        body.insert("msg_id".into(), Value::String(id.clone()));
-                        reply_id = None;
-                    }
-                    _ => {}
-                }
-            }
-            (binding_api::sendable(message), reply_id)
+            binding_api::sendable(value_from_python(content)?)
         };
         let target = Arc::clone(&self.target);
         future_response(content.py(), async move {
             let message = message?;
             let messages = target.client.api().messages();
             let id = &target.id;
-            let reply_id = reply_id.as_deref();
-            let response = match target.kind {
-                TargetKind::User => messages.reply_c2c(id, message, reply_id, None).await?,
-                TargetKind::Group => messages.reply_group(id, message, reply_id, None).await?,
-                TargetKind::Channel => messages.reply_channel(id, message, reply_id, None).await?,
-                TargetKind::Direct => messages.reply_dm(id, message, reply_id, None).await?,
+            let response = match (target.kind, msg_id.as_deref()) {
+                (TargetKind::User, None) => messages.send_c2c(id, message).await?,
+                (TargetKind::Group, None) => messages.send_group(id, message).await?,
+                (TargetKind::Channel, None) => messages.send_channel(id, message).await?,
+                (TargetKind::Direct, None) => messages.send_dm(id, message).await?,
+                (TargetKind::User, reply) => messages.reply_c2c(id, message, reply, None).await?,
+                (TargetKind::Group, reply) => {
+                    messages.reply_group(id, message, reply, None).await?
+                }
+                (TargetKind::Channel, reply) => {
+                    messages.reply_channel(id, message, reply, None).await?
+                }
+                (TargetKind::Direct, reply) => messages.reply_dm(id, message, reply, None).await?,
             };
             Ok(serde_json::to_value(response)?)
         })

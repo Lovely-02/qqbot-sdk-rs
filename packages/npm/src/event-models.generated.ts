@@ -114,7 +114,6 @@ export interface DirectMessageCreateFields extends Record<string, unknown> {
   author?: UserFields | null;
   member?: GuildMemberFields | null;
   timestamp?: string | null;
-  seq?: number | bigint | null;
   seq_in_channel?: string | null;
   type?: number | null;
   tts?: boolean | null;
@@ -331,12 +330,6 @@ export interface GroupMessageCreateFields extends Record<string, unknown> {
   msg_elements?: Array<MessageElementFields>;
 }
 
-export interface GroupMessageSettingFields extends Record<string, unknown> {
-  timestamp?: number | bigint | null;
-  group_openid?: string | null;
-  op_member_openid?: string | null;
-}
-
 export interface GuildFields extends Record<string, unknown> {
   id?: string | null;
   name?: string | null;
@@ -519,7 +512,6 @@ export interface MessageFields extends Record<string, unknown> {
   embeds?: Array<EmbedFields>;
   pinned?: boolean | null;
   flags?: number | bigint | null;
-  seq?: number | bigint | null;
   seq_in_channel?: string | null;
   message_scene?: MessageSceneFields | null;
   attachments?: Array<MessageAttachmentFields>;
@@ -587,7 +579,6 @@ export interface MessageCreateEventFields extends Record<string, unknown> {
   author?: UserFields | null;
   member?: GuildMemberFields | null;
   timestamp?: string | null;
-  seq?: number | bigint | null;
   seq_in_channel?: string | null;
   type?: number | null;
   tts?: boolean | null;
@@ -653,6 +644,7 @@ export interface MessageRequestFields extends Record<string, unknown> {
   event_id?: string | null;
   is_wakeup?: boolean | null;
   input_notify?: InputNotifyFields | null;
+  suggest_prompt?: Array<SuggestPromptFields> | null;
   force_verify_image_resource?: boolean | null;
 }
 
@@ -694,6 +686,7 @@ export interface StreamMessageRequestFields extends Record<string, unknown> {
   stream_msg_id?: string | null;
   msg_seq?: number | null;
   is_wakeup?: boolean | null;
+  suggest_prompt?: Array<SuggestPromptFields> | null;
 }
 
 export interface StreamMessageResponseFields extends Record<string, unknown> {
@@ -716,6 +709,10 @@ export interface SubscribeMessageTemplateResultFields extends Record<string, unk
   subscribe_id?: string | null;
   subscribe_ts?: number | bigint | null;
   update_ts?: number | bigint | null;
+}
+
+export interface SuggestPromptFields extends Record<string, unknown> {
+  text: string;
 }
 
 export interface TuwenContentFields extends Record<string, unknown> {
@@ -783,7 +780,6 @@ export interface EventModels {
   GroupBotProactiveMsgChange: GroupBotProactiveMsgChangeFields;
   GroupBotRecvScopeChange: GroupBotRecvScopeChangeFields;
   GroupBotPermissionChange: GroupBotPermissionChangeFields;
-  GroupMessageSetting: GroupMessageSettingFields;
   GroupJoinRequest: GroupJoinRequestFields;
   SubscribeMessageStatus: SubscribeMessageStatusFields;
   MessageAuditPass: MessageAuditPassFields;
@@ -841,9 +837,8 @@ export interface EventOperations {
   GroupAddRobot: "group" | "reply";
   GroupDelRobot: "group";
   GroupBotProactiveMsgChange: "group";
-  GroupBotRecvScopeChange: "group";
+  GroupBotRecvScopeChange: "group" | "reply";
   GroupBotPermissionChange: "group";
-  GroupMessageSetting: "group" | "reply";
   GroupJoinRequest: "group" | "member";
   SubscribeMessageStatus: "group" | "user";
   InteractionCreate: "user" | "group" | "channel" | "guild" | "reply" | "respond";
@@ -877,7 +872,6 @@ export const eventModelNames = {
   GroupBotProactiveMsgChange: ["GROUP_BOT_PROACTIVE_MSG_CHANGE"],
   GroupBotRecvScopeChange: ["GROUP_BOT_RECV_SCOPE_CHANGE"],
   GroupBotPermissionChange: ["GROUP_BOT_PERMISSION_CHANGE"],
-  GroupMessageSetting: ["GROUP_MSG_RECEIVE", "GROUP_MSG_REJECT"],
   GroupJoinRequest: ["GROUP_JOIN_REQUEST"],
   SubscribeMessageStatus: ["SUBSCRIBE_MESSAGE_STATUS"],
   MessageAuditPass: ["MESSAGE_AUDIT_PASS"],

@@ -95,12 +95,6 @@ class ChannelsMethods(_ApiGroup):
     async def delete(self, channel_id: str) -> None:
         return await self._client._call("channels.delete", channel_id)
 
-    async def create_announcement(self, channel_id: str, body: dict[str, Any]) -> Any:
-        return await self._client._call("channels.createAnnouncement", channel_id, body)
-
-    async def delete_announcement(self, channel_id: str, message_id: str) -> None:
-        return await self._client._call("channels.deleteAnnouncement", channel_id, message_id)
-
     async def audio_control(self, channel_id: str, body: dict[str, Any]) -> Any:
         return await self._client._call("channels.audioControl", channel_id, body)
 
@@ -356,12 +350,6 @@ class GuildsMethods(_ApiGroup):
     async def create_channel(self, guild_id: str, body: dict[str, Any]) -> ChannelFields:
         return await self._client._call("guilds.createChannel", guild_id, body)
 
-    async def create_announcement(self, guild_id: str, body: dict[str, Any]) -> Any:
-        return await self._client._call("guilds.createAnnouncement", guild_id, body)
-
-    async def delete_announcement(self, guild_id: str, message_id: str) -> None:
-        return await self._client._call("guilds.deleteAnnouncement", guild_id, message_id)
-
     async def api_permissions(self, guild_id: str) -> Any:
         return await self._client._call("guilds.apiPermissions", guild_id)
 
@@ -433,7 +421,7 @@ class GuildsMethods(_ApiGroup):
         self,
         guild_id: str,
         role_id: str,
-        start_index: int | None = None,
+        start_index: str | None = None,
         limit: int | None = None,
     ) -> Any:
         return await self._client._call("guilds.roleMembersPage", guild_id, role_id, start_index, limit)

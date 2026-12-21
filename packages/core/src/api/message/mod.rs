@@ -60,7 +60,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.send_to(
+        self.reply_to(
             MessageTarget::C2c(user_openid),
             Sendable::build(message)?,
             msg_id,
@@ -98,7 +98,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.send_to(
+        self.reply_to(
             MessageTarget::Group(group_openid),
             Sendable::build(message)?,
             msg_id,
@@ -136,7 +136,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.send_to(
+        self.reply_to(
             MessageTarget::Channel(channel_id),
             Sendable::build(message)?,
             msg_id,
@@ -170,7 +170,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.send_to(
+        self.reply_to(
             MessageTarget::Dm(guild_id),
             Sendable::build(message)?,
             msg_id,
@@ -244,6 +244,34 @@ impl<'a> MessageApi<'a> {
         self.client.delete_message(&path, hide_tip).await
     }
 
+    async fn reply_to(
+        &self,
+        target: MessageTarget<'_>,
+        built: BuiltMessage<'_>,
+        msg_id: Option<&str>,
+        event_id: Option<&str>,
+    ) -> Result<Message> {
+        // raw 自己提供 ID，其他请求优先使用回复方法指定的 ID。
+        let (message, event) = match &built {
+            BuiltMessage::Raw(body) => (
+                body.get("msg_id").and_then(serde_json::Value::as_str),
+                body.get("event_id").and_then(serde_json::Value::as_str),
+            ),
+            BuiltMessage::Structured { request, .. } if msg_id.is_none() && event_id.is_none() => {
+                (request.msg_id.as_deref(), request.event_id.as_deref())
+            }
+            _ => (msg_id, event_id),
+        };
+        if message.is_some() == event.is_some()
+            || message.or(event).is_none_or(|id| id.trim().is_empty())
+        {
+            return Err(SdkError::InvalidInput(
+                "被动回复必须提供一个非空 msg_id 或 event_id".into(),
+            ));
+        }
+        self.send_to(target, built, msg_id, event_id).await
+    }
+
     async fn send_to(
         &self,
         target: MessageTarget<'_>,
@@ -253,7 +281,13 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         let (request, pending_media, channel_only_content) = match built {
             BuiltMessage::Raw(body) => {
-                // raw 的整个请求体由调用方控制，回复辅助方法也不注入元数据。
+                // raw 不注入回复元数据，但同样拒绝明确弃用的字段。
+                validation::validate_supported_fields(
+                    target,
+                    body.get("markdown"),
+                    body.get("keyboard")
+                        .and_then(|keyboard| keyboard.get("content")),
+                )?;
                 return self
                     .client
                     .request_json(Method::POST, &target.path(), &body)
@@ -324,35 +358,34 @@ impl<'a> MessageApi<'a> {
         media: MediaSegment,
         request: MessageRequest,
     ) -> Result<Message> {
-        let data = into_media_bytes(media.source).await?;
+        let data = bytes::Bytes::from(into_media_bytes(media.source).await?);
         let file_name = media.name.unwrap_or_else(|| "image.jpg".into());
-        let mut form = reqwest::multipart::Form::new().part(
-            "file_image",
-            reqwest::multipart::Part::bytes(data).file_name(file_name),
-        );
-        if let Some(content) = request.content {
-            form = form.text("content", content);
+        fn json_field<T: serde::Serialize>(value: Option<T>) -> Result<Option<String>> {
+            Ok(value.as_ref().map(serde_json::to_string).transpose()?)
         }
-        if let Some(embed) = request.embed {
-            form = form.text("embed", serde_json::to_string(&embed)?);
-        }
-        if let Some(ark) = request.ark {
-            form = form.text("ark", serde_json::to_string(&ark)?);
-        }
-        if let Some(markdown) = request.markdown {
-            form = form.text("markdown", serde_json::to_string(&markdown)?);
-        }
-        if let Some(reference) = request.message_reference {
-            form = form.text("message_reference", serde_json::to_string(&reference)?);
-        }
-        if let Some(msg_id) = request.msg_id {
-            form = form.text("msg_id", msg_id);
-        }
-        if let Some(event_id) = request.event_id {
-            form = form.text("event_id", event_id);
-        }
+        let fields = [
+            ("content", request.content),
+            ("embed", json_field(request.embed)?),
+            ("ark", json_field(request.ark)?),
+            ("markdown", json_field(request.markdown)?),
+            ("message_reference", json_field(request.message_reference)?),
+            ("msg_id", request.msg_id),
+            ("event_id", request.event_id),
+        ];
         self.client
-            .request_multipart(Method::POST, &target.path(), form)
+            .request_multipart(Method::POST, &target.path(), || {
+                // 凭证刷新后可重建表单，图片缓冲区按引用共享。
+                let image =
+                    reqwest::multipart::Part::stream_with_length(data.clone(), data.len() as u64)
+                        .file_name(file_name.clone());
+                let mut form = reqwest::multipart::Form::new().part("file_image", image);
+                for (key, value) in &fields {
+                    if let Some(value) = value {
+                        form = form.text(*key, value.clone());
+                    }
+                }
+                form
+            })
             .await
     }
 
@@ -361,6 +394,15 @@ impl<'a> MessageApi<'a> {
         target: MessageTarget<'_>,
         mut request: RequestBody<'_>,
     ) -> Result<Message> {
+        if request
+            .media
+            .as_ref()
+            .is_some_and(|media| media.file_info.trim().is_empty())
+        {
+            return Err(SdkError::InvalidInput(
+                "富媒体消息缺少 media.file_info".into(),
+            ));
+        }
         if matches!(target, MessageTarget::C2c(_) | MessageTarget::Group(_))
             && let Some(message_id) = request.msg_id
         {
@@ -371,7 +413,7 @@ impl<'a> MessageApi<'a> {
             );
         }
         self.client
-            .request_json(Method::POST, &target.path(), &request)
+            .post_message(&target.path(), &request, request.msg_id, request.msg_seq)
             .await
     }
 }

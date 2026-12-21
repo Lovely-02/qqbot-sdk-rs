@@ -101,19 +101,31 @@ impl AccessTokenManager {
             self.base_url.trim_end_matches('/')
         );
         debug!(%url, "刷新 QQ AccessToken");
-        // 从请求开始计时，避免网络耗时延长本地缓存的有效期。
-        let requested_at = Instant::now();
-        let response = self
-            .http
-            .post(url)
-            .json(&TokenRequest {
-                app_id: &self.app_id,
-                client_secret: &self.app_secret,
-            })
-            .send()
-            .await
-            .map_err(http::log_error)?;
-        let token: AccessTokenResponse = http::decode(response, EmptyBody::Error).await?;
+        let mut retries = 0;
+        let (token, requested_at) = loop {
+            // 从成功请求开始计时，避免把退避时间算入凭证有效期。
+            let requested_at = Instant::now();
+            let response = self
+                .http
+                .post(&url)
+                .json(&TokenRequest {
+                    app_id: &self.app_id,
+                    client_secret: &self.app_secret,
+                })
+                .send()
+                .await
+                .map_err(http::log_error)?;
+            match http::decode::<AccessTokenResponse>(response, EmptyBody::Error).await {
+                Ok(token) => break (token, requested_at),
+                Err(error) => {
+                    let Some(delay) = http::retry_delay(&error, retries) else {
+                        return Err(error);
+                    };
+                    retries += 1;
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        };
         if token.access_token.is_empty() {
             return Err(SdkError::Auth("AccessToken 响应为空".into()));
         }
@@ -123,6 +135,17 @@ impl AccessTokenManager {
             requested_at,
         )?);
         Ok(use_token(&token.value))
+    }
+
+    // 并发请求可能仍在使用旧凭证，不能清掉其他请求刚刷新的 Token。
+    pub(crate) async fn invalidate_if_current(&self, authorization: &str) {
+        let mut cached = self.cached.lock().await;
+        if cached
+            .as_ref()
+            .is_some_and(|token| Some(token.value.as_str()) == authorization.strip_prefix("QQBot "))
+        {
+            *cached = None;
+        }
     }
 
     /// 清除 Token 缓存。

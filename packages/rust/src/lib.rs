@@ -40,13 +40,12 @@ pub use events::{
     ChannelDelete, ChannelEvent, ChannelUpdate, DirectMessageCreate, Event, EventContext,
     EventEnvelope, EventHandler, EventRouter, FriendAdd, FriendDelete, GatewayClient,
     GatewayConfig, GroupAddRobot, GroupAtMessageCreate, GroupDelRobot, GroupJoinRequest,
-    GroupMemberAdd, GroupMemberRemove, GroupMessageCreate, GroupMessageSetting, GuildCreate,
-    GuildDelete, GuildEvent, GuildMemberAdd, GuildMemberEvent, GuildMemberRemove,
-    GuildMemberUpdate, GuildUpdate, InteractionAuthorizeData, InteractionCreate, InteractionData,
-    InteractionMessageScene, InteractionResolved, JoinAutoApproved, JoinVerifyInfo,
-    MessageAuditPass, MessageAuditReject, MessageAudited, MessageCreateEvent, OpCode, Payload,
-    ReadyEvent, ReviewQuestion, SubscribeMessageStatus, SubscribeMessageTemplateResult,
-    event_display_name,
+    GroupMemberAdd, GroupMemberRemove, GroupMessageCreate, GuildCreate, GuildDelete, GuildEvent,
+    GuildMemberAdd, GuildMemberEvent, GuildMemberRemove, GuildMemberUpdate, GuildUpdate,
+    InteractionAuthorizeData, InteractionCreate, InteractionData, InteractionMessageScene,
+    InteractionResolved, JoinAutoApproved, JoinVerifyInfo, MessageAuditPass, MessageAuditReject,
+    MessageAudited, MessageCreateEvent, OpCode, Payload, ReadyEvent, ReviewQuestion,
+    SubscribeMessageStatus, SubscribeMessageTemplateResult, event_display_name,
 };
 pub use events::{Webhook, WebhookVerifier};
 pub use intents::{GuildMode, Intents};
@@ -57,6 +56,6 @@ pub use models::{
     MessageRequest, MessageScene, SessionStartLimit, User,
 };
 pub use models::{BotPermissionItem, GroupAnnouncement, GroupAnnouncementPage, GroupBotState};
-pub use models::{MediaUploadRequest, StreamMessageRequest, StreamMessageResponse};
+pub use models::{MediaUploadRequest, StreamMessageRequest, StreamMessageResponse, SuggestPrompt};
 pub use models::{MessageCard, TuwenContent};
 pub use segment::{MediaSegment, MediaSource, MessageBuilder, MessageSegment, Sendable};

@@ -294,11 +294,37 @@ pub struct MediaUploadRequest {
     pub file_data: Option<String>,
 }
 
+/// 单聊自动建议，用户点击后会以该文本发送消息。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SuggestPrompt {
+    pub text: String,
+}
+
+impl SuggestPrompt {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self { text: text.into() }
+    }
+
+    pub(crate) fn validate(prompts: &[Self]) -> crate::Result<()> {
+        if !(1..=3).contains(&prompts.len())
+            || prompts
+                .iter()
+                .any(|prompt| prompt.text.trim().is_empty() || prompt.text.chars().count() > 20)
+        {
+            return Err(crate::SdkError::InvalidInput(
+                "suggest_prompt 需包含 1–3 条非空建议，每条最多 20 个字符".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// 流式单聊请求；首片 index=0，后续携带上一片响应 id。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct StreamMessageRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_mode: Option<String>,
+    /// 1 生成中，10 正文结束（无建议），11 建议生成中，20 消息发送完成。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_state: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -317,6 +343,9 @@ pub struct StreamMessageRequest {
     pub msg_seq: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_wakeup: Option<bool>,
+    /// 仅在状态 20 发送建议。计划发送建议时，正文结束后不要发送状态 10。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_prompt: Option<Vec<SuggestPrompt>>,
 }
 
 /// 流式响应，包含后续分片标识和剩余字符数。
@@ -335,6 +364,41 @@ pub struct Keyboard {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<Value>,
+}
+
+impl Keyboard {
+    pub(crate) fn validate_content(content: &Value) -> crate::Result<()> {
+        let Some(rows) = content.get("rows").and_then(Value::as_array) else {
+            return Ok(());
+        };
+        if rows.len() > 5 {
+            return Err(crate::SdkError::InvalidInput(
+                "键盘最多支持 5 行按钮".into(),
+            ));
+        }
+        for row in rows {
+            let Some(buttons) = row.get("buttons").and_then(Value::as_array) else {
+                continue;
+            };
+            if buttons.len() > 5 {
+                return Err(crate::SdkError::InvalidInput(
+                    "键盘每行最多支持 5 个按钮".into(),
+                ));
+            }
+            for button in buttons {
+                if let Some(action) = button.get("action") {
+                    for key in ["click_limit", "at_bot_show_channel_list"] {
+                        if action.get(key).is_some() {
+                            return Err(crate::SdkError::InvalidInput(format!(
+                                "按钮 action.{key} 已弃用，请移除此字段"
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// 统一消息请求结构，字段可按消息类型组合使用。
@@ -372,6 +436,9 @@ pub struct MessageRequest {
     pub is_wakeup: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_notify: Option<InputNotify>,
+    /// 单聊文本或 Markdown 可附带 1–3 条自动建议。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_prompt: Option<Vec<SuggestPrompt>>,
     /// 图片转存失败时是否终止 Markdown 发送。
     #[serde(skip_serializing)]
     pub force_verify_image_resource: Option<bool>,
@@ -453,7 +520,6 @@ pub struct Message {
     pub embeds: Vec<Embed>,
     pub pinned: Option<bool>,
     pub flags: Option<u64>,
-    pub seq: Option<u64>,
     pub seq_in_channel: Option<String>,
     pub message_scene: Option<MessageScene>,
     #[serde(default)]

@@ -1027,6 +1027,7 @@ dependencies = [
  "futures-util",
  "hex",
  "md-5",
+ "rand 0.9.5",
  "reqwest",
  "serde",
  "serde_json",

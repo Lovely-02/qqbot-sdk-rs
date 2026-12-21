@@ -74,6 +74,7 @@ export const segment = {
   markdown(content: string): MessageSegment {
     return { __qqbot_segment: 'markdown', value: content };
   },
+  /** 数字模板仅用于子频道与频道私信。 */
   markdown_template(template_id: number, params: readonly JsonObject[]): MessageSegment {
     return { __qqbot_segment: 'markdown_template', value: [template_id, params] };
   },
@@ -82,6 +83,9 @@ export const segment = {
   },
   input_notify(input_type: number, input_second: number): MessageSegment {
     return { __qqbot_segment: 'input_notify', value: [input_type, input_second] };
+  },
+  suggest_prompt(text: string): MessageSegment {
+    return { __qqbot_segment: 'suggest_prompt', value: text };
   },
   keyboard(id: string): MessageSegment {
     return { __qqbot_segment: 'keyboard', value: id };

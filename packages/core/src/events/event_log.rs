@@ -144,14 +144,6 @@ pub(super) fn format(envelope: &EventEnvelope, display_name: &str) -> String {
                 .map_or(0, Vec::len);
             group_change(data, display_name, &format!("变更了{count}项权限"))
         }
-        "GROUP_MSG_RECEIVE" | "GROUP_MSG_REJECT" => {
-            let action = if envelope.name == "GROUP_MSG_RECEIVE" {
-                "已开启群主动消息接收"
-            } else {
-                "已关闭群主动消息接收"
-            };
-            group_change(data, display_name, action)
-        }
         "GROUP_JOIN_REQUEST" => {
             let group = label_value(value_at(data, &["group_openid"]));
             let member = label_value(value_at(data, &["member_openid"]));

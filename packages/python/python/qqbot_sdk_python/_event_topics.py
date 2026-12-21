@@ -19,8 +19,6 @@ EVENT_TOPICS = {
     "GROUP_BOT_PROACTIVE_MSG_CHANGE": "notice.group.bot.proactive",
     "GROUP_BOT_RECV_SCOPE_CHANGE": "notice.group.bot.scope",
     "GROUP_BOT_PERMISSION_CHANGE": "notice.group.bot.permission",
-    "GROUP_MSG_RECEIVE": "notice.group.message.receive",
-    "GROUP_MSG_REJECT": "notice.group.message.reject",
     "GROUP_JOIN_REQUEST": "request.group.add",
     "SUBSCRIBE_MESSAGE_STATUS": "notice.subscription.status",
     "GUILD_CREATE": "notice.guild.create",

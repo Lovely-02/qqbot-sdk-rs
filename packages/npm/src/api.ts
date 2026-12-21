@@ -28,8 +28,6 @@ export interface BotApi {
     list(guild_id: string): Promise<ChannelFields[]>;
     update(channel_id: string, body: Record<string, unknown>): Promise<ChannelFields>;
     delete(channel_id: string): Promise<void>;
-    createAnnouncement(channel_id: string, body: Record<string, unknown>): Promise<any>;
-    deleteAnnouncement(channel_id: string, message_id: string): Promise<void>;
     audioControl(channel_id: string, body: Record<string, unknown>): Promise<any>;
     enableMic(channel_id: string, body: Record<string, unknown>): Promise<any>;
     disableMic(channel_id: string): Promise<void>;
@@ -94,8 +92,6 @@ export interface BotApi {
     get(guild_id: string): Promise<GuildFields>;
     channels(guild_id: string): Promise<ChannelFields[]>;
     createChannel(guild_id: string, body: Record<string, unknown>): Promise<ChannelFields>;
-    createAnnouncement(guild_id: string, body: Record<string, unknown>): Promise<any>;
-    deleteAnnouncement(guild_id: string, message_id: string): Promise<void>;
     apiPermissions(guild_id: string): Promise<any>;
     requestApiPermission(guild_id: string, body: Record<string, unknown>): Promise<any>;
     roles(guild_id: string): Promise<any>;
@@ -111,7 +107,7 @@ export interface BotApi {
     removeMember(guild_id: string, user_id: string): Promise<void>;
     removeMemberWithOptions(guild_id: string, user_id: string, body: Record<string, unknown>): Promise<void>;
     roleMembers(guild_id: string, role_id: string): Promise<any>;
-    roleMembersPage(guild_id: string, role_id: string, start_index?: number | null, limit?: number | null): Promise<any>;
+    roleMembersPage(guild_id: string, role_id: string, start_index?: string | null, limit?: number | null): Promise<any>;
     muteMember(guild_id: string, user_id: string, body: Record<string, unknown>): Promise<any>;
     muteGuild(guild_id: string, body: Record<string, unknown>): Promise<any>;
     muteMembers(guild_id: string, body: Record<string, unknown>): Promise<any>;
@@ -206,8 +202,6 @@ export function createApi(
       list: (...args: any[]) => invoke('channels.list', args) as Promise<ChannelFields[]>,
       update: (...args: any[]) => invoke('channels.update', args) as Promise<ChannelFields>,
       delete: (...args: any[]) => invoke('channels.delete', args) as Promise<void>,
-      createAnnouncement: (...args: any[]) => invoke('channels.createAnnouncement', args),
-      deleteAnnouncement: (...args: any[]) => invoke('channels.deleteAnnouncement', args) as Promise<void>,
       audioControl: (...args: any[]) => invoke('channels.audioControl', args),
       enableMic: (...args: any[]) => invoke('channels.enableMic', args),
       disableMic: (...args: any[]) => invoke('channels.disableMic', args) as Promise<void>,
@@ -272,8 +266,6 @@ export function createApi(
       get: (...args: any[]) => invoke('guilds.get', args) as Promise<GuildFields>,
       channels: (...args: any[]) => invoke('guilds.channels', args) as Promise<ChannelFields[]>,
       createChannel: (...args: any[]) => invoke('guilds.createChannel', args) as Promise<ChannelFields>,
-      createAnnouncement: (...args: any[]) => invoke('guilds.createAnnouncement', args),
-      deleteAnnouncement: (...args: any[]) => invoke('guilds.deleteAnnouncement', args) as Promise<void>,
       apiPermissions: (...args: any[]) => invoke('guilds.apiPermissions', args),
       requestApiPermission: (...args: any[]) => invoke('guilds.requestApiPermission', args),
       roles: (...args: any[]) => invoke('guilds.roles', args),

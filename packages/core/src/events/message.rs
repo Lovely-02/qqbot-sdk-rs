@@ -38,7 +38,6 @@ pub struct MessageCreateEvent {
     pub author: Option<User>,
     pub member: Option<GuildMember>,
     pub timestamp: Option<String>,
-    pub seq: Option<u64>,
     pub seq_in_channel: Option<String>,
     #[serde(rename = "type")]
     pub msg_type: Option<u8>,
@@ -113,12 +112,7 @@ impl MessageCreateEvent {
             .client()
             .api()
             .messages()
-            .reply_channel(
-                channel_id,
-                message,
-                self.id.as_deref(),
-                context.event_id.as_deref(),
-            )
+            .reply_channel(channel_id, message, self.id.as_deref(), None)
             .await
     }
 
@@ -141,7 +135,6 @@ pub struct DirectMessageCreate {
     pub author: Option<User>,
     pub member: Option<GuildMember>,
     pub timestamp: Option<String>,
-    pub seq: Option<u64>,
     pub seq_in_channel: Option<String>,
     #[serde(rename = "type")]
     pub msg_type: Option<u8>,
@@ -215,12 +208,7 @@ impl DirectMessageCreate {
             .client()
             .api()
             .messages()
-            .reply_dm(
-                guild_id,
-                message,
-                self.id.as_deref(),
-                context.event_id.as_deref(),
-            )
+            .reply_dm(guild_id, message, self.id.as_deref(), None)
             .await
     }
 
@@ -285,12 +273,7 @@ impl C2cMessageReceive {
             .client()
             .api()
             .messages()
-            .reply_c2c(
-                user_openid,
-                message,
-                self.id.as_deref(),
-                context.event_id.as_deref(),
-            )
+            .reply_c2c(user_openid, message, self.id.as_deref(), None)
             .await
     }
 
@@ -372,12 +355,7 @@ impl GroupAtMessageCreate {
             .client()
             .api()
             .messages()
-            .reply_group(
-                group_openid,
-                message,
-                self.id.as_deref(),
-                context.event_id.as_deref(),
-            )
+            .reply_group(group_openid, message, self.id.as_deref(), None)
             .await
     }
 
@@ -448,12 +426,7 @@ impl GroupMessageCreate {
             .client()
             .api()
             .messages()
-            .reply_group(
-                group_openid,
-                message,
-                self.id.as_deref(),
-                context.event_id.as_deref(),
-            )
+            .reply_group(group_openid, message, self.id.as_deref(), None)
             .await
     }
 

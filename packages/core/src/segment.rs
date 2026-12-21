@@ -2,6 +2,7 @@ use crate::{
     error::{Result, SdkError},
     models::{
         Ark, Embed, InputNotify, Keyboard, Media, MessageCard, MessageReference, MessageRequest,
+        SuggestPrompt,
     },
 };
 use serde_json::Value;
@@ -32,7 +33,7 @@ pub struct MediaSegment {
 /// 可组合消息段。
 #[derive(Debug, Clone)]
 pub enum MessageSegment {
-    /// 完整原生 JSON 请求体，独立发送，不做消息字段转换或校验。
+    /// 完整原生 JSON 请求体，独立发送，不做字段转换，发送前检查已弃用字段。
     Raw(Value),
     Card(MessageCard),
     Text(String),
@@ -52,6 +53,7 @@ pub enum MessageSegment {
     File(MediaSegment),
     Markdown(Value),
     InputNotify(InputNotify),
+    SuggestPrompt(SuggestPrompt),
     Keyboard(Keyboard),
     Button(Value),
     Link(String),
@@ -204,7 +206,12 @@ impl MessageBuilder {
             } => Err(SdkError::InvalidInput(
                 "图片、视频、音频或文件消息段需要通过 send_* 方法发送，以便 SDK 自动上传".into(),
             )),
-            BuiltMessage::Structured { request, .. } => Ok(request.into_owned()),
+            BuiltMessage::Structured { request, .. } => {
+                if let Some(content) = request.keyboard.as_ref().and_then(|k| k.content.as_ref()) {
+                    Keyboard::validate_content(content)?;
+                }
+                Ok(request.into_owned())
+            }
         }
     }
 
@@ -257,14 +264,10 @@ impl MessageBuilder {
                     self.request.content = Some(text);
                 }
             }
-            MessageSegment::At(user_id) => {
-                if user_id == "all" {
-                    self.push_channel_inline(format_args!("@everyone"));
-                } else {
-                    self.push_channel_inline(format_args!("<@!{user_id}>"));
-                }
+            MessageSegment::At(user_id) if user_id == "all" => {
+                self.request.content_mut().push_str(AT_EVERYONE);
             }
-            MessageSegment::AtUser(user_id) => {
+            MessageSegment::At(user_id) | MessageSegment::AtUser(user_id) => {
                 if user_id.is_empty() || user_id.contains(['"', '<', '>', '&', '\'']) {
                     return Err(SdkError::InvalidInput(
                         "提及用户 ID 不能为空或包含标签特殊字符".into(),
@@ -322,6 +325,11 @@ impl MessageBuilder {
             MessageSegment::InputNotify(input_notify) => {
                 self.request.input_notify = Some(input_notify);
                 self.request.msg_type = Some(6);
+            }
+            MessageSegment::SuggestPrompt(prompt) => {
+                let prompts = self.request.suggest_prompt.get_or_insert_default();
+                prompts.push(prompt);
+                SuggestPrompt::validate(prompts)?;
             }
             MessageSegment::Keyboard(keyboard) => {
                 self.request.keyboard = Some(keyboard);
@@ -446,13 +454,16 @@ pub fn text(value: impl Into<String>) -> MessageSegment {
     MessageSegment::Text(value.into())
 }
 
-/// 原样发送完整原生 JSON 对象，不推断类型、上传媒体或校验消息字段。
+/// 原样发送完整原生 JSON 对象，不推断类型或上传媒体，仍检查已弃用字段。
 ///
 /// 必须独立发送；即使使用 reply，msg_id/event_id/msg_seq 也由调用方填写。
 pub fn raw(body: Value) -> MessageSegment {
     MessageSegment::Raw(body)
 }
 
+const AT_EVERYONE: &str = "<qqbot-at-everyone />";
+
+/// 使用当前协议提及文字子频道用户，传入 "all" 时提及全体成员。
 pub fn at(user_id: impl Into<String>) -> MessageSegment {
     MessageSegment::At(user_id.into())
 }
@@ -468,7 +479,7 @@ pub fn at_user(user_openid: impl Into<String>) -> MessageSegment {
 
 /// 群聊／文字子频道 @全体成员，权限和次数由平台检查。
 pub fn at_everyone() -> MessageSegment {
-    text("<qqbot-at-everyone />")
+    text(AT_EVERYONE)
 }
 
 /// 单聊 Markdown 回车指令，text 自动 URL 编码，最多 100 字符。
@@ -542,6 +553,7 @@ pub fn markdown(content: impl Into<String>) -> MessageSegment {
     )]))
 }
 
+/// 数字模板仅用于子频道与频道私信。单聊和群聊请使用 [`markdown`]。
 pub fn markdown_template(
     template_id: u32,
     params: impl IntoIterator<Item = Value>,
@@ -561,6 +573,11 @@ pub fn input_notify(input_type: u8, input_second: u32) -> MessageSegment {
         input_type: Some(input_type),
         input_second: Some(input_second),
     })
+}
+
+/// 为单聊文本或 Markdown 添加一条自动建议，最多可组合三条。
+pub fn suggest_prompt(text: impl Into<String>) -> MessageSegment {
+    MessageSegment::SuggestPrompt(SuggestPrompt::new(text))
 }
 
 pub fn keyboard(id: impl Into<String>) -> MessageSegment {

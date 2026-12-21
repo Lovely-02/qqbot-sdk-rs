@@ -322,6 +322,33 @@ impl GroupBotRecvScopeChange {
     pub fn group(&self) -> Result<GroupHandle> {
         event_group(self.context.as_ref(), self.group_openid.as_deref())
     }
+
+    /// 使用接收范围变更事件的外层 ID 被动回复群聊。
+    ///
+    /// # 错误
+    /// 缺少客户端、群 ID 或事件 ID 时返回参数错误，发送失败时返回对应的请求错误。
+    pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
+        let context = self
+            .context
+            .as_ref()
+            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let group = self
+            .group_openid
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
+        let event_id = context
+            .event_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 event_id".into()))?;
+        context
+            .client()
+            .api()
+            .messages()
+            .reply_group(group, message, None, Some(event_id))
+            .await
+    }
 }
 
 /// 机器人在群内的成员角色变更。
@@ -418,70 +445,6 @@ impl GroupBotPermissionChange {
     /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
     pub fn group(&self) -> Result<GroupHandle> {
         event_group(self.context.as_ref(), self.group_openid.as_deref())
-    }
-}
-
-/// 群聊消息接收开关变更事件。
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct GroupMessageSetting {
-    pub timestamp: Option<i64>,
-    pub group_openid: Option<String>,
-    pub op_member_openid: Option<String>,
-    #[serde(flatten)]
-    pub extra: Value,
-    #[serde(skip)]
-    context: Option<EventContext>,
-}
-
-impl GroupMessageSetting {
-    fn context(&self) -> Result<&EventContext> {
-        self.context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))
-    }
-
-    /// 返回群会话实体。
-    ///
-    /// # 错误
-    /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
-    pub fn group(&self) -> Result<GroupHandle> {
-        let group_openid = self
-            .group_openid
-            .clone()
-            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-        Ok(self.context()?.client().group(group_openid))
-    }
-
-    /// 群聊消息接收开启后，使用事件 ID 发送一条被动消息。
-    ///
-    /// # 错误
-    /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
-    pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
-        let context = self.context()?;
-        if context.event_name != "GROUP_MSG_RECEIVE" {
-            return Err(SdkError::InvalidInput(
-                "GROUP_MSG_REJECT 事件不支持被动回复".into(),
-            ));
-        }
-        let group_openid = self
-            .group_openid
-            .as_deref()
-            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-        context
-            .client()
-            .api()
-            .messages()
-            .reply_group(group_openid, message, None, context.event_id.as_deref())
-            .await
-    }
-}
-
-impl Event for GroupMessageSetting {
-    const NAME: &'static str = "GROUP_MSG_RECEIVE";
-    const NAMES: &'static [&'static str] = &["GROUP_MSG_RECEIVE", "GROUP_MSG_REJECT"];
-
-    fn attach_context(&mut self, context: EventContext) {
-        self.context = Some(context);
     }
 }
 

@@ -1,7 +1,7 @@
 use super::{MediaTarget, segment};
 use crate::{
     client::QQBotClient,
-    error::{Result, SdkError},
+    error::Result,
     models::{Group, GroupAnnouncementPage},
 };
 use reqwest::Method;
@@ -10,6 +10,19 @@ use serde_json::Value;
 /// 群相关 API。
 pub struct GroupApi<'a> {
     pub(crate) client: &'a QQBotClient,
+}
+
+// 入群申请、黑名单和自动审批策略在 GET 请求体中接收分页参数。
+fn group_page(cursor: Option<&str>, limit: Option<u16>, max: u16) -> Result<Value> {
+    super::validate_page_limit(limit, max)?;
+    let mut body = serde_json::Map::new();
+    if let Some(cursor) = cursor {
+        body.insert("cursor".into(), cursor.into());
+    }
+    if let Some(limit) = limit {
+        body.insert("limit".into(), limit.into());
+    }
+    Ok(Value::Object(body))
 }
 
 impl<'a> GroupApi<'a> {
@@ -43,11 +56,7 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<GroupAnnouncementPage> {
-        if matches!(limit, Some(0 | 51..)) {
-            return Err(SdkError::InvalidInput(
-                "群公告每页数量须在 1 到 50 之间".into(),
-            ));
-        }
+        super::validate_page_limit(limit, 50)?;
         let query = (("cursor", cursor.unwrap_or_default()), ("limit", limit));
         self.client
             .get_json_query(
@@ -143,7 +152,7 @@ impl<'a> GroupApi<'a> {
             .await
     }
 
-    /// 以官方请求体形式传递 cursor/limit；URL 查询形式使用 `join_request_list_page`。
+    /// 以自定义 GET 请求体传递分页参数，常规分页见 `join_request_list_page`。
     ///
     /// # 错误
     /// 鉴权、HTTP、限频、序列化或平台业务失败时返回 `SdkError`。
@@ -161,7 +170,7 @@ impl<'a> GroupApi<'a> {
             .await
     }
 
-    /// 以官方请求体形式传递 cursor/limit；URL 查询形式使用 `member_blacklist_page`。
+    /// 以自定义 GET 请求体传递分页参数，常规分页见 `member_blacklist_page`。
     ///
     /// # 错误
     /// 鉴权、HTTP、限频、序列化或平台业务失败时返回 `SdkError`。
@@ -179,7 +188,7 @@ impl<'a> GroupApi<'a> {
             .await
     }
 
-    /// 以官方请求体形式传递 cursor/limit；URL 查询形式使用 `list_join_approval_strategies_page`。
+    /// 以自定义 GET 请求体传递分页参数，常规分页见 `list_join_approval_strategies_page`。
     ///
     /// # 错误
     /// 鉴权、HTTP、限频、序列化或平台业务失败时返回 `SdkError`。
@@ -253,13 +262,8 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = (("cursor", cursor), ("limit", limit));
-        self.client
-            .get_json_query(
-                &format!("/v2/groups/{}/join_request_list", segment(group_openid)),
-                &query,
-            )
-            .await
+        let page = group_page(cursor, limit, 50)?;
+        self.join_request_list_request(group_openid, &page).await
     }
     /// 批量移除群成员。
     ///
@@ -319,13 +323,8 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = (("cursor", cursor), ("limit", limit));
-        self.client
-            .get_json_query(
-                &format!("/v2/groups/{}/member_blacklist", segment(group_openid)),
-                &query,
-            )
-            .await
+        let page = group_page(cursor, limit, 100)?;
+        self.member_blacklist_request(group_openid, &page).await
     }
     /// 更新群成员黑名单。
     ///
@@ -368,10 +367,8 @@ impl<'a> GroupApi<'a> {
         cursor: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        let query = (("cursor", cursor), ("limit", limit));
-        self.client
-            .get_json_query("/v2/groups/join_approval_strategy", &query)
-            .await
+        let page = group_page(cursor, limit, 50)?;
+        self.list_join_approval_strategies_request(&page).await
     }
     /// 更新入群审批策略。
     ///

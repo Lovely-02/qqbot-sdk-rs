@@ -32,6 +32,7 @@ enum BindingSegment {
     MarkdownTemplate(u32, Vec<Value>),
     MarkdownValue(Value),
     InputNotify(u8, u32),
+    SuggestPrompt(String),
     Keyboard(String),
     KeyboardContent(Value),
     Button(Value),
@@ -81,6 +82,7 @@ impl BindingSegment {
             Self::InputNotify(input_type, input_second) => {
                 segment::input_notify(input_type, input_second)
             }
+            Self::SuggestPrompt(text) => segment::suggest_prompt(text),
             Self::Keyboard(id) => segment::keyboard(id),
             Self::KeyboardContent(content) => segment::keyboard_content(content),
             Self::Button(data) => segment::button(data),

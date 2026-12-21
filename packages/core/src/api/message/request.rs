@@ -1,8 +1,23 @@
 use crate::models::{
     Ark, Embed, InputNotify, Keyboard, Media, MessageCard, MessageReference, MessageRequest,
+    SuggestPrompt,
 };
 use serde::{Serialize, Serializer, ser::SerializeMap};
 use serde_json::{Map, Value};
+
+/// 上传结果还包含下载链接、有效期等元数据，发送时只引用 file_info。
+#[derive(Serialize)]
+pub(super) struct MediaInfo<'a> {
+    pub file_info: &'a str,
+}
+
+impl<'a> From<&'a Media> for MediaInfo<'a> {
+    fn from(media: &'a Media) -> Self {
+        Self {
+            file_info: &media.file_info,
+        }
+    }
+}
 
 /// 本次发送的字段视图。推断类型、预约序号和附加媒体只修改这个视图。
 #[derive(Serialize)]
@@ -18,7 +33,7 @@ pub(super) struct RequestBody<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub markdown: Option<Markdown<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub media: Option<&'a Media>,
+    pub media: Option<MediaInfo<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub embed: Option<&'a Embed>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -37,6 +52,8 @@ pub(super) struct RequestBody<'a> {
     pub is_wakeup: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_notify: Option<&'a InputNotify>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_prompt: Option<&'a [SuggestPrompt]>,
     #[serde(skip)]
     pub force_verify_image_resource: Option<bool>,
 }
@@ -60,6 +77,7 @@ impl<'a> From<&'a MessageRequest> for RequestBody<'a> {
             event_id,
             is_wakeup,
             input_notify,
+            suggest_prompt,
             force_verify_image_resource,
         } = request;
         Self {
@@ -68,7 +86,7 @@ impl<'a> From<&'a MessageRequest> for RequestBody<'a> {
             image: image.as_deref(),
             msg_type: *msg_type,
             markdown: markdown.as_ref().map(Markdown::Original),
-            media: media.as_ref(),
+            media: media.as_ref().map(MediaInfo::from),
             embed: embed.as_ref(),
             ark: ark.as_ref(),
             message_reference: message_reference.as_ref(),
@@ -78,6 +96,7 @@ impl<'a> From<&'a MessageRequest> for RequestBody<'a> {
             event_id: event_id.as_deref(),
             is_wakeup: *is_wakeup,
             input_notify: input_notify.as_ref(),
+            suggest_prompt: suggest_prompt.as_deref(),
             force_verify_image_resource: *force_verify_image_resource,
         }
     }

@@ -82,6 +82,7 @@ def markdown(content: str) -> MessageSegment:
     return {"__qqbot_segment": "markdown", "value": content}
 
 def markdown_template(template_id: int, params: list[JsonObject]) -> MessageSegment:
+    """构造子频道或频道私信的 Markdown 模板消息段。"""
     return {"__qqbot_segment": "markdown_template", "value": [template_id, params]}
 
 def markdown_value(value: JsonObject) -> MessageSegment:
@@ -89,6 +90,9 @@ def markdown_value(value: JsonObject) -> MessageSegment:
 
 def input_notify(input_type: int, input_second: int) -> MessageSegment:
     return {"__qqbot_segment": "input_notify", "value": [input_type, input_second]}
+
+def suggest_prompt(text: str) -> MessageSegment:
+    return {"__qqbot_segment": "suggest_prompt", "value": text}
 
 def keyboard(id: str) -> MessageSegment:
     return {"__qqbot_segment": "keyboard", "value": id}

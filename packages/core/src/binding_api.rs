@@ -107,19 +107,6 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             api.channels().delete(&channel_id).await?;
             Ok(Value::Null)
         }
-        "channels.createAnnouncement" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let body: Value = args.next().unwrap_or(Value::Null);
-            api.channels().create_announcement(&channel_id, &body).await
-        }
-        "channels.deleteAnnouncement" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.channels()
-                .delete_announcement(&channel_id, &message_id)
-                .await?;
-            Ok(Value::Null)
-        }
         "channels.audioControl" => {
             let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let body: Value = args.next().unwrap_or(Value::Null);
@@ -501,19 +488,6 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
             let result = api.guilds().create_channel(&guild_id, &body).await?;
             Ok(serde_json::to_value(result)?)
         }
-        "guilds.createAnnouncement" => {
-            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let body: Value = args.next().unwrap_or(Value::Null);
-            api.guilds().create_announcement(&guild_id, &body).await
-        }
-        "guilds.deleteAnnouncement" => {
-            let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.guilds()
-                .delete_announcement(&guild_id, &message_id)
-                .await?;
-            Ok(Value::Null)
-        }
         "guilds.apiPermissions" => {
             let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds().api_permissions(&guild_id).await
@@ -612,11 +586,11 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
         "guilds.roleMembersPage" => {
             let guild_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let role_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let start_index: Option<u16> =
+            let start_index: Option<String> =
                 serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let limit: Option<u16> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             api.guilds()
-                .role_members_page(&guild_id, &role_id, start_index, limit)
+                .role_members_page(&guild_id, &role_id, start_index.as_deref(), limit)
                 .await
         }
         "guilds.muteMember" => {

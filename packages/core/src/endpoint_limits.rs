@@ -6,7 +6,7 @@ use reqwest::Method;
 use std::{collections::HashMap, sync::LazyLock, time::Duration};
 use tokio::{sync::Mutex, time::Instant};
 
-// 来源：官方 API v2 v1.55.0 的“接口频率限制”；未知接口仍由全局限频约束。
+// 来源：官方 API v2 v1.55.1 的“接口频率限制”；未知接口仍由全局限频约束。
 const RULES: &[(&str, &str, u32, u64)] = &[
     ("DELETE", "/channels/{channel_id}", 50, 1),
     ("GET", "/channels/{channel_id}", 50, 1),
@@ -34,7 +34,7 @@ const RULES: &[(&str, &str, u32, u64)] = &[
         30,
         60,
     ),
-    ("GET", "/v2/groups/{group_openid}/bot_state", 30, 60),
+    ("GET", "/v2/groups/{group_openid}/bot_state", 30, 1),
     ("POST", "/v2/groups/{group_openid}/files", 50, 1),
     ("GET", "/v2/groups/{group_openid}/info", 30, 1),
     ("GET", "/v2/groups/{group_openid}/join_request_list", 30, 60),
@@ -116,6 +116,7 @@ const RULES: &[(&str, &str, u32, u64)] = &[
 
 const BOT_PERIOD: Duration = Duration::from_secs(1);
 const MAX_SEGMENTS: usize = 5;
+const GATEWAY_BURST: u32 = 10;
 
 struct EndpointRule {
     index: usize,
@@ -175,6 +176,8 @@ pub(crate) struct EndpointLimits {
 struct Windows {
     bot: Option<Window>,
     endpoints: HashMap<usize, Window>,
+    // 网关按 2 QPM 补充额度。只记录恢复满额的时间，无需定时器。
+    gateway_full_at: Option<Instant>,
 }
 
 impl EndpointLimits {
@@ -203,7 +206,18 @@ impl Windows {
                 .endpoints
                 .entry(rule.index)
                 .or_insert_with(|| Window::new(now));
-            if !endpoint.has_capacity(now, rule.limit, rule.period) {
+            if RULES[rule.index].1 == "/gateway" {
+                // 同时限制每分钟的突发总量和持续速率。
+                let interval = rule.period / rule.limit;
+                let full_at = self.gateway_full_at.unwrap_or(now).max(now) + interval;
+                if !endpoint.has_capacity(now, GATEWAY_BURST, rule.period) {
+                    return Err(limit_error("endpoint", GATEWAY_BURST, rule.period));
+                }
+                if full_at > now + interval * GATEWAY_BURST {
+                    return Err(limit_error("endpoint", rule.limit, rule.period));
+                }
+                self.gateway_full_at = Some(full_at);
+            } else if !endpoint.has_capacity(now, rule.limit, rule.period) {
                 return Err(limit_error("endpoint", rule.limit, rule.period));
             }
             endpoint.consume();
@@ -237,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn group_info_and_announcements_have_separate_per_second_limits_across_groups() {
+    fn group_info_announcements_and_bot_state_have_separate_per_second_limits() {
         let mut windows = Windows::default();
         let now = Instant::now();
         let endpoints = ["info", "announces", "bot_state"];
@@ -258,7 +272,7 @@ mod tests {
         for endpoint in endpoints {
             let next_second =
                 windows.acquire(100, Some(rule("b", endpoint)), now + Duration::from_secs(1));
-            assert_eq!(next_second.is_ok(), endpoint != "bot_state");
+            next_second.unwrap();
         }
     }
 
@@ -301,15 +315,31 @@ mod tests {
         acquire(None, 0).unwrap();
         assert!(matches!(acquire(gateway, 999), Err(SdkError::RateLimited(s)) if s == "bot: 2/1s"));
 
-        // 第一次成功的网关请求开启一分钟窗口，上一秒被全局限额拒绝的请求不计入。
-        acquire(gateway, 1_000).unwrap();
-        acquire(gateway, 1_000).unwrap();
+        // 每秒两次，连续五秒消耗 10 次突发额度。全局限频拒绝的请求不计入。
+        for second in 1..=5 {
+            acquire(gateway, second * 1_000).unwrap();
+            acquire(gateway, second * 1_000).unwrap();
+        }
         assert!(
-            matches!(acquire(gateway, 60_999), Err(SdkError::RateLimited(s)) if s == "endpoint: 2/60s")
+            matches!(acquire(gateway, 60_999), Err(SdkError::RateLimited(s)) if s == "endpoint: 10/60s")
         );
 
         // 接口拒绝后，本秒仍有两次全局配额。
         acquire(None, 60_999).unwrap();
         acquire(gateway, 61_000).unwrap();
+        // 一分钟只恢复两次，不能每分钟重复突发。
+        acquire(gateway, 62_000).unwrap();
+        assert!(
+            matches!(acquire(gateway, 90_999), Err(SdkError::RateLimited(s)) if s == "endpoint: 2/60s")
+        );
+        acquire(gateway, 91_000).unwrap();
+        // 长时间空闲也不会积累超过 10 次。
+        for second in 600..605 {
+            acquire(gateway, second * 1_000).unwrap();
+            acquire(gateway, second * 1_000).unwrap();
+        }
+        assert!(acquire(gateway, 660_000).is_ok());
+        assert!(acquire(gateway, 660_000).is_ok());
+        assert!(acquire(gateway, 661_000).is_err());
     }
 }

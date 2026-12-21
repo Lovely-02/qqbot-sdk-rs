@@ -1,6 +1,7 @@
 use super::{
-    C2cMessageReceive, DirectMessageCreate, Event, EventContext, EventEnvelope, EventRouter,
-    GroupAtMessageCreate, GroupMessageCreate, MessageCreateEvent,
+    C2cMessageReceive, C2cMsgReceive, DirectMessageCreate, Event, EventContext, EventEnvelope,
+    EventRouter, FriendAdd, GroupAddRobot, GroupAtMessageCreate, GroupBotRecvScopeChange,
+    GroupMessageCreate, InteractionCreate, MessageCreateEvent,
     handler::{HandlerFuture, HandlerList},
 };
 use crate::{Bot, Message, Result, SdkError, Sendable};
@@ -168,12 +169,21 @@ impl BotEvent {
         Ok(event)
     }
 
-    /// 回复群聊、单聊、频道或频道私信消息。
+    /// 回复消息，或通过平台支持的好友、群机器人及互动事件 ID 被动回复。
     ///
     /// # 错误
-    /// 非消息事件返回参数错误；其他错误与对应强类型事件的 `reply` 一致。
+    /// 不支持回复的事件返回参数错误；其他错误与对应强类型事件的 `reply` 一致。
     pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
         match self.name.as_str() {
+            GroupAddRobot::NAME => self.parse::<GroupAddRobot>()?.reply(message).await,
+            FriendAdd::NAME => self.parse::<FriendAdd>()?.reply(message).await,
+            C2cMsgReceive::NAME => self.parse::<C2cMsgReceive>()?.reply(message).await,
+            InteractionCreate::NAME => self.parse::<InteractionCreate>()?.reply(message).await,
+            GroupBotRecvScopeChange::NAME => {
+                self.parse::<GroupBotRecvScopeChange>()?
+                    .reply(message)
+                    .await
+            }
             "GROUP_AT_MESSAGE_CREATE" => self.parse::<GroupAtMessageCreate>()?.reply(message).await,
             "GROUP_MESSAGE_CREATE" => self.parse::<GroupMessageCreate>()?.reply(message).await,
             "C2C_MESSAGE_CREATE" => self.parse::<C2cMessageReceive>()?.reply(message).await,
@@ -182,7 +192,7 @@ impl BotEvent {
                 self.parse::<MessageCreateEvent>()?.reply(message).await
             }
             _ => Err(SdkError::InvalidInput(format!(
-                "事件 {} 不是消息事件",
+                "事件 {} 不支持被动回复",
                 self.name
             ))),
         }

@@ -134,7 +134,6 @@ class DirectMessageCreateFields(TypedDict, total=False):
     author: UserFields | None
     member: GuildMemberFields | None
     timestamp: str | None
-    seq: int | None
     seq_in_channel: str | None
     type: int | None
     tts: bool | None
@@ -359,12 +358,6 @@ class GroupMessageCreateFields(TypedDict, total=False):
     msg_elements: list[MessageElementFields]
 
 
-class GroupMessageSettingFields(TypedDict, total=False):
-    timestamp: int | None
-    group_openid: str | None
-    op_member_openid: str | None
-
-
 class GuildFields(TypedDict, total=False):
     id: str | None
     name: str | None
@@ -571,7 +564,6 @@ class MessageFields(TypedDict, total=False):
     embeds: list[EmbedFields]
     pinned: bool | None
     flags: int | None
-    seq: int | None
     seq_in_channel: str | None
     message_scene: MessageSceneFields | None
     attachments: list[MessageAttachmentFields]
@@ -643,7 +635,6 @@ class MessageCreateEventFields(TypedDict, total=False):
     author: UserFields | None
     member: GuildMemberFields | None
     timestamp: str | None
-    seq: int | None
     seq_in_channel: str | None
     type: int | None
     tts: bool | None
@@ -709,6 +700,7 @@ class MessageRequestFields(TypedDict, total=False):
     event_id: str | None
     is_wakeup: bool | None
     input_notify: InputNotifyFields | None
+    suggest_prompt: list[SuggestPromptFields] | None
     force_verify_image_resource: bool | None
 
 
@@ -750,6 +742,7 @@ class StreamMessageRequestFields(TypedDict, total=False):
     stream_msg_id: str | None
     msg_seq: int | None
     is_wakeup: bool | None
+    suggest_prompt: list[SuggestPromptFields] | None
 
 
 class StreamMessageResponseFields(TypedDict, total=False):
@@ -772,6 +765,14 @@ class SubscribeMessageTemplateResultFields(TypedDict, total=False):
     subscribe_id: str | None
     subscribe_ts: int | None
     update_ts: int | None
+
+
+class _SuggestPromptRequired(TypedDict):
+    text: str
+
+
+class SuggestPromptFields(_SuggestPromptRequired, total=False):
+    pass
 
 
 class _TuwenContentRequired(TypedDict):
@@ -850,7 +851,6 @@ EVENT_MODEL_NAMES: dict[str, tuple[str, ...]] = {
     'GroupBotProactiveMsgChange': ('GROUP_BOT_PROACTIVE_MSG_CHANGE',),
     'GroupBotRecvScopeChange': ('GROUP_BOT_RECV_SCOPE_CHANGE',),
     'GroupBotPermissionChange': ('GROUP_BOT_PERMISSION_CHANGE',),
-    'GroupMessageSetting': ('GROUP_MSG_RECEIVE', 'GROUP_MSG_REJECT'),
     'GroupJoinRequest': ('GROUP_JOIN_REQUEST',),
     'SubscribeMessageStatus': ('SUBSCRIBE_MESSAGE_STATUS',),
     'MessageAuditPass': ('MESSAGE_AUDIT_PASS',),
@@ -941,8 +941,6 @@ class ParseEvent(Protocol):
     @overload
     async def __call__(self, kind: Literal["GroupMessageCreate"]) -> MessageEventData[GroupMessageCreateFields]: ...
     @overload
-    async def __call__(self, kind: Literal["GroupMessageSetting"]) -> ParsedEvent[GroupMessageSettingFields]: ...
-    @overload
     async def __call__(self, kind: Literal["GuildCreate", "GuildUpdate", "GuildDelete"]) -> ParsedEvent[GuildEventFields]: ...
     @overload
     async def __call__(self, kind: Literal["GuildMemberAdd", "GuildMemberUpdate", "GuildMemberRemove"]) -> ParsedEvent[GuildMemberEventFields]: ...
@@ -1011,8 +1009,6 @@ class RegisterEventModel(Protocol):
     def __call__(self, kind: Literal["GroupMemberRoleChange"], listener: Callable[[ParsedEvent[GroupMemberRoleChangeFields]], object]) -> int: ...
     @overload
     def __call__(self, kind: Literal["GroupMessageCreate"], listener: Callable[[MessageEventData[GroupMessageCreateFields]], object]) -> int: ...
-    @overload
-    def __call__(self, kind: Literal["GroupMessageSetting"], listener: Callable[[ParsedEvent[GroupMessageSettingFields]], object]) -> int: ...
     @overload
     def __call__(self, kind: Literal["GuildCreate", "GuildUpdate", "GuildDelete"], listener: Callable[[ParsedEvent[GuildEventFields]], object]) -> int: ...
     @overload

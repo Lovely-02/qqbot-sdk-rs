@@ -122,7 +122,7 @@ impl PartUploader<'_> {
         };
         drop(bytes);
         self.policy
-            .run(|| {
+            .run_locally_limited(|| {
                 self.client
                     .request_json_discard(Method::POST, &self.finish_path, &body)
             })
@@ -179,7 +179,7 @@ impl UploadPolicy {
         self.run_with_retry(operation, Self::retryable).await
     }
 
-    /// 只重试尚未发出 HTTP 请求的本地限频，避免重复触发合并／发消息副作用。
+    /// OpenAPI 业务错误由客户端统一处理，上传调度只重试本地限频。
     async fn run_locally_limited<F, Fut, T>(&self, operation: F) -> Result<T>
     where
         F: FnMut() -> Fut,
@@ -230,7 +230,7 @@ impl UploadPolicy {
                         .status()
                         .is_some_and(|s| s.is_server_error() || s.as_u16() == 429)
             }
-            SdkError::Api { status, .. } => *status == 429 || *status >= 500,
+            SdkError::Api { .. } => false,
             SdkError::RateLimited(_) => true,
             SdkError::Serialization(_)
             | SdkError::Auth(_)

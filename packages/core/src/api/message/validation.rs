@@ -26,7 +26,6 @@ pub(super) fn set_reply_ids<'a, T: From<&'a str>>(
     reply_msg_id: Option<&'a str>,
     reply_event_id: Option<&'a str>,
 ) {
-    // 事件可能同时携带两个 ID，此时优先回复消息。
     if let Some(id) = reply_msg_id {
         *msg_id = Some(id.into());
         *event_id = None;
@@ -43,14 +42,61 @@ pub(super) enum Attachment {
     ChannelFile,
 }
 
+// 单聊和群聊已废弃 Markdown 模板，频道仍有独立的模板协议。
+pub(super) fn validate_supported_fields(
+    target: MessageTarget<'_>,
+    markdown: Option<&Value>,
+    keyboard_content: Option<&Value>,
+) -> Result<()> {
+    if target.media_target().is_some()
+        && let Some(markdown) = markdown
+        && (markdown.get("template_id").is_some() || markdown.get("custom_template_id").is_some())
+    {
+        return Err(SdkError::InvalidInput(
+            "单聊和群聊已废弃 Markdown 模板，请改用 markdown.content".into(),
+        ));
+    }
+    if let Some(content) = keyboard_content {
+        crate::Keyboard::validate_content(content)?;
+    }
+    Ok(())
+}
+
 pub(super) fn normalize_request(
     target: MessageTarget<'_>,
     channel_only_content: bool,
     attachment: Attachment,
     request: &mut RequestBody<'_>,
 ) -> Result<()> {
+    validate_supported_fields(
+        target,
+        match &request.markdown {
+            Some(Markdown::Original(value)) => Some(value),
+            _ => None,
+        },
+        request
+            .keyboard
+            .and_then(|keyboard| keyboard.content.as_ref()),
+    )?;
     if let Some(card) = &request.card {
         card.validate()?;
+    }
+    if let Some(prompts) = request.suggest_prompt {
+        if !matches!(target, MessageTarget::C2c(_))
+            || (request.content.is_none() && request.markdown.is_none())
+        {
+            return Err(SdkError::InvalidInput(
+                "suggest_prompt 仅支持单聊文本或 Markdown 消息".into(),
+            ));
+        }
+        crate::SuggestPrompt::validate(prompts)?;
+    }
+    if let Some(keyboard) = request.keyboard
+        && keyboard.id.is_some() == keyboard.content.is_some()
+    {
+        return Err(SdkError::InvalidInput(
+            "keyboard.id 与 keyboard.content 必须二选一".into(),
+        ));
     }
     validate_tags(target, request)?;
     if request.msg_id.is_some() && request.event_id.is_some() {
@@ -130,17 +176,18 @@ impl MediaTarget<'_> {
         };
         if channel_only_content {
             return Err(SdkError::InvalidInput(format!(
-                "@用户、@全体、表情和子频道链接是频道内嵌格式，不能用于{scope}"
+                "表情和子频道链接是频道内嵌格式，不能用于{scope}"
             )));
         }
         if request.image.is_some()
             || request.embed.is_some()
+            || request.ark.is_some()
             || matches!(self, Self::Group(_))
                 && (request.input_notify.is_some() || request.is_wakeup.is_some())
         {
             let message = match self {
-                Self::C2c(_) => "单聊支持文本、Markdown、Ark、输入状态、富媒体和图文卡片消息",
-                Self::Group(_) => "群聊支持文本、Markdown、Ark、富媒体和图文卡片消息",
+                Self::C2c(_) => "单聊支持文本、Markdown、输入状态、富媒体和图文卡片消息",
+                Self::Group(_) => "群聊支持文本、Markdown、富媒体和图文卡片消息",
             };
             return Err(SdkError::InvalidInput(message.into()));
         }
@@ -158,9 +205,9 @@ impl MediaTarget<'_> {
         let Some(primary) = primary_type(request, has_media) else {
             let message = match self {
                 Self::C2c(_) => {
-                    "单聊消息必须且只能包含 content、markdown、ark、input_notify、media、card 之一"
+                    "单聊消息必须且只能包含 content、markdown、input_notify、media、card 之一"
                 }
-                Self::Group(_) => "群聊消息必须且只能包含 content、markdown、ark、media、card 之一",
+                Self::Group(_) => "群聊消息必须且只能包含 content、markdown、media、card 之一",
             };
             return Err(SdkError::InvalidInput(message.into()));
         };
@@ -168,11 +215,11 @@ impl MediaTarget<'_> {
             && msg_type != primary
         {
             let message = match self {
-                Self::C2c(_) if !matches!(msg_type, 0 | 2 | 3 | 6 | 7 | 8) => {
-                    "单聊 msg_type 只能是 0、2、3、6、7 或 8"
+                Self::C2c(_) if !matches!(msg_type, 0 | 2 | 6 | 7 | 8) => {
+                    "单聊 msg_type 只能是 0、2、6、7 或 8"
                 }
-                Self::Group(_) if !matches!(msg_type, 0 | 2 | 3 | 7 | 8) => {
-                    "群聊 msg_type 只能是 0、2、3、7 或 8"
+                Self::Group(_) if !matches!(msg_type, 0 | 2 | 7 | 8) => {
+                    "群聊 msg_type 只能是 0、2、7 或 8"
                 }
                 Self::C2c(_) => "单聊 msg_type 与消息内容字段不匹配",
                 Self::Group(_) => "群聊 msg_type 与消息内容字段不匹配",
@@ -259,7 +306,6 @@ fn primary_type(request: &RequestBody<'_>, has_media: bool) -> Option<u8> {
     let mut types = [
         request.content.as_ref().map(|_| 0),
         request.markdown.as_ref().map(|_| 2),
-        request.ark.as_ref().map(|_| 3),
         request.input_notify.as_ref().map(|_| 6),
         has_media.then_some(7),
         request.card.as_ref().map(|_| 8),
@@ -309,6 +355,142 @@ mod tests {
             markdown.markdown.unwrap()["force_verify_image_resource"],
             false
         );
+    }
+
+    #[test]
+    fn template_deprecation_only_applies_to_group_and_c2c_markdown() {
+        for key in ["template_id", "custom_template_id"] {
+            let request =
+                MessageRequest::from_segments([segment::markdown_value(json!({ (key): "old" }))])
+                    .unwrap();
+            for target in [Group("g"), C2c("u")] {
+                assert!(matches!(
+                    normalize(target, &request),
+                    Err(SdkError::InvalidInput(_))
+                ));
+            }
+        }
+        let params = vec![json!({"key":"title","values":["标题"]})];
+        let template =
+            MessageRequest::from_segments([segment::markdown_template(7, params.clone())]).unwrap();
+        for target in [Channel("c"), Dm("d")] {
+            let body = serde_json::to_value(normalize(target, &template).unwrap()).unwrap();
+            assert_eq!(body, json!({"markdown":{"template_id":7,"params":params}}));
+        }
+        for target in [Group("g"), C2c("u")] {
+            assert!(matches!(
+                normalize(target, &template),
+                Err(SdkError::InvalidInput(_))
+            ));
+        }
+        let ark = MessageRequest::from_segments([segment::ark(23, vec![])]).unwrap();
+        assert!(normalize(Channel("c"), &ark).is_ok());
+        assert!(normalize(C2c("u"), &ark).is_err());
+        assert!(normalize(Group("g"), &ark).is_err());
+        let keyboard = MessageRequest::from_segments([
+            segment::markdown("正文"),
+            segment::keyboard("keyboard-id"),
+        ])
+        .unwrap();
+        assert!(normalize(C2c("u"), &keyboard).is_ok());
+    }
+
+    #[test]
+    fn retired_actions_are_rejected_in_nested_keyboard_rows() {
+        for (key, value) in [
+            ("click_limit", json!(0)),
+            ("at_bot_show_channel_list", json!(false)),
+        ] {
+            let button = json!({"action": {"type": 2, (key): value}});
+            let content = json!({"rows": [
+                {"buttons": []},
+                {"buttons": [{"action": {"type": 1}}, button]}
+            ]});
+            assert!(MessageRequest::from_segments([segment::button(button)]).is_err());
+            assert!(
+                MessageRequest::from_segments([segment::keyboard_content(content.clone())])
+                    .is_err()
+            );
+            let request: MessageRequest = serde_json::from_value(json!({
+                "markdown": {"content":"正文"}, "keyboard": {"content": content}
+            }))
+            .unwrap();
+            for target in [Channel("c"), Dm("d"), Group("g"), C2c("u")] {
+                assert!(matches!(
+                    normalize(target, &request),
+                    Err(SdkError::InvalidInput(_))
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn suggestions_are_c2c_text_or_markdown_only() {
+        for (content, kind) in [(segment::text("正文"), 0), (segment::markdown("正文"), 2)] {
+            let message = MessageRequest::from_segments([
+                content,
+                segment::suggest_prompt("请继续"),
+                segment::suggest_prompt("字".repeat(20)),
+                segment::suggest_prompt("换个例子"),
+            ])
+            .unwrap();
+            let body = serde_json::to_value(normalize(C2c("u"), &message).unwrap()).unwrap();
+            assert_eq!(body["msg_type"], kind);
+            assert_eq!(
+                body["suggest_prompt"],
+                json!([
+                    {"text": "请继续"}, {"text": "字".repeat(20)}, {"text": "换个例子"}
+                ])
+            );
+            for target in [Group("g"), Channel("c"), Dm("d")] {
+                assert!(normalize(target, &message).is_err());
+            }
+        }
+        let notify = MessageRequest::from_segments([
+            segment::input_notify(1, 10),
+            segment::suggest_prompt("继续"),
+        ])
+        .unwrap();
+        assert!(normalize(C2c("u"), &notify).is_err());
+    }
+
+    #[test]
+    fn invalid_suggestions_are_rejected_even_without_segments() {
+        use crate::SuggestPrompt;
+        for prompts in [
+            vec![],
+            vec![SuggestPrompt::new("")],
+            vec![SuggestPrompt::new("  ")],
+            vec![SuggestPrompt::new("字".repeat(21))],
+            vec![SuggestPrompt::new("继续"); 4],
+        ] {
+            let request = MessageRequest {
+                suggest_prompt: Some(prompts),
+                ..MessageRequest::text("正文")
+            };
+            assert!(matches!(
+                normalize(C2c("u"), &request),
+                Err(SdkError::InvalidInput(_))
+            ));
+        }
+        assert!(MessageRequest::from_segments([segment::suggest_prompt(" ")]).is_err());
+    }
+
+    #[test]
+    fn mention_shortcuts_use_current_tags_and_validation() {
+        let request = MessageRequest::from_segments([
+            segment::at("u"),
+            segment::at("all"),
+            segment::at_all(),
+        ])
+        .unwrap();
+        assert_eq!(
+            request.content.as_deref(),
+            Some("<qqbot-at-user id=\"u\" /><qqbot-at-everyone /><qqbot-at-everyone />")
+        );
+        assert!(normalize(Channel("c"), &request).is_ok());
+        assert!(normalize(Group("g"), &request).is_err());
+        assert!(MessageRequest::from_segments([segment::at("bad\"id")]).is_err());
     }
 
     #[test]

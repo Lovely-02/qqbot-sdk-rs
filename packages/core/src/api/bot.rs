@@ -30,6 +30,7 @@ impl<'a> BotApi<'a> {
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Vec<Guild>> {
+        super::validate_page_limit(limit, 100)?;
         let query = (("before", before), ("after", after), ("limit", limit));
         self.client
             .get_json_query("/users/@me/guilds", &query)

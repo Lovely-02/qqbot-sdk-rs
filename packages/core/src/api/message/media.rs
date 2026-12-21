@@ -56,6 +56,19 @@ impl<'a> MessageApi<'a> {
         target: MediaTarget<'_>,
         body: &crate::models::MediaUploadRequest,
     ) -> Result<Media> {
+        if let Some(file_type) = body.file_type {
+            validate_file_type(file_type)?;
+        }
+        if (body.upload_id.is_some() || body.file_data.is_some())
+            && body
+                .file_name
+                .as_deref()
+                .is_none_or(|name| name.trim().is_empty())
+        {
+            return Err(SdkError::InvalidInput(
+                "分片合并和二进制直传必须提供 file_name".into(),
+            ));
+        }
         self.client
             .request_json(Method::POST, &target.upload_path("files"), body)
             .await
@@ -247,7 +260,7 @@ impl<'a> MessageApi<'a> {
         self.send_request(
             target,
             RequestBody {
-                media: Some(&media),
+                media: Some((&media).into()),
                 ..body
             },
         )

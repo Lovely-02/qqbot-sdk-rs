@@ -22,7 +22,7 @@ pub use friend::{C2cMsgReceive, C2cMsgReject, FriendAdd, FriendDelete};
 pub use group::{
     BotPermissionChangeItem, GroupAddRobot, GroupBotPermissionChange, GroupBotProactiveMsgChange,
     GroupBotRecvScopeChange, GroupDelRobot, GroupJoinRequest, GroupMemberAdd, GroupMemberRemove,
-    GroupMemberRoleChange, GroupMessageSetting, JoinAutoApproved, JoinVerifyInfo, ReviewQuestion,
+    GroupMemberRoleChange, JoinAutoApproved, JoinVerifyInfo, ReviewQuestion,
     SubscribeMessageStatus, SubscribeMessageTemplateResult,
 };
 pub use guild::{
@@ -83,8 +83,6 @@ pub fn event_display_name(event: &str) -> &'static str {
         "GROUP_BOT_PROACTIVE_MSG_CHANGE" => "机器人主动消息开关变更",
         "GROUP_BOT_RECV_SCOPE_CHANGE" => "机器人接收消息范围变更",
         "GROUP_BOT_PERMISSION_CHANGE" => "机器人管理员权限变更",
-        "GROUP_MSG_REJECT" => "群关闭通知",
-        "GROUP_MSG_RECEIVE" => "群开启通知",
         "SUBSCRIBE_MESSAGE_STATUS" => "订阅消息授权状态变更",
         "INTERACTION_CREATE" => "互动事件",
         "MESSAGE_AUDIT_PASS" => "审核通过",

@@ -55,6 +55,7 @@ from .segment import MessageSegment as MessageSegment
 from .models import MessageCard as MessageCard
 from .models import MessageRequest as MessageRequest
 from .event_models import MessageRequestFields as MessageRequestFields
+from .event_models import SuggestPromptFields as SuggestPromptFields
 from .models import MessageScene as MessageScene
 from .models import SdkErrorKind as SdkErrorKind
 
@@ -62,7 +63,7 @@ __all__ = [
     "AccessTokenManager", "ApiError", "Bot", "BotApi", "BotError", "BotEvent", "BotMode", "Channel",
     "CustomEventModel", "DispatchErrorPolicy", "EventTransport", "GuildMode", "MediaTarget", "Message",
     "MessageCard", "MessageRequest", "MessageRequestFields",
-    "MessageScene", "MessageSegment",
+    "MessageScene", "MessageSegment", "SuggestPromptFields",
     "EVENT_MODEL_NAMES", "EVENT_TOPICS",
     "EventHandler", "EventRouter", "RawEventListener",
     "EventTargets", "GatewayBotResponse", "GatewayClient", "GatewayOptions", "GatewayShardManager", "HttpClient", "MessageEventData",
