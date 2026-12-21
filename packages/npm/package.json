@@ -1,6 +1,6 @@
 {
 	"name": "qqbot-sdk-js",
-	"version": "0.6.2",
+	"version": "0.6.3",
 	"private": true,
 	"description": "Node.js native bindings for qqbot-sdk-rs",
 	"license": "MIT",
