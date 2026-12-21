@@ -100,6 +100,8 @@ pins = await bot.api.channels.list_pins(channel_id)
 
 ## 精华与撤回
 
+要置顶一条子频道消息，调用 [`pin_message`](#pin-message)。取消置顶时调用 [`unpin_message`](#unpin-message)。查看群公告和入群须知请用[群公告查询](/api/groups#群公告与入群须知)。
+
 ### `list_pins`
 
 获取精华/置顶消息。

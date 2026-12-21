@@ -10,9 +10,7 @@ outline: 2
 | --- | --- | --- |
 | `bot.api().groups()` | `bot.api.groups` | `bot.api.groups` |
 
-::: tip 版本与接口权限
-SDK 0.6.2 起支持 [QQ 在 2026 年 12 月 11 日新增的群公告、群主标识和管理员权限](https://bot.q.qq.com/wiki/develop/api-v2/changelog.html)。
-
+::: tip 接口权限
 群资料、群公告和机器人群内状态接口仅向白名单机器人开放。遇到 `11253` 时，请先向平台申请对应接口权限。
 :::
 

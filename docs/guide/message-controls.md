@@ -48,7 +48,9 @@ await event.reply([
 | 自定义键盘的 `content` 对象 | `keyboard_content(content)`，传入含 `rows` 的内容，最多 5 行，每行最多 5 个按钮 |
 | 独立的按钮对象 | 每个按钮调用一次 `button(payload)`，SDK 每 5 个排成一行 |
 
-键盘模板 `id` 和自定义 `content` 只能选一个。单聊和群聊的 Markdown 请传 `content` 正文。
+键盘模板 `id` 和自定义 `content` 只能选一个。单聊和群聊的 Markdown 请传 `content` 正文，省略 `template_id` 和 `custom_template_id`。
+
+[消息按钮](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/trans/msg-btn.html)的 `action` 对象不能包含 `click_limit` 或 `at_bot_show_channel_list`，即使值为 `0` 或 `false` 也会被拒绝。
 
 ::: tip 🕹️ 点击以后发生什么？
 回调类按钮触发 [`INTERACTION_CREATE`](/events/interaction)。在 `interaction.create` 监听器里处理操作，按[互动接口](/api/interactions#respond)确认结果。发送键盘本身不会自动注册监听。
@@ -121,6 +123,8 @@ await event.reply([
 
 直接构造[单聊请求](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)时，填写 `"suggest_prompt": [{"text": "生成复习题"}, {"text": "列出重点"}]`。流式回复只在[完成片](/api/users#让回答逐段出现)上附加建议。
 
+Rust 手动构造 `MessageRequest` 或 `StreamMessageRequest` 时，如果不附建议，可以设置 `suggest_prompt: None` 或使用 `..Default::default()`。
+
 ## Ark、Embed 与图文卡片
 
 | 形式 | 适用场景 | 组装方法 |
@@ -133,6 +137,6 @@ await event.reply([
 
 ## 直接传原生正文
 
-`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。SDK 不推断类型或上传媒体，仍会拒绝[已废弃的模板和按钮字段](/guide/migration#消息与按钮)。通过 `event.reply` 发送时，必须在正文中自行填入 `msg_id` 或 `event_id` 之一。需要去重时，配合 `msg_id` 自行填写 `msg_seq`。
+`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。SDK 不推断类型或上传媒体，仍会检查[模板和按钮字段](#markdown-与键盘)。通过 `event.reply` 发送时，必须在正文中自行填入 `msg_id` 或 `event_id` 之一。需要去重时，配合 `msg_id` 自行填写 `msg_seq`。
 
 需要自动填写回复上下文时，优先使用[普通消息段](/guide/message-format)或 `MessageRequest`。请求参数见[消息接口](/api/messages)。

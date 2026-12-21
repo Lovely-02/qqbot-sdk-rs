@@ -18,6 +18,7 @@
 | `id` | 消息 ID，用于被动回复。事件信封另有自己的 ID。 |
 | `guild_id` | 所属频道的 ID，查询角色和成员时使用。 |
 | `channel_id` | 消息所在的子频道，发送消息时使用。 |
+| `seq_in_channel` | [消息序号](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/template/model.html)，用于同一子频道内的消息排序。 |
 | `author`、`member` | 用户身份和该用户在频道里的成员资料。 |
 | `content`、`mentions` | 正文和被提及的用户。 |
 | `message_reference` | 被引用的消息信息，按实际数据读取。 |

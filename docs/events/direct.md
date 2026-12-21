@@ -17,6 +17,7 @@ WebSocket 启用 `DIRECT_MESSAGE`，Webhook 在开放平台勾选频道私信消
 | `id` | 消息 ID，用于被动回复。事件信封另有自己的 ID。 |
 | `guild_id` | 私信会话，传给 `bot.direct(...)` 或私信发送接口。 |
 | `channel_id` | 私信的子频道标识，按实际推送读取。 |
+| `seq_in_channel` | 同一私信会话内的消息排序序号。 |
 | `author` | 发送者资料。 |
 | `content`、`attachments` | 正文和附件，收到纯图片时要允许正文为空。 |
 
