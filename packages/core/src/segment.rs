@@ -33,7 +33,7 @@ pub struct MediaSegment {
 /// 可组合消息段。
 #[derive(Debug, Clone)]
 pub enum MessageSegment {
-    /// 完整原生 JSON 请求体，独立发送，不做字段转换，发送前检查已弃用字段。
+    /// 完整原生 JSON 请求体，独立发送，不做字段转换，业务字段由平台校验。
     Raw(Value),
     Card(MessageCard),
     Text(String),
@@ -102,7 +102,9 @@ impl Sendable {
             Ok(text) => MessageRequest::text(text),
             Err(message) => match message.into() {
                 Self::Request(request) => *request,
-                Self::Segments(segments) => return MessageBuilder::new().build_parts(segments),
+                Self::Segments(segments) => {
+                    return MessageBuilder::new().build_parts(segments, false);
+                }
             },
         };
         Ok(BuiltMessage::request(Cow::Owned(request)))
@@ -155,11 +157,10 @@ impl From<&str> for Sendable {
 // 请求保存在枚举内，避免直接发送纯文本时为请求额外分配内存。
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum BuiltMessage<'a> {
-    Raw(Value),
+    Raw(serde_json::Map<String, Value>),
     Structured {
         request: Cow<'a, MessageRequest>,
         pending_media: Option<MediaSegment>,
-        channel_only_content: bool,
     },
 }
 
@@ -168,7 +169,6 @@ impl<'a> BuiltMessage<'a> {
         Self::Structured {
             request,
             pending_media: None,
-            channel_only_content: false,
         }
     }
 }
@@ -179,7 +179,6 @@ pub struct MessageBuilder {
     request: MessageRequest,
     buttons: Vec<Value>,
     pending_media: Option<MediaSegment>,
-    channel_only_content: bool,
 }
 
 impl MessageBuilder {
@@ -196,7 +195,7 @@ impl MessageBuilder {
         I: IntoIterator<Item = S>,
         S: Into<MessageSegment>,
     {
-        match self.build_parts(segments.into_iter().map(Into::into))? {
+        match self.build_parts(segments.into_iter().map(Into::into), true)? {
             BuiltMessage::Raw(_) => Err(SdkError::InvalidInput(
                 "raw 不能转换为 MessageRequest，请直接交给 send/reply 发送".into(),
             )),
@@ -206,18 +205,14 @@ impl MessageBuilder {
             } => Err(SdkError::InvalidInput(
                 "图片、视频、音频或文件消息段需要通过 send_* 方法发送，以便 SDK 自动上传".into(),
             )),
-            BuiltMessage::Structured { request, .. } => {
-                if let Some(content) = request.keyboard.as_ref().and_then(|k| k.content.as_ref()) {
-                    Keyboard::validate_content(content)?;
-                }
-                Ok(request.into_owned())
-            }
+            BuiltMessage::Structured { request, .. } => Ok(request.into_owned()),
         }
     }
 
-    pub(crate) fn build_parts(
+    fn build_parts(
         mut self,
         segments: impl IntoIterator<Item = MessageSegment>,
+        standalone: bool,
     ) -> Result<BuiltMessage<'static>> {
         let mut segments = segments.into_iter();
         if let Some(first) = segments.next() {
@@ -227,9 +222,9 @@ impl MessageBuilder {
                         "raw 是完整请求体，不能与其他消息段混用".into(),
                     ));
                 }
-                if !body.is_object() {
+                let Value::Object(body) = body else {
                     return Err(SdkError::InvalidInput("raw 必须接收 JSON 对象".into()));
-                }
+                };
                 return Ok(BuiltMessage::Raw(body));
             }
             self.push(first)?;
@@ -238,10 +233,13 @@ impl MessageBuilder {
             }
         }
         self.finish_buttons();
+        // 直接发送时由目标接口推断类型，避免给频道消息自动附加 msg_type。
+        if !standalone {
+            self.request.msg_type = None;
+        }
         Ok(BuiltMessage::Structured {
             request: Cow::Owned(self.request),
             pending_media: self.pending_media,
-            channel_only_content: self.channel_only_content,
         })
     }
 
@@ -253,7 +251,6 @@ impl MessageBuilder {
                 ));
             }
             MessageSegment::Card(card) => {
-                card.validate()?;
                 self.request.card = Some(card);
                 self.request.msg_type = Some(8);
             }
@@ -268,11 +265,12 @@ impl MessageBuilder {
                 self.request.content_mut().push_str(AT_EVERYONE);
             }
             MessageSegment::At(user_id) | MessageSegment::AtUser(user_id) => {
-                if user_id.is_empty() || user_id.contains(['"', '<', '>', '&', '\'']) {
-                    return Err(SdkError::InvalidInput(
-                        "提及用户 ID 不能为空或包含标签特殊字符".into(),
-                    ));
-                }
+                let user_id = user_id
+                    .replace('&', "&amp;")
+                    .replace('"', "&quot;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('\'', "&apos;");
                 write!(
                     self.request.content_mut(),
                     "<qqbot-at-user id=\"{user_id}\" />"
@@ -280,16 +278,16 @@ impl MessageBuilder {
                 .expect("写入 String 不会失败");
             }
             MessageSegment::CommandEnter(text) => {
-                self.set_command_markdown(&text, None, || {
+                self.append_markdown(Value::from_iter([("content", {
                     format!("<qqbot-cmd-enter text=\"{}\" />", Encoded::str(&text))
-                })?;
+                })]));
             }
             MessageSegment::CommandInput {
                 text,
                 show,
                 reference,
             } => {
-                self.set_command_markdown(&text, show.as_deref(), || {
+                self.append_markdown(Value::from_iter([("content", {
                     let text = Encoded::str(&text);
                     match show.as_deref() {
                         Some(show) => format!(
@@ -298,7 +296,7 @@ impl MessageBuilder {
                         ),
                         None => format!("<qqbot-cmd-input text=\"{text}\" reference=\"{reference}\" />"),
                     }
-                })?;
+                })]));
             }
             MessageSegment::Face(id) => self.push_channel_inline(format_args!("<emoji:{id}>")),
             MessageSegment::Link(channel_id) => {
@@ -311,16 +309,11 @@ impl MessageBuilder {
                 });
             }
             MessageSegment::PassiveReply { msg_id, event_id } => {
-                if msg_id.is_none() == event_id.is_none() {
-                    return Err(SdkError::InvalidInput(
-                        "被动回复必须且只能提供 msg_id 或 event_id".into(),
-                    ));
-                }
                 self.request.msg_id = msg_id;
                 self.request.event_id = event_id;
             }
             MessageSegment::Markdown(markdown) => {
-                self.set_markdown(|| markdown)?;
+                self.append_markdown(markdown);
             }
             MessageSegment::InputNotify(input_notify) => {
                 self.request.input_notify = Some(input_notify);
@@ -329,7 +322,6 @@ impl MessageBuilder {
             MessageSegment::SuggestPrompt(prompt) => {
                 let prompts = self.request.suggest_prompt.get_or_insert_default();
                 prompts.push(prompt);
-                SuggestPrompt::validate(prompts)?;
             }
             MessageSegment::Keyboard(keyboard) => {
                 self.request.keyboard = Some(keyboard);
@@ -343,7 +335,7 @@ impl MessageBuilder {
                 self.request.embed = Some(embed);
             }
             MessageSegment::Media(media) => {
-                self.ensure_media_slot()?;
+                self.pending_media = None;
                 self.request.media = Some(media);
                 self.request.msg_type = Some(7);
             }
@@ -351,19 +343,10 @@ impl MessageBuilder {
             | MessageSegment::Video(media)
             | MessageSegment::Audio(media)
             | MessageSegment::File(media) => {
-                self.ensure_media_slot()?;
+                self.request.media = None;
                 self.pending_media = Some(media);
                 self.request.msg_type = Some(7);
             }
-        }
-        Ok(())
-    }
-
-    fn ensure_media_slot(&self) -> Result<()> {
-        if self.pending_media.is_some() || self.request.media.is_some() {
-            return Err(SdkError::InvalidInput(
-                "一条消息只能包含一个富媒体消息段".into(),
-            ));
         }
         Ok(())
     }
@@ -386,37 +369,26 @@ impl MessageBuilder {
         self.request.msg_type = Some(2);
     }
 
-    fn set_command_markdown(
-        &mut self,
-        text: &str,
-        show: Option<&str>,
-        tag: impl FnOnce() -> String,
-    ) -> Result<()> {
-        if text.is_empty()
-            || text.chars().nth(100).is_some()
-            || show.is_some_and(|show| show.chars().nth(100).is_some())
-        {
-            return Err(SdkError::InvalidInput(
-                "指令 text 必须为 1–100 字符，show 最多 100 字符".into(),
-            ));
-        }
-        self.set_markdown(|| Value::from_iter([("content", tag())]))
-    }
-
-    fn set_markdown(&mut self, markdown: impl FnOnce() -> Value) -> Result<()> {
-        if self.request.markdown.is_some() {
-            return Err(SdkError::InvalidInput(
-                "一条消息只能包含一个 Markdown 或指令消息段，请将内容和标签合并到同一个 Markdown 中"
-                    .into(),
-            ));
-        }
-        self.request.markdown = Some(markdown());
+    fn append_markdown(&mut self, markdown: Value) {
         self.request.msg_type = Some(2);
-        Ok(())
+        match (&mut self.request.markdown, markdown) {
+            (Some(Value::Object(current)), Value::Object(next)) => {
+                for (key, value) in next {
+                    if key == "content"
+                        && let (Some(Value::String(text)), Value::String(part)) =
+                            (current.get_mut(&key), &value)
+                    {
+                        text.push_str(part);
+                    } else {
+                        current.insert(key, value);
+                    }
+                }
+            }
+            (slot, value) => *slot = Some(value),
+        }
     }
 
     fn push_channel_inline(&mut self, value: fmt::Arguments<'_>) {
-        self.channel_only_content = true;
         self.request
             .content_mut()
             .write_fmt(value)
@@ -454,7 +426,7 @@ pub fn text(value: impl Into<String>) -> MessageSegment {
     MessageSegment::Text(value.into())
 }
 
-/// 原样发送完整原生 JSON 对象，不推断类型或上传媒体，仍检查已弃用字段。
+/// 原样发送完整原生 JSON 对象，不推断类型或上传媒体，由平台校验业务字段。
 ///
 /// 必须独立发送；即使使用 reply，msg_id/event_id/msg_seq 也由调用方填写。
 pub fn raw(body: Value) -> MessageSegment {
@@ -482,7 +454,7 @@ pub fn at_everyone() -> MessageSegment {
     text(AT_EVERYONE)
 }
 
-/// 单聊 Markdown 回车指令，text 自动 URL 编码，最多 100 字符。
+/// Markdown 回车指令，text 自动 URL 编码。
 pub fn cmd_enter(text: impl Into<String>) -> MessageSegment {
     MessageSegment::CommandEnter(text.into())
 }
@@ -503,7 +475,6 @@ pub fn group_at_all() -> MessageSegment {
 }
 
 /// 单聊或群聊图文卡片，接收 `TuwenContent` 或 `MessageCard`。
-/// 发送时校验标题、描述和 HTTPS 链接。
 pub fn card(value: impl Into<MessageCard>) -> MessageSegment {
     MessageSegment::Card(value.into())
 }
@@ -553,7 +524,7 @@ pub fn markdown(content: impl Into<String>) -> MessageSegment {
     )]))
 }
 
-/// 数字模板仅用于子频道与频道私信。单聊和群聊请使用 [`markdown`]。
+/// 构造带数字模板 ID 和参数的 Markdown 消息。
 pub fn markdown_template(
     template_id: u32,
     params: impl IntoIterator<Item = Value>,
@@ -575,7 +546,7 @@ pub fn input_notify(input_type: u8, input_second: u32) -> MessageSegment {
     })
 }
 
-/// 为单聊文本或 Markdown 添加一条自动建议，最多可组合三条。
+/// 添加一条自动建议。
 pub fn suggest_prompt(text: impl Into<String>) -> MessageSegment {
     MessageSegment::SuggestPrompt(SuggestPrompt::new(text))
 }

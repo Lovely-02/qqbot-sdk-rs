@@ -27,15 +27,6 @@ pub use panel::PanelApi;
 pub use user::UserApi;
 pub use utility::UtilityApi;
 
-fn validate_page_limit(limit: Option<u16>, max: u16) -> crate::Result<()> {
-    if limit.is_some_and(|n| !(1..=max).contains(&n)) {
-        return Err(crate::SdkError::InvalidInput(format!(
-            "每页数量 limit 须在 1 到 {max} 之间"
-        )));
-    }
-    Ok(())
-}
-
 enum UploadData<'a> {
     Borrowed(&'a [u8]),
     Shared(Bytes),

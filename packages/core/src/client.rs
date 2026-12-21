@@ -89,9 +89,6 @@ pub struct ClientConfig {
     pub gateway_url: Option<String>,
     /// 单次 HTTP 请求，以及网关握手、Hello 和鉴权各阶段的超时。
     pub request_timeout: Duration,
-    /// 所有 QQ API 请求共享的每秒请求限额；不含 Token 获取和 COS 直传。
-    /// `0` 按 `1` 处理，接口自身的限额仍独立生效。
-    pub bot_qps: u32,
 }
 
 impl Default for ClientConfig {
@@ -101,7 +98,6 @@ impl Default for ClientConfig {
             api_base_url: "https://api.bot.qq.com".into(),
             gateway_url: None,
             request_timeout: Duration::from_secs(20),
-            bot_qps: 5,
         }
     }
 }
@@ -116,7 +112,6 @@ struct ClientState {
     http: HttpClient,
     auth: AccessTokenManager,
     config: ClientConfig,
-    endpoint_limits: crate::endpoint_limits::EndpointLimits,
     reply_sequences: crate::reply::ReplySequences,
     event_router: crate::events::EventRouter,
 }
@@ -165,13 +160,11 @@ impl QQBotClient {
             config.api_base_url.clone(),
             http.clone(),
         );
-        let endpoint_limits = crate::endpoint_limits::EndpointLimits::new(config.bot_qps);
         Ok(Self {
             state: Arc::new(ClientState {
                 http,
                 auth,
                 config,
-                endpoint_limits,
                 reply_sequences: crate::reply::ReplySequences::default(),
                 event_router: crate::events::EventRouter::new(),
             }),

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use pyo3::prelude::*;
 use qqbot_sdk_core::{Bot, binding_api, segment};
 
-use crate::bridge::{future_response, invalid_input, value_from_python};
+use crate::bridge::{future_response, value_from_python};
 
 #[derive(Clone, Copy)]
 pub(super) enum TargetKind {
@@ -58,9 +58,6 @@ impl PythonTarget {
         content: &Bound<'py, PyAny>,
         msg_id: Option<String>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        if self.id().trim().is_empty() {
-            return Err(invalid_input("target id must not be empty"));
-        }
         let message = if let Ok(image) = content.cast::<PythonImageSegment>() {
             Ok(segment::image(image.get().source.clone()).into())
         } else {

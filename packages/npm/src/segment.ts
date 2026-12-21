@@ -74,7 +74,7 @@ export const segment = {
   markdown(content: string): MessageSegment {
     return { __qqbot_segment: 'markdown', value: content };
   },
-  /** 数字模板仅用于子频道与频道私信。 */
+  /** 构造带数字模板 ID 和参数的 Markdown 消息。 */
   markdown_template(template_id: number, params: readonly JsonObject[]): MessageSegment {
     return { __qqbot_segment: 'markdown_template', value: [template_id, params] };
   },

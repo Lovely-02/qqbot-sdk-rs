@@ -29,7 +29,6 @@ pub struct BotOptions {
     pub api_base_url: Option<String>,
     pub gateway_url: Option<String>,
     pub request_timeout_ms: Option<u32>,
-    pub bot_qps: Option<u32>,
     pub reconnect_delay_ms: Option<u32>,
     pub auto_reconnect: Option<bool>,
     pub sharded: Option<bool>,
@@ -119,9 +118,6 @@ impl TryFrom<BotOptions> for NodeBot {
         }
         if let Some(timeout) = options.request_timeout_ms {
             config.request_timeout = Duration::from_millis(u64::from(timeout));
-        }
-        if let Some(qps) = options.bot_qps {
-            config.bot_qps = qps;
         }
         let webhook = mode
             .is_webhook()
@@ -394,9 +390,6 @@ impl NodeBot {
     ) -> Result<PromiseRaw<'env, Value>> {
         let client = Arc::clone(&self.client);
         api_future(env, async move {
-            if id.trim().is_empty() {
-                return Err(SdkError::InvalidInput("target id must not be empty".into()));
-            }
             let message = match image_source {
                 Some(source) => segment::image(source).into(),
                 None => {

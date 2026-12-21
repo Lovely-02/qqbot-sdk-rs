@@ -22,6 +22,6 @@ def parse_media_source(source: bytes | str) -> bytes | str:
     except (binascii.Error, ValueError) as error:
         raise invalid_input(ValueError("Invalid Base64 upload data")) from error
     canonical = base64.b64encode(decoded).decode("ascii")
-    if not decoded or encoded not in (canonical, canonical.rstrip("=")):
+    if encoded not in (canonical, canonical.rstrip("=")):
         raise invalid_input(ValueError("Invalid Base64 upload data"))
     return decoded

@@ -8,8 +8,8 @@ Rust、Node.js 和 Python 共用的协议实现，负责鉴权、请求调度、
 
 | 开发任务 | 源码入口 | 在线参考 |
 | --- | --- | --- |
-| 新增 HTTP 接口 | `api/` 按业务分组，`client/request.rs` 发送请求，`endpoint_limits.rs` 管理配额 | [方法对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) |
-| 调整消息与上传 | `api/message/validation.rs` 校验消息，`api/message/upload.rs` 处理分片 | [富媒体流程](https://lovely-02.github.io/qqbot-sdk-rs/guide/media.html) |
+| 新增 HTTP 接口 | `api/` 按业务分组，`client/request.rs` 发送请求 | [方法对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) |
+| 调整消息与上传 | `api/message/upload.rs` 处理分片 | [富媒体流程](https://lovely-02.github.io/qqbot-sdk-rs/guide/media.html) |
 | 修改事件分发 | `events/topics.rs` 维护主题，`events/handler.rs` 控制顺序，`events/subscription.rs` 管理订阅 | [事件与主题](https://lovely-02.github.io/qqbot-sdk-rs/reference/events.html) |
 | 扩展绑定模型 | 在 `events/` 实现事件，在 `binding_event/models.rs` 登记模型和方法 | [Node.js 事件](https://lovely-02.github.io/qqbot-sdk-rs/node/events.html) · [Python 事件](https://lovely-02.github.io/qqbot-sdk-rs/python/events.html) |
 

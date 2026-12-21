@@ -56,7 +56,7 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
   await once(server, 'listening');
   t.after(() => server.close());
   const bot = new Bot({
-    appId: 'test', appSecret: 'test', botQps: 20,
+    appId: 'test', appSecret: 'test',
     apiBaseUrl: 'http://127.0.0.1:' + server.address().port,
   });
   const group = bot.group('a/b');
@@ -76,7 +76,7 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
   assert.deepEqual(await group.announcement.list(first.next_cursor, 50), { announces: [], next_cursor: '' });
   await bot.api.groups.announcementsRequest(group.id, { cursor });
   for (const limit of [0, 51]) {
-    await assert.rejects(group.announcement.list(null, limit), { kind: 'invalid_input' });
+    await group.announcement.list(null, limit);
   }
   await assert.rejects(bot.api.groups.announcements('denied'), { apiCode: 11253 });
   const path = '/v2/groups/a%2Fb/announces';
@@ -85,6 +85,8 @@ test('群公告、群主与管理员权限经由真实绑定和 HTTP 传递', as
     ['GET', path + '?cursor=', ''],
     ['GET', path + '?cursor=a%2Bb+%2F%3F%3D&limit=50', ''],
     ['GET', path, JSON.stringify({ cursor })],
+    ['GET', path + '?cursor=&limit=0', ''],
+    ['GET', path + '?cursor=&limit=51', ''],
     ['GET', '/v2/groups/denied/announces?cursor=', ''],
   ]);
 });

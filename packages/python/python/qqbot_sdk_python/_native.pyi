@@ -97,7 +97,6 @@ class Bot:
         api_base_url: str | None = None,
         gateway_url: str | None = None,
         request_timeout_ms: int | None = None,
-        bot_qps: int | None = None,
         reconnect_delay_ms: int | None = None,
         auto_reconnect: bool | None = None,
         sharded: bool | None = None,

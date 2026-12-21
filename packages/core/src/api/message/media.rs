@@ -3,22 +3,27 @@
 use super::{
     MediaTarget, MessageApi, MessageTarget, RequestBody, decode_or_read_media, file_url_path,
     into_media_bytes, is_http_url,
-    upload::validate_file_type,
-    validation::{Attachment, normalize_request},
 };
 use crate::{
     api::{UploadData, segment},
-    error::{Result, SdkError},
-    models::{Media, Message, MessageRequest},
+    error::Result,
+    models::{Media, Message},
     segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use bytes::Bytes;
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{borrow::Cow, future::Future};
+use std::future::Future;
 
-impl MediaTarget<'_> {
+impl<'a> MediaTarget<'a> {
+    fn message_target(self) -> MessageTarget<'a> {
+        match self {
+            Self::C2c(id) => MessageTarget::C2c(id),
+            Self::Group(id) => MessageTarget::Group(id),
+        }
+    }
+
     pub(in crate::api) fn upload_path(self, endpoint: &str) -> String {
         let (scope, id) = match self {
             Self::C2c(id) => ("users", id),
@@ -50,25 +55,12 @@ impl<'a> MessageApi<'a> {
     /// 类型化富媒体上传，保留 file_name、file_data 等官方字段。
     ///
     /// # 错误
-    /// 鉴权、HTTP、限频、序列化或平台业务失败时返回 `SdkError`。
+    /// 鉴权、HTTP、序列化或平台业务失败时返回 `SdkError`。
     pub async fn upload_media_with(
         &self,
         target: MediaTarget<'_>,
         body: &crate::models::MediaUploadRequest,
     ) -> Result<Media> {
-        if let Some(file_type) = body.file_type {
-            validate_file_type(file_type)?;
-        }
-        if (body.upload_id.is_some() || body.file_data.is_some())
-            && body
-                .file_name
-                .as_deref()
-                .is_none_or(|name| name.trim().is_empty())
-        {
-            return Err(SdkError::InvalidInput(
-                "分片合并和二进制直传必须提供 file_name".into(),
-            ));
-        }
         self.client
             .request_json(Method::POST, &target.upload_path("files"), body)
             .await
@@ -77,7 +69,7 @@ impl<'a> MessageApi<'a> {
     /// 按官方分片流程上传富媒体并返回 `file_info`。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn upload_media(
         &self,
         target: MediaTarget<'_>,
@@ -107,7 +99,7 @@ impl<'a> MessageApi<'a> {
     /// 上传 URL 指定的富媒体。HTTP(S) 由平台拉取，`file://` 由 SDK 读取后分片上传。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn upload_media_url(
         &self,
         target: MediaTarget<'_>,
@@ -115,17 +107,11 @@ impl<'a> MessageApi<'a> {
         url: &str,
         srv_send_msg: bool,
     ) -> Result<Media> {
-        validate_file_type(file_type)?;
         if file_url_path(url).is_some() {
             let data = decode_or_read_media(url).await?;
             return self
                 .upload_media_bytes(target, file_type, data.into(), srv_send_msg)
                 .await;
-        }
-        if !is_http_url(url) {
-            return Err(SdkError::InvalidInput(
-                "富媒体 URL 必须以 http://、https:// 或 file:// 开头".into(),
-            ));
         }
         let body = UploadByUrl {
             file_type,
@@ -140,7 +126,7 @@ impl<'a> MessageApi<'a> {
     /// 按官方请求体上传富媒体，支持 URL 直传和分片合并字段。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn upload_media_request(
         &self,
         target: MediaTarget<'_>,
@@ -154,7 +140,7 @@ impl<'a> MessageApi<'a> {
     /// 上传富媒体并立即发送，适用于图片、视频、语音和文件。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_media(
         &self,
         target: MediaTarget<'_>,
@@ -162,11 +148,9 @@ impl<'a> MessageApi<'a> {
         data: &[u8],
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        let request = Self::build_media_message(message, "send_media", "上传数据")?;
-        self.send_with_media(
+        self.send_uploaded_message(
             target,
-            RequestBody::from(request.as_ref()),
-            false,
+            message,
             self.upload_media(target, file_type, data, false),
         )
         .await
@@ -183,11 +167,9 @@ impl<'a> MessageApi<'a> {
         data: Bytes,
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        let request = Self::build_media_message(message, "send_media", "上传数据")?;
-        self.send_with_media(
+        self.send_uploaded_message(
             target,
-            RequestBody::from(request.as_ref()),
-            false,
+            message,
             self.upload_media_bytes(target, file_type, data, false),
         )
         .await
@@ -196,7 +178,7 @@ impl<'a> MessageApi<'a> {
     /// 上传 HTTP(S) 或 `file://` URL 指定的富媒体并立即发送。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_media_url(
         &self,
         target: MediaTarget<'_>,
@@ -204,36 +186,36 @@ impl<'a> MessageApi<'a> {
         url: &str,
         message: impl Into<Sendable>,
     ) -> Result<Message> {
-        let request = Self::build_media_message(message, "send_media_url", "上传地址")?;
-        self.send_with_media(
+        self.send_uploaded_message(
             target,
-            RequestBody::from(request.as_ref()),
-            false,
+            message,
             self.upload_media_url(target, file_type, url, false),
         )
         .await
     }
 
-    fn build_media_message<'m>(
-        message: impl Into<Sendable> + 'm,
-        operation: &str,
-        source: &str,
-    ) -> Result<Cow<'m, MessageRequest>> {
+    async fn send_uploaded_message(
+        &self,
+        target: MediaTarget<'_>,
+        message: impl Into<Sendable>,
+        upload: impl Future<Output = Result<Media>>,
+    ) -> Result<Message> {
+        // 显式上传的文件优先于消息段中已有的媒体。
         match Sendable::build(message)? {
-            BuiltMessage::Raw(_) => Err(SdkError::InvalidInput(format!(
-                "raw 不支持 {operation}，请直接发送原生请求体"
-            ))),
-            BuiltMessage::Structured {
-                request,
-                pending_media,
-                ..
-            } => {
-                if pending_media.is_some() || request.media.is_some() {
-                    return Err(SdkError::InvalidInput(format!(
-                        "{operation} 已经接收{source}，不要再传入图片、视频、音频或富媒体消息段"
-                    )));
-                }
-                Ok(request)
+            BuiltMessage::Raw(mut body) => {
+                let media = upload.await?;
+                body.entry("msg_type").or_insert(7.into());
+                body.insert(
+                    "media".into(),
+                    serde_json::json!({"file_info": media.file_info}),
+                );
+                self.client
+                    .request_json(Method::POST, &target.message_target().path(), &body)
+                    .await
+            }
+            BuiltMessage::Structured { request, .. } => {
+                self.send_with_media(target, RequestBody::from(request.as_ref()), upload)
+                    .await
             }
         }
     }
@@ -242,20 +224,10 @@ impl<'a> MessageApi<'a> {
         &self,
         target: MediaTarget<'_>,
         mut body: RequestBody<'_>,
-        channel_only_content: bool,
         upload: impl Future<Output = Result<Media>>,
     ) -> Result<Message> {
-        let target = match target {
-            MediaTarget::C2c(id) => MessageTarget::C2c(id),
-            MediaTarget::Group(id) => MessageTarget::Group(id),
-        };
-        body.msg_type = Some(7);
-        normalize_request(
-            target,
-            channel_only_content,
-            Attachment::PendingMedia,
-            &mut body,
-        )?;
+        let target = target.message_target();
+        body.msg_type.get_or_insert(7);
         let media = upload.await?;
         self.send_request(
             target,

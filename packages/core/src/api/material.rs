@@ -10,7 +10,7 @@ use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-/// 申请图片素材上传的参数。扩展名必须与 MIME 类型一致。
+/// 申请图片素材上传的参数。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageUploadRequest {
     pub file_name: String,
@@ -24,11 +24,10 @@ impl ImageUploadRequest {
     /// 从文件字节计算平台需要的校验值。
     ///
     /// # 错误
-    /// 文件为空、超过 10 MiB、扩展名或 MIME 类型不受支持时返回 `SdkError::InvalidInput`。
+    /// 文件大小无法用 u64 表示时返回 `SdkError::InvalidInput`。
     pub fn from_bytes(file_name: &str, content_type: &str, data: &[u8]) -> Result<Self> {
         let file_size = u64::try_from(data.len())
             .map_err(|_| SdkError::InvalidInput("图片大小超出范围".into()))?;
-        Self::validate_file(file_name, content_type, file_size)?;
         let request = Self {
             file_name: file_name.into(),
             file_size,
@@ -37,37 +36,6 @@ impl ImageUploadRequest {
             sha1: hex::encode(sha1::Sha1::digest(data)),
         };
         Ok(request)
-    }
-
-    fn validate_file(file_name: &str, content_type: &str, file_size: u64) -> Result<()> {
-        let extension = file_name
-            .rsplit_once('.')
-            .map(|(_, ext)| ext.to_ascii_lowercase());
-        let valid_format = matches!(
-            (content_type, extension.as_deref()),
-            ("image/png", Some("png"))
-                | ("image/jpeg", Some("jpg" | "jpeg"))
-                | ("image/gif", Some("gif"))
-                | ("image/webp", Some("webp"))
-        );
-        if !valid_format || file_size == 0 || file_size > 10 * 1024 * 1024 {
-            return Err(SdkError::InvalidInput("素材必须为非空且不超过 10 MiB 的 png/jpeg/gif/webp 图片，扩展名与 Content-Type 必须一致".into()));
-        }
-        Ok(())
-    }
-
-    fn validate(&self) -> Result<()> {
-        Self::validate_file(&self.file_name, &self.content_type, self.file_size)?;
-        if self.md5.len() != 32
-            || !self.md5.bytes().all(|b| b.is_ascii_hexdigit())
-            || self.sha1.len() != 40
-            || !self.sha1.bytes().all(|b| b.is_ascii_hexdigit())
-        {
-            return Err(SdkError::InvalidInput(
-                "素材 MD5/SHA1 必须为 32/40 位十六进制字符串".into(),
-            ));
-        }
-        Ok(())
     }
 }
 
@@ -128,9 +96,8 @@ impl MaterialApi<'_> {
     /// 申请图片上传任务。
     ///
     /// # 错误
-    /// 参数不合法、鉴权、限频、HTTP 请求或平台业务失败时返回 `SdkError`。
+    /// 鉴权、HTTP 请求或平台业务失败时返回 `SdkError`。
     pub async fn prepare(&self, request: &ImageUploadRequest) -> Result<ImageUploadPreparation> {
-        request.validate()?;
         self.client
             .request_json(Method::POST, "/v2/media-images/prepare", request)
             .await
@@ -139,7 +106,7 @@ impl MaterialApi<'_> {
     /// 完成上传，获取 `qqbot-media://` 引用。
     ///
     /// # 错误
-    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    /// 鉴权、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn complete(&self, request: &ImageUploadCompletion) -> Result<MaterialImage> {
         self.client
             .request_json(Method::POST, "/v2/media-images/complete", request)
@@ -149,7 +116,7 @@ impl MaterialApi<'_> {
     /// 查询有效素材；首页传 `None`，之后使用 `next_cursor` 翻页。
     ///
     /// # 错误
-    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    /// 鉴权、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn list(&self, cursor: Option<&str>) -> Result<MaterialImagePage> {
         let query = [("cursor", cursor)];
         self.client.get_json_query("/v2/media-images", &query).await
@@ -158,7 +125,7 @@ impl MaterialApi<'_> {
     /// 删除素材并释放配额，引用立即失效，已发送消息不受影响。
     ///
     /// # 错误
-    /// 鉴权、限频、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
+    /// 鉴权、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn delete(&self, image_id: &str) -> Result<()> {
         self.client
             .delete(&format!(
@@ -171,7 +138,7 @@ impl MaterialApi<'_> {
     /// 申请、直传并完成图片上传，返回可用于 Markdown 的素材引用。
     ///
     /// # 错误
-    /// 文件参数无效、PUT 未返回 ETag、鉴权、HTTP、限频或平台业务失败时返回 `SdkError`。
+    /// 文件参数无效、PUT 未返回 ETag、鉴权、HTTP或平台业务失败时返回 `SdkError`。
     pub async fn upload(
         &self,
         file_name: &str,

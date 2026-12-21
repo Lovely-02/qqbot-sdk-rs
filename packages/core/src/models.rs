@@ -304,19 +304,6 @@ impl SuggestPrompt {
     pub fn new(text: impl Into<String>) -> Self {
         Self { text: text.into() }
     }
-
-    pub(crate) fn validate(prompts: &[Self]) -> crate::Result<()> {
-        if !(1..=3).contains(&prompts.len())
-            || prompts
-                .iter()
-                .any(|prompt| prompt.text.trim().is_empty() || prompt.text.chars().count() > 20)
-        {
-            return Err(crate::SdkError::InvalidInput(
-                "suggest_prompt 需包含 1–3 条非空建议，每条最多 20 个字符".into(),
-            ));
-        }
-        Ok(())
-    }
 }
 
 /// 流式单聊请求；首片 index=0，后续携带上一片响应 id。
@@ -364,41 +351,6 @@ pub struct Keyboard {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<Value>,
-}
-
-impl Keyboard {
-    pub(crate) fn validate_content(content: &Value) -> crate::Result<()> {
-        let Some(rows) = content.get("rows").and_then(Value::as_array) else {
-            return Ok(());
-        };
-        if rows.len() > 5 {
-            return Err(crate::SdkError::InvalidInput(
-                "键盘最多支持 5 行按钮".into(),
-            ));
-        }
-        for row in rows {
-            let Some(buttons) = row.get("buttons").and_then(Value::as_array) else {
-                continue;
-            };
-            if buttons.len() > 5 {
-                return Err(crate::SdkError::InvalidInput(
-                    "键盘每行最多支持 5 个按钮".into(),
-                ));
-            }
-            for button in buttons {
-                if let Some(action) = button.get("action") {
-                    for key in ["click_limit", "at_bot_show_channel_list"] {
-                        if action.get(key).is_some() {
-                            return Err(crate::SdkError::InvalidInput(format!(
-                                "按钮 action.{key} 已弃用，请移除此字段"
-                            )));
-                        }
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
 }
 
 /// 统一消息请求结构，字段可按消息类型组合使用。
@@ -458,30 +410,6 @@ impl MessageCard {
             card_type: "tuwen".into(),
             content,
         }
-    }
-
-    pub(crate) fn validate(&self) -> crate::error::Result<()> {
-        let content = &self.content;
-        if self.card_type != "tuwen"
-            || !(1..=50).contains(&content.title.chars().count())
-            || !(1..=200).contains(&content.description.chars().count())
-        {
-            return Err(crate::error::SdkError::InvalidInput(
-                "图文卡片必须使用 tuwen，标题为 1–50 字符，描述为 1–200 字符".into(),
-            ));
-        }
-        for value in [&content.url, &content.pic_url] {
-            if value.chars().count() > 1024
-                || reqwest::Url::parse(value)
-                    .ok()
-                    .is_none_or(|url| url.scheme() != "https" || url.host_str().is_none())
-            {
-                return Err(crate::error::SdkError::InvalidInput(
-                    "图文卡片链接必须为有效 HTTPS URL，且不超过 1024 字符".into(),
-                ));
-            }
-        }
-        Ok(())
     }
 }
 

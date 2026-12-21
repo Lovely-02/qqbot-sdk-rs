@@ -72,8 +72,7 @@ pub struct GatewayClient {
     router: crate::events::EventRouter,
     config: GatewayConfig,
     state: Arc<Mutex<GatewayState>>,
-    coordinator: Option<Arc<super::shards::SessionStartCoordinator>>,
-    coordinated_url: Option<String>,
+    pub(super) shard_url: Option<String>,
     running: Arc<Mutex<()>>,
     session_invalidated: AtomicBool,
 }
@@ -190,7 +189,7 @@ impl GatewayClient {
     /// 创建网关客户端。
     ///
     /// # 错误
-    /// Bot 模式不是 WebSocket、Intents 超出公私域订阅限制或 `shard` 参数非法时返回 `SdkError::InvalidInput`。
+    /// Bot 模式不是 WebSocket 时返回 `SdkError::InvalidInput`。
     pub fn new(
         client: Arc<QQBotClient>,
         router: crate::events::EventRouter,
@@ -201,49 +200,15 @@ impl GatewayClient {
                 "当前 Bot 模式不是 WebSocket，不能创建 GatewayClient".into(),
             ));
         }
-        match client.guild_mode() {
-            Some(crate::intents::GuildMode::Public)
-                if config.intents.contains(Intents::GUILD_MESSAGES)
-                    || config.intents.contains(Intents::FORUMS_EVENT) =>
-            {
-                return Err(SdkError::InvalidInput(
-                    "公域 Bot 不能订阅 GUILD_MESSAGES 或 FORUMS_EVENT".into(),
-                ));
-            }
-            Some(crate::intents::GuildMode::Private)
-                if config.intents.contains(Intents::PUBLIC_GUILD_MESSAGES) =>
-            {
-                return Err(SdkError::InvalidInput(
-                    "私域 Bot 请使用 GUILD_MESSAGES 订阅频道消息".into(),
-                ));
-            }
-            Some(crate::intents::GuildMode::Public | crate::intents::GuildMode::Private) | None => {
-            }
-        }
-        if config.shard.1 == 0 || config.shard.0 >= config.shard.1 {
-            return Err(SdkError::InvalidInput(
-                "shard 必须满足 shard_id < shard_count，且 shard_count 不能为 0".into(),
-            ));
-        }
         Ok(Self {
             client,
             router,
             config,
             state: Arc::new(Mutex::new(GatewayState::default())),
-            coordinator: None,
-            coordinated_url: None,
+            shard_url: None,
             running: Arc::default(),
             session_invalidated: AtomicBool::new(false),
         })
-    }
-
-    pub(super) fn coordinate_starts(
-        &mut self,
-        coordinator: Arc<super::shards::SessionStartCoordinator>,
-        url: String,
-    ) {
-        self.coordinator = Some(coordinator);
-        self.coordinated_url = Some(url);
     }
 
     /// 连接网关并运行事件循环，支持重连。
@@ -382,7 +347,7 @@ impl GatewayClient {
         event_tx: &mpsc::Sender<QueuedItem>,
         discovered_url: &tokio::sync::OnceCell<String>,
     ) -> std::result::Result<(), GatewayFailure> {
-        let url = match &self.coordinated_url {
+        let url = match &self.shard_url {
             Some(url) => url.as_str(),
             None => discovered_url
                 .get_or_try_init(|| self.client.gateway_url())
@@ -393,15 +358,7 @@ impl GatewayClient {
         let span_id = crate::client::next_span_id();
         let span = info_span!("gateway_connection", url = %url, trace_id, span_id);
         async move {
-            // 配额和启动桶在连接前预约，避免远端连接在漫长的配额等待中失效。
             let resume_session = self.state.lock().await.resume_session();
-            let needs_identify = resume_session.is_none();
-            let mut start_permit = if needs_identify {
-                match &self.coordinator {
-                    Some(coordinator) => Some(coordinator.acquire(self.config.shard.0).await?),
-                    None => None,
-                }
-            } else { None };
             info!("正在连接 WebSocket 网关");
             let request_timeout = self.client.request_timeout();
             let (mut socket, _) = timeout(request_timeout, connect_async(url))
@@ -488,11 +445,7 @@ impl GatewayClient {
                                         }
                                     })
                                 };
-                                if let Some(permit) = start_permit.as_mut() {
-                                    permit.commit()?;
-                                }
                                 send_json_frame(&mut socket, auth_payload).await?;
-                                drop(start_permit.take());
                                 phase = ConnectionPhase::await_authentication(
                                     request_timeout,
                                     heartbeat_interval,

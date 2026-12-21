@@ -114,7 +114,6 @@ impl QQBotClient {
             let mut refreshed = false;
             let mut retries = 0;
             loop {
-                self.state.endpoint_limits.acquire(&method, path).await?;
                 let authorization = self.auth().authorization().await?;
                 let request = self
                     .http()

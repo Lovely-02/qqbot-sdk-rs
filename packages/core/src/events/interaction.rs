@@ -76,7 +76,7 @@ impl Event for InteractionCreate {
 }
 
 impl InteractionCreate {
-    /// 回复需要被动消息的群聊或单聊互动事件。
+    /// 按互动事件的会话标识发送回复。
     ///
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
@@ -85,10 +85,7 @@ impl InteractionCreate {
             .context
             .as_ref()
             .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
-        let event_id = context
-            .event_id
-            .as_deref()
-            .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 event_id".into()))?;
+        let event_id = context.event_id.as_deref();
         match self.scene.as_deref() {
             Some("c2c") => {
                 let openid = self
@@ -99,7 +96,7 @@ impl InteractionCreate {
                     .client()
                     .api()
                     .messages()
-                    .reply_c2c(openid, message, None, Some(event_id))
+                    .reply_c2c(openid, message, None, event_id)
                     .await
             }
             Some("group") => {
@@ -111,12 +108,21 @@ impl InteractionCreate {
                     .client()
                     .api()
                     .messages()
-                    .reply_group(openid, message, None, Some(event_id))
+                    .reply_group(openid, message, None, event_id)
                     .await
             }
-            _ => Err(SdkError::InvalidInput(
-                "频道互动请使用 interactions().respond()，不能发送被动消息".into(),
-            )),
+            _ => {
+                let channel = self
+                    .channel_id
+                    .as_deref()
+                    .ok_or_else(|| SdkError::InvalidInput("互动事件缺少会话标识".into()))?;
+                context
+                    .client()
+                    .api()
+                    .messages()
+                    .reply_channel(channel, message, None, event_id)
+                    .await
+            }
         }
     }
 

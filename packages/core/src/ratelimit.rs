@@ -7,13 +7,13 @@ use std::{
 use tokio::{sync::Mutex, time::Instant};
 
 #[derive(Debug, Clone)]
-pub(crate) struct Window {
+struct Window {
     started: Instant,
     count: u32,
 }
 
 impl Window {
-    pub(crate) fn new(now: Instant) -> Self {
+    fn new(now: Instant) -> Self {
         Self {
             started: now,
             count: 0,
@@ -24,19 +24,19 @@ impl Window {
         now.duration_since(self.started) >= period
     }
 
-    pub(crate) fn has_capacity(&mut self, now: Instant, limit: u32, period: Duration) -> bool {
+    fn has_capacity(&mut self, now: Instant, limit: u32, period: Duration) -> bool {
         if self.expired(now, period) {
             *self = Self::new(now);
         }
         self.count < limit
     }
 
-    pub(crate) fn consume(&mut self) {
+    fn consume(&mut self) {
         self.count += 1;
     }
 }
 
-pub(crate) fn limit_error(key: &str, limit: u32, period: Duration) -> SdkError {
+fn limit_error(key: &str, limit: u32, period: Duration) -> SdkError {
     SdkError::RateLimited(format!("{key}: {limit}/{period:?}"))
 }
 
@@ -46,7 +46,7 @@ struct State {
     last_cleanup: Option<Instant>,
 }
 
-/// 按键共享配额的本地固定窗口限频器。
+/// 独立的固定窗口限频工具，仅在调用方主动使用时生效。
 #[derive(Debug, Clone)]
 pub struct RateLimiter {
     windows: Arc<Mutex<State>>,

@@ -1,9 +1,6 @@
 import { classifyError, invalidInput } from './errors';
 import { Buffer } from 'node:buffer';
 
-// Match the core SDK's image size limit before allocating or downloading the payload.
-const maxMaterialBytes = 10 * 1024 * 1024;
-
 export type UploadSource = Buffer | string | URL;
 
 export function parseMediaSource(source: UploadSource): Buffer | string {
@@ -17,9 +14,8 @@ export function parseMediaSource(source: UploadSource): Buffer | string {
   return parsed instanceof URL ? parsed.href : parsed;
 }
 
-function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | URL {
+function parseUploadSource(source: UploadSource): Buffer | URL {
   if (Buffer.isBuffer(source)) {
-    checkSize(source.length, maxBytes);
     // Snapshot the bytes before an asynchronous consumer can observe mutations.
     return Buffer.from(source);
   }
@@ -34,40 +30,29 @@ function parseUploadSource(source: UploadSource, maxBytes?: number): Buffer | UR
     throw invalidInput(new TypeError('Upload source must be a Buffer, Base64 string or HTTP(S) URL'));
   }
 
-  return decodeBase64(source, maxBytes);
+  return decodeBase64(source);
 }
 
 export async function readMaterialSource(source: UploadSource): Promise<Buffer> {
-  const parsed = parseUploadSource(source, maxMaterialBytes);
+  const parsed = parseUploadSource(source);
   return parsed instanceof URL ? downloadMaterial(parsed) : parsed;
 }
 
 // The native methods take their own snapshot synchronously.
-export function nativeUploadBuffer(source: UploadSource, material = false): Buffer | undefined {
+export function nativeUploadBuffer(source: UploadSource): Buffer | undefined {
   if (Buffer.isBuffer(source)) {
-    if (material) checkSize(source.length, maxMaterialBytes);
     return source;
   }
 }
 
-function decodeBase64(source: string, maxBytes?: number): Buffer {
+function decodeBase64(source: string): Buffer {
   const base64 = source.trim().replace(/^data:[\w.+-]+\/[\w.+-]+;base64,/i, '').replace(/[\t\n\r ]/g, '');
-  if (maxBytes !== undefined && base64.length > Math.ceil(maxBytes / 3) * 4) {
-    throw invalidInput(new RangeError(`Decoded upload exceeds ${maxBytes} bytes`));
-  }
   const bytes = Buffer.from(base64, 'base64');
   const encoded = bytes.toString('base64');
-  if (!bytes.length || (base64 !== encoded && base64 !== encoded.replace(/=+$/, ''))) {
+  if (base64 !== encoded && base64 !== encoded.replace(/=+$/, '')) {
     throw invalidInput(new TypeError('Invalid Base64 upload data'));
   }
-  checkSize(bytes.length, maxBytes);
   return bytes;
-}
-
-function checkSize(size: number, maxBytes?: number): void {
-  if (maxBytes !== undefined && size > maxBytes) {
-    throw invalidInput(new RangeError(`Upload data must not exceed ${maxBytes} bytes`));
-  }
 }
 
 async function downloadMaterial(url: URL): Promise<Buffer> {
@@ -77,22 +62,5 @@ async function downloadMaterial(url: URL): Promise<Buffer> {
     throw classifyError(new Error(`Material download failed (HTTP ${response.status})`), "http");
   }
 
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      checkSize(size, maxMaterialBytes);
-      chunks.push(value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(() => {});
-    throw error;
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks, size);
+  return Buffer.from(await response.arrayBuffer());
 }

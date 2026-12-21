@@ -30,7 +30,7 @@ class MessageTests(IsolatedAsyncioTestCase):
         self.assertNotIn("GROUP_MSG_RECEIVE", EVENT_TOPICS)
         self.assertNotIn("GROUP_MSG_REJECT", EVENT_TOPICS)
 
-    async def test_suggestions_and_scope_reply(self):
+    async def test_message_requests(self):
         calls = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -52,12 +52,11 @@ class MessageTests(IsolatedAsyncioTestCase):
             thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
             thread.start()
             try:
-                bot = Bot("test", "test", bot_qps=20, api_base_url=f"http://127.0.0.1:{server.server_port}")
+                bot = Bot("test", "test", api_base_url=f"http://127.0.0.1:{server.server_port}")
                 prompts = [{"text": "继续"}]
                 await bot.api.messages.send_c2c("u", [segment.markdown("正文"), segment.suggest_prompt("继续")])
-                for invalid in ([], [{"text": " "}], [{"text": "字" * 21}], prompts * 4):
-                    with self.assertRaises(ValueError):
-                        await bot.api.users.send_stream("u", {"input_state": 20, "suggest_prompt": invalid})
+                custom = {"input_state": 99, "suggest_prompt": [{"text": "字" * 21}] * 4}
+                await bot.api.users.send_stream("u", custom)
                 await bot.api.users.send_stream("u", {"input_state": 20, "suggest_prompt": prompts})
                 bot.on("notice.group.bot.scope", lambda event: event.reply("收到"))
                 await bot.dispatch({
@@ -66,12 +65,19 @@ class MessageTests(IsolatedAsyncioTestCase):
                 })
                 await bot.user("u").send("主动")
                 await bot.user("u").send("被动", msg_id="m")
+                kv = [{"key": "#DESC#", "value": "活动通知"}]
+                ark = {"template_id": 23, "kv": kv}
+                await bot.user("u").send(segment.ark(23, kv))
+                await bot.group("g").send(segment.ark(23, kv), msg_id="group-msg")
                 self.assertEqual(calls, [
                     ("/v2/users/u/messages", {"msg_type": 2, "markdown": {"content": "正文"}, "suggest_prompt": prompts}),
+                    ("/v2/users/u/stream_messages", custom),
                     ("/v2/users/u/stream_messages", {"input_state": 20, "suggest_prompt": prompts}),
                     ("/v2/groups/g/messages", {"msg_type": 0, "content": "收到", "event_id": "outer"}),
                     ("/v2/users/u/messages", {"msg_type": 0, "content": "主动"}),
                     ("/v2/users/u/messages", {"msg_type": 0, "content": "被动", "msg_id": "m", "msg_seq": 1}),
+                    ("/v2/users/u/messages", {"msg_type": 3, "ark": ark}),
+                    ("/v2/groups/g/messages", {"msg_type": 3, "ark": ark, "msg_id": "group-msg", "msg_seq": 1}),
                 ])
             finally:
                 server.shutdown()

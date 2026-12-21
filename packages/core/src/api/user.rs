@@ -12,7 +12,7 @@ impl<'a> UserApi<'a> {
     /// 获取单聊用户基本信息，包括昵称、头像及主动推送开关。
     ///
     /// # 错误
-    /// 请求、鉴权、限频或响应解析失败时返回 `SdkError`；无好友关系时平台返回 40184001。
+    /// 请求、鉴权或响应解析失败时返回 `SdkError`；无好友关系时平台返回 40184001。
     pub async fn get(&self, user_openid: &str) -> Result<User> {
         self.client
             .get_json(&format!("/v2/users/{}/info", segment(user_openid)))
@@ -22,35 +22,12 @@ impl<'a> UserApi<'a> {
     /// 使用类型化请求发送单聊流式消息；原始字段入口为 `send_stream_message`。
     ///
     /// # 错误
-    /// 字段组合无效时返回 `InvalidInput`，其他请求错误返回对应 `SdkError`。
+    /// 鉴权、HTTP 请求、响应解析或平台业务失败时返回 `SdkError`。
     pub async fn send_stream(
         &self,
         user_openid: &str,
         body: &crate::models::StreamMessageRequest,
     ) -> Result<crate::models::StreamMessageResponse> {
-        if body.msg_id.is_some() && body.event_id.is_some()
-            || body
-                .input_mode
-                .as_deref()
-                .is_some_and(|mode| !matches!(mode, "append" | "replace"))
-            || body
-                .input_state
-                .is_some_and(|state| !matches!(state, 1 | 10 | 11 | 20))
-            || body
-                .content_type
-                .as_deref()
-                .is_some_and(|kind| !matches!(kind, "text" | "markdown"))
-        {
-            return Err(crate::error::SdkError::InvalidInput("流式消息需使用 append/replace、状态 1/10/11/20、text/markdown；msg_id 与 event_id 二选一".into()));
-        }
-        if let Some(prompts) = &body.suggest_prompt {
-            if body.input_state != Some(20) {
-                return Err(crate::SdkError::InvalidInput(
-                    "流式消息仅在 input_state 为 20 时可携带 suggest_prompt".into(),
-                ));
-            }
-            crate::SuggestPrompt::validate(prompts)?;
-        }
         self.client
             .post_message(
                 &format!("/v2/users/{}/stream_messages", segment(user_openid)),
@@ -64,14 +41,14 @@ impl<'a> UserApi<'a> {
     /// 获取机器人自身信息。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn me(&self) -> Result<User> {
         self.client.api().bot().me().await
     }
     /// 获取机器人加入的频道列表。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn guilds(
         &self,
         before: Option<&str>,
@@ -83,7 +60,7 @@ impl<'a> UserApi<'a> {
     /// 用户富媒体上传。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn upload_file(&self, user_openid: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -96,7 +73,7 @@ impl<'a> UserApi<'a> {
     /// 用户分片上传准备。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn upload_prepare(&self, user_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -109,7 +86,7 @@ impl<'a> UserApi<'a> {
     /// 用户分片上传完成。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn upload_part_finish(&self, user_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -122,7 +99,7 @@ impl<'a> UserApi<'a> {
     /// 向用户发送流式消息片段。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn send_stream_message(&self, user_openid: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(

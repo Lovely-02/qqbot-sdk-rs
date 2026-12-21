@@ -16,15 +16,6 @@ use tokio::time::{Instant, sleep, timeout_at};
 
 const MD5_PREFIX_BYTES: usize = 10_002_432;
 
-pub(super) fn validate_file_type(file_type: u8) -> Result<()> {
-    if !(1..=4).contains(&file_type) {
-        return Err(SdkError::InvalidInput(
-            "file_type 必须为 1、2、3 或 4".into(),
-        ));
-    }
-    Ok(())
-}
-
 impl MessageApi<'_> {
     pub(super) async fn upload_parts(
         &self,
@@ -33,11 +24,7 @@ impl MessageApi<'_> {
         source: UploadData<'_>,
         srv_send_msg: bool,
     ) -> Result<Media> {
-        validate_file_type(file_type)?;
         let data = source.as_slice();
-        if data.is_empty() {
-            return Err(SdkError::InvalidInput("上传文件不能为空".into()));
-        }
         let file_name = format!("upload.{}", media_extension(file_type));
         let (prefix, rest) = data.split_at(data.len().min(MD5_PREFIX_BYTES));
         let mut md5 = Md5::new_with_prefix(prefix);
@@ -53,11 +40,9 @@ impl MessageApi<'_> {
             sha1: hex::encode(sha1::Sha1::digest(data)),
             md5_10m: md5_10m.as_deref().unwrap_or(&md5),
         };
-        let prepare: UploadPrepareResponse = UploadPolicy::from_config(None)?
-            .run_locally_limited(|| {
-                self.client
-                    .request_json(Method::POST, &prepare_path, &prepare_body)
-            })
+        let prepare: UploadPrepareResponse = self
+            .client
+            .request_json(Method::POST, &prepare_path, &prepare_body)
             .await?;
         let ranges = part_ranges(prepare.parts, data.len())?;
         let policy = UploadPolicy::from_config(prepare.upload_config.as_ref())?;
@@ -83,9 +68,7 @@ impl MessageApi<'_> {
             srv_send_msg: Some(srv_send_msg),
             ..Default::default()
         };
-        policy
-            .run_locally_limited(|| self.client.request_json(Method::POST, &path, &body))
-            .await
+        self.client.request_json(Method::POST, &path, &body).await
     }
 }
 
@@ -121,11 +104,8 @@ impl PartUploader<'_> {
             },
         };
         drop(bytes);
-        self.policy
-            .run_locally_limited(|| {
-                self.client
-                    .request_json_discard(Method::POST, &self.finish_path, &body)
-            })
+        self.client
+            .request_json_discard(Method::POST, &self.finish_path, &body)
             .await
     }
 }
@@ -157,43 +137,17 @@ struct UploadPolicy {
 impl UploadPolicy {
     fn from_config(config: Option<&UploadConfig>) -> Result<Self> {
         let concurrency = config.and_then(|config| config.concurrency).unwrap_or(1);
-        if concurrency == 0 {
-            return Err(SdkError::InvalidInput("上传并发数不能为 0".into()));
-        }
         Ok(Self {
-            // 限制在途文件副本，避免异常配置导致瞬时内存耗尽。
-            concurrency: usize::try_from(concurrency.min(64))
+            concurrency: usize::try_from(concurrency.max(1))
                 .map_err(|_| SdkError::InvalidInput("上传并发数超出范围".into()))?,
             timeout: Duration::from_secs(u64::from(
-                config.and_then(|c| c.retry_timeout).unwrap_or(300),
+                config.and_then(|c| c.retry_timeout).unwrap_or_default(),
             )),
             delay: Duration::from_secs(u64::from(config.and_then(|c| c.retry_delay).unwrap_or(1))),
         })
     }
 
-    async fn run<F, Fut, T>(&self, operation: F) -> Result<T>
-    where
-        F: FnMut() -> Fut,
-        Fut: Future<Output = Result<T>>,
-    {
-        self.run_with_retry(operation, Self::retryable).await
-    }
-
-    /// OpenAPI 业务错误由客户端统一处理，上传调度只重试本地限频。
-    async fn run_locally_limited<F, Fut, T>(&self, operation: F) -> Result<T>
-    where
-        F: FnMut() -> Fut,
-        Fut: Future<Output = Result<T>>,
-    {
-        self.run_with_retry(operation, |error| matches!(error, SdkError::RateLimited(_)))
-            .await
-    }
-
-    async fn run_with_retry<F, Fut, T>(
-        &self,
-        mut operation: F,
-        retryable: fn(&SdkError) -> bool,
-    ) -> Result<T>
+    async fn run<F, Fut, T>(&self, mut operation: F) -> Result<T>
     where
         F: FnMut() -> Fut,
         Fut: Future<Output = Result<T>>,
@@ -212,7 +166,7 @@ impl UploadPolicy {
                 Ok(Err(error)) => error,
                 Err(_) => return Err(SdkError::Timeout("富媒体上传调度".into())),
             };
-            if !retryable(&error) || Instant::now() + self.delay >= deadline {
+            if !Self::retryable(&error) || Instant::now() + self.delay >= deadline {
                 return Err(error);
             }
             sleep(self.delay).await;
@@ -230,8 +184,7 @@ impl UploadPolicy {
                         .status()
                         .is_some_and(|s| s.is_server_error() || s.as_u16() == 429)
             }
-            SdkError::Api { .. } => false,
-            SdkError::RateLimited(_) => true,
+            SdkError::Api { .. } | SdkError::RateLimited(_) => false,
             SdkError::Serialization(_)
             | SdkError::Auth(_)
             | SdkError::WebSocket(_)

@@ -15,7 +15,6 @@ pub mod binding_message;
 #[doc(hidden)]
 pub mod binding_webhook;
 pub mod client;
-mod endpoint_limits;
 pub mod entities;
 pub mod error;
 pub mod events;

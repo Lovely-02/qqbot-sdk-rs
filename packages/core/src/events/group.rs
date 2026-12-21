@@ -326,7 +326,7 @@ impl GroupBotRecvScopeChange {
     /// 使用接收范围变更事件的外层 ID 被动回复群聊。
     ///
     /// # 错误
-    /// 缺少客户端、群 ID 或事件 ID 时返回参数错误，发送失败时返回对应的请求错误。
+    /// 缺少客户端或群 ID 时返回参数错误，发送失败时返回对应的请求错误。
     pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
         let context = self
             .context
@@ -335,18 +335,12 @@ impl GroupBotRecvScopeChange {
         let group = self
             .group_openid
             .as_deref()
-            .filter(|id| !id.is_empty())
             .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-        let event_id = context
-            .event_id
-            .as_deref()
-            .filter(|id| !id.is_empty())
-            .ok_or_else(|| SdkError::InvalidInput("群事件缺少 event_id".into()))?;
         context
             .client()
             .api()
             .messages()
-            .reply_group(group, message, None, Some(event_id))
+            .reply_group(group, message, None, context.event_id.as_deref())
             .await
     }
 }

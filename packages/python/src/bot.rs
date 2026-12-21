@@ -69,7 +69,7 @@ impl PythonBot {
 
     #[new]
     #[pyo3(signature = (app_id, app_secret, *, mode="public", intents=None, api_base_url=None,
-        gateway_url=None, request_timeout_ms=None, bot_qps=None, reconnect_delay_ms=None, auto_reconnect=None, sharded=None, shard_count=None, shard=None, dispatch_error_policy="stop"))]
+        gateway_url=None, request_timeout_ms=None, reconnect_delay_ms=None, auto_reconnect=None, sharded=None, shard_count=None, shard=None, dispatch_error_policy="stop"))]
     #[expect(
         clippy::too_many_arguments,
         reason = "Python exposes optional settings as keyword arguments"
@@ -82,7 +82,6 @@ impl PythonBot {
         api_base_url: Option<String>,
         gateway_url: Option<String>,
         request_timeout_ms: Option<u32>,
-        bot_qps: Option<u32>,
         reconnect_delay_ms: Option<u32>,
         auto_reconnect: Option<bool>,
         sharded: Option<bool>,
@@ -111,9 +110,6 @@ impl PythonBot {
         config.gateway_url = gateway_url;
         if let Some(timeout) = request_timeout_ms {
             config.request_timeout = Duration::from_millis(u64::from(timeout));
-        }
-        if let Some(qps) = bot_qps {
-            config.bot_qps = qps;
         }
         let webhook = mode
             .is_webhook()
@@ -252,9 +248,6 @@ impl PythonBot {
     }
 
     fn user(&self, py: Python<'_>, user_openid: String) -> PyResult<Py<PythonUser>> {
-        if user_openid.trim().is_empty() {
-            return Err(invalid_input("user_openid must not be empty"));
-        }
         Py::new(
             py,
             PyClassInitializer::from(self.target(user_openid, TargetKind::User))

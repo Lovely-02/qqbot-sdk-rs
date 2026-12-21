@@ -74,7 +74,6 @@ export interface BotOptions {
   apiBaseUrl?: string;
   gatewayUrl?: string;
   requestTimeoutMs?: number;
-  botQps?: number;
   reconnectDelayMs?: number;
   autoReconnect?: boolean;
   sharded?: boolean;
@@ -292,7 +291,7 @@ export class Bot {
     this.api = createApi(
       (operation, args) => this.#native.apiCall(operation, args),
       async (fileName, contentType, source) => {
-        const data = nativeUploadBuffer(source, true) ?? await readMaterialSource(source);
+        const data = nativeUploadBuffer(source) ?? await readMaterialSource(source);
         return this.#native.uploadMaterial(fileName, contentType, data);
       },
       {

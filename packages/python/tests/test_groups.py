@@ -52,7 +52,7 @@ class GroupApiTests(IsolatedAsyncioTestCase):
             thread = Thread(target=server.serve_forever, args=(0.01,), daemon=True)
             thread.start()
             try:
-                bot = Bot("test", "test", bot_qps=20, api_base_url=f"http://127.0.0.1:{server.server_port}")
+                bot = Bot("test", "test", api_base_url=f"http://127.0.0.1:{server.server_port}")
                 group = bot.group("g")
                 profile = await bot.user("user-id").info()
                 self.assertEqual(profile["avatar"], "https://example.org/photo")
@@ -63,12 +63,12 @@ class GroupApiTests(IsolatedAsyncioTestCase):
                 self.assertEqual(first["announces"][0]["type"], "instruction")
                 last = await bot.api.groups.announcements_page("g", first["next_cursor"], limit=5)
                 self.assertEqual(last, {"announces": [], "next_cursor": ""})
-                with self.assertRaises(ValueError):
-                    await group.announcement.list(limit=51)
+                await group.announcement.list(limit=51)
                 self.assertEqual(requests, [
                     "/v2/groups/g/bot_state",
                     "/v2/groups/g/announces?cursor=",
                     "/v2/groups/g/announces?cursor=a%2Bb&limit=5",
+                    "/v2/groups/g/announces?cursor=&limit=51",
                 ])
                 for message_id, code in [("other", 40064009), ("self", 40064010)]:
                     with self.assertRaises(ApiError) as error:

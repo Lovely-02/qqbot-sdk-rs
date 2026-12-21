@@ -16,7 +16,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道详情。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn get(&self, guild_id: &str) -> Result<Guild> {
         self.client
             .get_json(&format!("/guilds/{}", segment(guild_id)))
@@ -26,7 +26,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道下所有子频道。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn channels(&self, guild_id: &str) -> Result<Vec<Channel>> {
         self.client
             .get_json(&format!("/guilds/{}/channels", segment(guild_id)))
@@ -36,7 +36,7 @@ impl<'a> GuildApi<'a> {
     /// 创建子频道。请求字段按官方文档传入。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn create_channel(&self, guild_id: &str, body: &Value) -> Result<Channel> {
         self.client
             .request_json(
@@ -50,7 +50,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道 API 权限。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn api_permissions(&self, guild_id: &str) -> Result<Value> {
         self.client
             .get_json(&format!("/guilds/{}/api_permission", segment(guild_id)))
@@ -59,7 +59,7 @@ impl<'a> GuildApi<'a> {
     /// 申请频道 API 权限。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn request_api_permission(&self, guild_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -73,7 +73,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道角色列表。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn roles(&self, guild_id: &str) -> Result<Value> {
         self.client
             .get_json(&format!("/guilds/{}/roles", segment(guild_id)))
@@ -82,7 +82,7 @@ impl<'a> GuildApi<'a> {
     /// 创建频道角色。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn create_role(&self, guild_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -95,7 +95,7 @@ impl<'a> GuildApi<'a> {
     /// 更新频道角色。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn update_role(&self, guild_id: &str, role_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -108,7 +108,7 @@ impl<'a> GuildApi<'a> {
     /// 删除频道角色。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn delete_role(&self, guild_id: &str, role_id: &str) -> Result<()> {
         self.client
             .delete(&format!(
@@ -121,7 +121,7 @@ impl<'a> GuildApi<'a> {
     /// 给频道成员授予角色。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn add_member_role(
         &self,
         guild_id: &str,
@@ -145,7 +145,7 @@ impl<'a> GuildApi<'a> {
     /// 移除频道成员角色。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn remove_member_role(
         &self,
         guild_id: &str,
@@ -165,7 +165,7 @@ impl<'a> GuildApi<'a> {
     /// 移除频道成员角色并传入请求体。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn remove_member_role_with_body(
         &self,
         guild_id: &str,
@@ -189,7 +189,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道成员列表。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn members(&self, guild_id: &str) -> Result<Value> {
         self.client
             .get_json(&format!("/guilds/{}/members", segment(guild_id)))
@@ -199,14 +199,13 @@ impl<'a> GuildApi<'a> {
     /// 获取频道成员列表并传入官方分页参数。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn members_page(
         &self,
         guild_id: &str,
         after: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        super::validate_page_limit(limit, 400)?;
         let query = (("after", after), ("limit", limit));
         self.client
             .get_json_query(&format!("/guilds/{}/members", segment(guild_id)), &query)
@@ -215,7 +214,7 @@ impl<'a> GuildApi<'a> {
     /// 获取频道成员详情。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn member(&self, guild_id: &str, user_id: &str) -> Result<Value> {
         self.client
             .get_json(&format!(
@@ -228,7 +227,7 @@ impl<'a> GuildApi<'a> {
     /// 移除频道成员。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn remove_member(&self, guild_id: &str, user_id: &str) -> Result<()> {
         self.client
             .delete(&format!(
@@ -242,7 +241,7 @@ impl<'a> GuildApi<'a> {
     /// 移除频道成员并传入踢出选项。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn remove_member_with_options(
         &self,
         guild_id: &str,
@@ -260,7 +259,7 @@ impl<'a> GuildApi<'a> {
     /// 获取角色下的成员列表。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn role_members(&self, guild_id: &str, role_id: &str) -> Result<Value> {
         self.client
             .get_json(&format!(
@@ -274,7 +273,7 @@ impl<'a> GuildApi<'a> {
     /// 获取指定角色的成员列表。首页省略 start_index，后续原样传入上一页的 next 字符串。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn role_members_page(
         &self,
         guild_id: &str,
@@ -282,7 +281,6 @@ impl<'a> GuildApi<'a> {
         start_index: Option<&str>,
         limit: Option<u16>,
     ) -> Result<Value> {
-        super::validate_page_limit(limit, 400)?;
         let query = (("start_index", start_index), ("limit", limit));
         self.client
             .get_json_query(
@@ -298,7 +296,7 @@ impl<'a> GuildApi<'a> {
     /// 设置单个成员禁言。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn mute_member(&self, guild_id: &str, user_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -315,7 +313,7 @@ impl<'a> GuildApi<'a> {
     /// 设置频道全员禁言。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn mute_guild(&self, guild_id: &str, body: &Value) -> Result<Value> {
         self.client
             .request_json(
@@ -328,7 +326,7 @@ impl<'a> GuildApi<'a> {
     /// 设置频道多成员禁言。
     ///
     /// # 错误
-    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`；超出本地限频返回 `SdkError::RateLimited`。
+    /// 请求失败、鉴权失败、响应解析失败或 QQ 平台返回业务错误时返回 `SdkError`。
     pub async fn mute_members(&self, guild_id: &str, body: &Value) -> Result<Value> {
         self.mute_guild(guild_id, body).await
     }

@@ -16,11 +16,9 @@ use super::segment;
 mod media;
 mod request;
 mod upload;
-mod validation;
 
 pub use media::{UploadConfig, UploadPart, UploadPrepareResponse};
-use request::RequestBody;
-use validation::{Attachment, normalize_request, set_reply_ids};
+use request::{RequestBody, set_reply_ids};
 
 /// 单聊、群聊、子频道和富媒体消息 API。
 pub struct MessageApi<'a> {
@@ -31,7 +29,7 @@ impl<'a> MessageApi<'a> {
     /// 向单聊用户发送主动消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_c2c(
         &self,
         user_openid: &str,
@@ -52,7 +50,7 @@ impl<'a> MessageApi<'a> {
     /// 并使用发送者的 `user_openid`。此时有效期和回复次数按群消息规则计算。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn reply_c2c(
         &self,
         user_openid: &str,
@@ -60,7 +58,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.reply_to(
+        self.send_to(
             MessageTarget::C2c(user_openid),
             Sendable::build(message)?,
             msg_id,
@@ -72,7 +70,7 @@ impl<'a> MessageApi<'a> {
     /// 向群发送主动消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_group(
         &self,
         group_openid: &str,
@@ -90,7 +88,7 @@ impl<'a> MessageApi<'a> {
     /// 回复群事件，要求携带 `msg_id` 或 `event_id`。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn reply_group(
         &self,
         group_openid: &str,
@@ -98,7 +96,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.reply_to(
+        self.send_to(
             MessageTarget::Group(group_openid),
             Sendable::build(message)?,
             msg_id,
@@ -110,7 +108,7 @@ impl<'a> MessageApi<'a> {
     /// 向子频道发送消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_channel(
         &self,
         channel_id: &str,
@@ -128,7 +126,7 @@ impl<'a> MessageApi<'a> {
     /// 回复子频道事件，要求携带 `msg_id` 或 `event_id`。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn reply_channel(
         &self,
         channel_id: &str,
@@ -136,7 +134,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.reply_to(
+        self.send_to(
             MessageTarget::Channel(channel_id),
             Sendable::build(message)?,
             msg_id,
@@ -148,7 +146,7 @@ impl<'a> MessageApi<'a> {
     /// 向频道私信发送消息。`guild_id` 是频道私信会话标识。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn send_dm(&self, guild_id: &str, message: impl Into<Sendable>) -> Result<Message> {
         self.send_to(
             MessageTarget::Dm(guild_id),
@@ -162,7 +160,7 @@ impl<'a> MessageApi<'a> {
     /// 回复频道私信事件，要求携带 `msg_id` 或 `event_id`。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn reply_dm(
         &self,
         guild_id: &str,
@@ -170,7 +168,7 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        self.reply_to(
+        self.send_to(
             MessageTarget::Dm(guild_id),
             Sendable::build(message)?,
             msg_id,
@@ -184,13 +182,8 @@ impl<'a> MessageApi<'a> {
     /// 撤回子频道中的一条消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn delete_channel(&self, channel_id: &str, message_id: &str) -> Result<()> {
-        if self.client.guild_mode() == Some(crate::intents::GuildMode::Public) {
-            return Err(SdkError::InvalidInput(
-                "公域 Bot 不支持频道消息撤回，请使用私域 Bot".into(),
-            ));
-        }
         let path = format!(
             "/channels/{}/messages/{}",
             segment(channel_id),
@@ -202,7 +195,7 @@ impl<'a> MessageApi<'a> {
     /// 撤回单聊中的一条消息（若机器人权限和平台能力允许）。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn delete_c2c(&self, user_openid: &str, message_id: &str) -> Result<()> {
         let path = format!(
             "/v2/users/{}/messages/{}",
@@ -215,7 +208,7 @@ impl<'a> MessageApi<'a> {
     /// 撤回两分钟内的群消息。拥有撤回权限的机器人管理员还可撤回普通成员的消息。
     ///
     /// # 错误
-    /// 请求失败时返回 HTTP、鉴权、限频或平台业务错误。`SdkError::Api` 中的
+    /// 请求失败时返回 HTTP、鉴权或平台业务错误。`SdkError::Api` 中的
     /// `40064009` 表示其他成员已撤回，`40064010` 表示本机器人已撤回。
     pub async fn delete_group(&self, group_openid: &str, message_id: &str) -> Result<()> {
         let path = format!(
@@ -229,47 +222,14 @@ impl<'a> MessageApi<'a> {
     /// 撤回频道私信中的一条消息。
     ///
     /// # 错误
-    /// 消息段无效、请求字段组合不合法时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
+    /// 消息段无法转换为请求体时返回 `SdkError::InvalidInput`；发送或上传失败时返回 HTTP、鉴权、序列化或平台业务错误。
     pub async fn delete_dm(&self, guild_id: &str, message_id: &str, hide_tip: bool) -> Result<()> {
-        if self.client.guild_mode() == Some(crate::intents::GuildMode::Public) {
-            return Err(SdkError::InvalidInput(
-                "公域 Bot 不支持频道私信撤回，请使用私域 Bot".into(),
-            ));
-        }
         let path = format!(
             "/dms/{}/messages/{}",
             segment(guild_id),
             segment(message_id)
         );
         self.client.delete_message(&path, hide_tip).await
-    }
-
-    async fn reply_to(
-        &self,
-        target: MessageTarget<'_>,
-        built: BuiltMessage<'_>,
-        msg_id: Option<&str>,
-        event_id: Option<&str>,
-    ) -> Result<Message> {
-        // raw 自己提供 ID，其他请求优先使用回复方法指定的 ID。
-        let (message, event) = match &built {
-            BuiltMessage::Raw(body) => (
-                body.get("msg_id").and_then(serde_json::Value::as_str),
-                body.get("event_id").and_then(serde_json::Value::as_str),
-            ),
-            BuiltMessage::Structured { request, .. } if msg_id.is_none() && event_id.is_none() => {
-                (request.msg_id.as_deref(), request.event_id.as_deref())
-            }
-            _ => (msg_id, event_id),
-        };
-        if message.is_some() == event.is_some()
-            || message.or(event).is_none_or(|id| id.trim().is_empty())
-        {
-            return Err(SdkError::InvalidInput(
-                "被动回复必须提供一个非空 msg_id 或 event_id".into(),
-            ));
-        }
-        self.send_to(target, built, msg_id, event_id).await
     }
 
     async fn send_to(
@@ -279,15 +239,8 @@ impl<'a> MessageApi<'a> {
         msg_id: Option<&str>,
         event_id: Option<&str>,
     ) -> Result<Message> {
-        let (request, pending_media, channel_only_content) = match built {
+        let (request, pending_media) = match built {
             BuiltMessage::Raw(body) => {
-                // raw 不注入回复元数据，但同样拒绝明确弃用的字段。
-                validation::validate_supported_fields(
-                    target,
-                    body.get("markdown"),
-                    body.get("keyboard")
-                        .and_then(|keyboard| keyboard.get("content")),
-                )?;
                 return self
                     .client
                     .request_json(Method::POST, &target.path(), &body)
@@ -296,23 +249,16 @@ impl<'a> MessageApi<'a> {
             BuiltMessage::Structured {
                 request,
                 pending_media,
-                channel_only_content,
-            } => (request, pending_media, channel_only_content),
+            } => (request, pending_media),
         };
         let pending_media = match pending_media {
             Some(media)
-                if matches!(target, MessageTarget::Channel(_))
+                if target.media_target().is_none()
                     && media.file_type == 1
                     && !matches!(&media.source, MediaSource::Location(location) if is_http_url(location)) =>
             {
                 let mut request = request.into_owned();
                 set_reply_ids(&mut request.msg_id, &mut request.event_id, msg_id, event_id);
-                normalize_request(
-                    target,
-                    channel_only_content,
-                    Attachment::ChannelFile,
-                    &mut RequestBody::from(&request),
-                )?;
                 return self.send_channel_image_file(target, media, request).await;
             }
             pending_media => pending_media,
@@ -327,7 +273,6 @@ impl<'a> MessageApi<'a> {
                     .send_with_media(
                         upload_target,
                         body,
-                        channel_only_content,
                         self.upload_segment(upload_target, media),
                     )
                     .await;
@@ -342,13 +287,11 @@ impl<'a> MessageApi<'a> {
             ) if is_http_url(&location) => Some(location),
             (None, Some(_)) => {
                 return Err(SdkError::InvalidInput(
-                    "频道/频道私信只支持图片消息；频道本地图片使用 file_image，频道私信请使用网络图片 URL"
-                        .into(),
+                    "当前会话没有可用于该文件的上传地址，请直接传入已构建的请求体".into(),
                 ));
             }
         };
         body.image = image.as_deref().or(body.image);
-        normalize_request(target, channel_only_content, Attachment::None, &mut body)?;
         self.send_request(target, body).await
     }
 
@@ -360,18 +303,9 @@ impl<'a> MessageApi<'a> {
     ) -> Result<Message> {
         let data = bytes::Bytes::from(into_media_bytes(media.source).await?);
         let file_name = media.name.unwrap_or_else(|| "image.jpg".into());
-        fn json_field<T: serde::Serialize>(value: Option<T>) -> Result<Option<String>> {
-            Ok(value.as_ref().map(serde_json::to_string).transpose()?)
-        }
-        let fields = [
-            ("content", request.content),
-            ("embed", json_field(request.embed)?),
-            ("ark", json_field(request.ark)?),
-            ("markdown", json_field(request.markdown)?),
-            ("message_reference", json_field(request.message_reference)?),
-            ("msg_id", request.msg_id),
-            ("event_id", request.event_id),
-        ];
+        let mut body = RequestBody::from(&request);
+        body.prepare(target);
+        let fields = serde_json::to_value(&body)?;
         self.client
             .request_multipart(Method::POST, &target.path(), || {
                 // 凭证刷新后可重建表单，图片缓冲区按引用共享。
@@ -379,9 +313,13 @@ impl<'a> MessageApi<'a> {
                     reqwest::multipart::Part::stream_with_length(data.clone(), data.len() as u64)
                         .file_name(file_name.clone());
                 let mut form = reqwest::multipart::Form::new().part("file_image", image);
-                for (key, value) in &fields {
-                    if let Some(value) = value {
-                        form = form.text(*key, value.clone());
+                if let Some(fields) = fields.as_object() {
+                    for (key, value) in fields {
+                        let text = match value {
+                            serde_json::Value::String(s) => s.clone(),
+                            other => other.to_string(),
+                        };
+                        form = form.text(key.clone(), text);
                     }
                 }
                 form
@@ -394,15 +332,7 @@ impl<'a> MessageApi<'a> {
         target: MessageTarget<'_>,
         mut request: RequestBody<'_>,
     ) -> Result<Message> {
-        if request
-            .media
-            .as_ref()
-            .is_some_and(|media| media.file_info.trim().is_empty())
-        {
-            return Err(SdkError::InvalidInput(
-                "富媒体消息缺少 media.file_info".into(),
-            ));
-        }
+        request.prepare(target);
         if matches!(target, MessageTarget::C2c(_) | MessageTarget::Group(_))
             && let Some(message_id) = request.msg_id
         {
