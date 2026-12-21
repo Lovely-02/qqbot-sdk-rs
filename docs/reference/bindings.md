@@ -74,8 +74,8 @@ await bot.start()
 | 目的 | Node.js | Python |
 | --- | --- | --- |
 | 读取消息场景的 `msg_idx` | `MessageScene.msgIdx(scene)` | `MessageScene.msg_idx(scene)` |
-| 校验图片并计算素材申请哈希 | `imageUploadRequestFromBytes(name, mime, data)` | `image_upload_request_from_bytes(name, mime, data)` |
-| 按业务键限频 | `new RateLimiter(limit, periodMs)` | `RateLimiter(limit, period_ms)` |
+| 计算素材申请哈希 | `imageUploadRequestFromBytes(name, mime, data)` | `image_upload_request_from_bytes(name, mime, data)` |
+| 应用可选的独立限频工具，Bot 不会自动调用 | `new RateLimiter(limit, periodMs)` | `RateLimiter(limit, period_ms)` |
 | 从应用密钥创建验签器 | `WebhookVerifier.fromSecret(secret)` | `WebhookVerifier.from_secret(secret)` |
 | 从十六进制公钥创建验签器 | `WebhookVerifier.fromHex(publicKey)` | `WebhookVerifier.from_hex(public_key)` |
 | 自定义 HTTP 客户端 | `new HttpClient({ timeoutMs, userAgent, proxyUrl })` | `HttpClient(timeout_ms=…, user_agent=…, proxy_url=…)` |

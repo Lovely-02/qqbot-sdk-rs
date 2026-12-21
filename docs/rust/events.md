@@ -57,7 +57,7 @@ println!("分片数为 {}", manager.shard_count());
 manager.run().await?;
 ~~~
 
-管理器从 `/gateway/bot` 读取建议分片数并协调会话启动配额。指定数量可用 `GatewayShardManager::with_shard_count`。单连接可以设置 `shard`，重连策略由 `auto_reconnect` 和 `reconnect_delay` 控制。详见[网关配置](/guide/configuration)和[使用 Tokio 处理退出信号](/rust/project)。
+管理器从 `/gateway/bot` 读取建议分片数，会话启动配额由平台控制。指定数量可用 `GatewayShardManager::with_shard_count`。单连接可以设置 `shard`，重连策略由 `auto_reconnect` 和 `reconnect_delay` 控制。详见[网关配置](/guide/configuration)和[使用 Tokio 处理退出信号](/rust/project)。
 
 ## HTTPS 回调
 

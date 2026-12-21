@@ -84,7 +84,7 @@ while True:
 
 :::
 
-只取首页时，Rust 可以用 `group.announcement().list(None, None).await?`，Node.js 和 Python 用 `await group.announcement.list()`。公告多时请按[本地每秒额度](/guide/configuration)控制翻页速度。
+只取首页时，Rust 可以用 `group.announcement().list(None, None).await?`，Node.js 和 Python 用 `await group.announcement.list()`。公告多时请按平台配额控制翻页速度。
 
 ## 确认机器人能否移除成员
 
@@ -159,7 +159,7 @@ permissions = await bot.api.channels.member_permissions(channel_id, user_id)
 | 接住回调按钮点击 | [`interaction.create`](/events/interaction) | 解析互动事件后，用 [`respond`](/api/interactions#respond) 确认处理结果 |
 
 ::: tip 🌟 点了按钮，接下来呢？
-群聊或好友单聊的互动带有对应会话标识时，可用 `reply` 额外发送一条被动消息。频道互动请使用 `respond` 确认。想先发一个按钮，看看[键盘示例](/guide/message-controls)。
+使用 `respond` 确认互动。事件带有对应会话标识时，可另用 `reply` 向群聊、好友单聊或子频道发送消息。想先发一个按钮，看看[键盘示例](/guide/message-controls)。
 :::
 
 ## 单聊流式输出

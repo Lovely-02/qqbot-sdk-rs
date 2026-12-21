@@ -13,7 +13,7 @@
 | `data.type`、`data.resolved` | 互动类型与解析数据。按钮可携带 `button_id`、`button_data`。 |
 
 ::: tip 🎀 一个点击，两种动作
-`respond` 把处理结果交给平台。若还想让用户看到一条消息，群聊或单聊可调用**解析后**的互动回复方法，前提是事件里有对应会话 ID。频道消息请走 [子频道发送接口](/api/messages)，并检查发送权限。
+`respond` 把处理结果交给平台。若还想让用户看到一条消息，可调用解析后事件的 `reply`。SDK 按 `scene` 选择单聊或群聊，其他场景使用 `channel_id` 调用[子频道发送接口](/api/messages#send-channel)。发送权限由平台判断。
 :::
 
 ## 按模型解析

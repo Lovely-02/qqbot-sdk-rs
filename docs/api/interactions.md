@@ -11,7 +11,7 @@ outline: 2
 | `bot.api().interactions()` | `bot.api.interactions` | `bot.api.interactions` |
 
 ::: tip 🐾 按钮点下去后，想让机器人说句话？
-确认互动和发送聊天消息是两次操作。先检查互动数据里的会话标识。带有群聊或单聊上下文时，可以通过[事件上下文](/events/interaction)回复。给子频道发消息请走[频道消息接口](/api/messages#send-channel)。
+确认互动和发送聊天消息是两次操作。先检查互动数据里的会话标识。带有群聊、单聊或子频道上下文时，可以通过[事件上下文](/events/interaction)回复，也可以直接调用[消息发送接口](/api/messages)。
 :::
 
 ## 调用示例

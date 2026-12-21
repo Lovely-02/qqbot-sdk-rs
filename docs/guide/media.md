@@ -7,8 +7,10 @@
 | 在群聊或好友单聊里直接回复 | `reply` 加 `image`、`video`、`audio` 或 `file` | SDK 上传后发送 |
 | 先上传，稍后再发送 | [消息上传接口](/api/messages#上传富媒体) | 得到含 `file_info` 的媒体对象 |
 | 在文字子频道里发图片 | `image` 传网络地址或本地图片 | 远程图片用 URL，本地图片走 `file_image` |
-| 在频道私信里发图片 | `image` 传 HTTP(S) 地址 | 只接受网络图片 |
+| 在频道私信里发图片 | `image` 传 HTTP(S) 地址 | 也可以传本地图片，平台决定是否接受 |
 | 在 Markdown 中复用图片 | [图片素材 API](/api/materials) | 得到机器人素材 ID 和素材引用 |
+
+消息体只有一个 `media` 字段。组合多个媒体段时，SDK 使用最后一个来源，只上传选中的文件。需要发送多个文件时请分别发送。调用 `sendMedia`、`sendMediaBytes`、`sendMediaUrl` 或相应的 Rust、Python 方法时，显式上传的文件优先。附带 `raw` 请求体时，SDK 写入上传得到的 `media.file_info`，保留已有的 `msg_type`，缺省时填入 `7`。
 
 ## 1. 使用事件回复本地图片
 
@@ -91,7 +93,7 @@ await event.reply(segment.media(media))
 
 ## 3. 上传 Markdown 图片素材
 
-需要长期管理图片时，使用[素材上传示例](/reference/api#素材图片与图文卡片)。`materials.upload` 负责校验文件、申请上传、直传和确认。
+需要长期管理图片时，使用[素材上传示例](/reference/api#素材图片与图文卡片)。`materials.upload` 负责计算文件哈希、申请上传、直传和确认。
 
 - `image_id` 用于管理素材，`url` 用于 Markdown，`preview_url` 只作临时预览。
 - 如果自行拆分上传步骤，记得保留对象存储返回的 ETag，完成确认时要用。

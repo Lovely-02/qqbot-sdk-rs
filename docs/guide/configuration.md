@@ -18,15 +18,15 @@
 | API 根地址 | `api_base_url` | `apiBaseUrl` | `api_base_url` |
 | 单连接网关地址 | `gateway_url` | `gatewayUrl` | `gateway_url` |
 | 请求超时 | `request_timeout: Duration` | `requestTimeoutMs` | `request_timeout_ms` |
-| 本地每秒请求上限 | `bot_qps` | `botQps` | `bot_qps` |
 
 - 默认 API 根地址是 `https://api.bot.qq.com`。测试范围在开放平台配置。
 - 默认超时 **20 秒**，分别应用于每次 HTTP 请求和网关的握手、Hello、鉴权阶段。Node.js 和 Python 使用毫秒。
-- 同一 Bot 实例的 QQ API 请求默认共享 **5 次/秒** 的本地额度。填 `0` 按 `1` 处理。获取 Token 和对象存储直传不计入此额度，端点限频与平台配额仍然生效。
+- 请求频率、接口权限和业务参数由 QQ 平台判断。SDK 不设置全局或单接口配额，也不按公私域过滤请求或订阅位。
+- 请求超过平台配额时，请读取 [HTTP 状态和平台错误码](/guide/operations#错误和日志)。如需控制并发或排队，可在应用中按业务需求安排。
 
 ## 网关地址与分片
 
-单连接默认通过 [`/gateway`](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/gateway.get.html) 查询地址。SDK 按每分钟 2 次的速率恢复额度，每 30 秒恢复 1 次。最多可累积 10 次，每分钟最多突发 10 次，仍受全局 `bot_qps` 限制。
+单连接默认通过 [`/gateway`](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/gateway.get.html) 查询地址。连接次数和会话启动配额由平台控制。
 
 手动指定时，传入完整的 `ws://` 或 `wss://` URL。分片管理器则从 `/gateway/bot` 获取地址、建议分片数和会话启动配额，自动分配编号。
 
@@ -45,7 +45,7 @@
 
 ## 示例
 
-下面只订阅群聊与单聊，将请求超时改为 15 秒，每秒最多发起 3 次 QQ API 请求。示例读取[当前终端中的凭据](/guide/#领取机器人凭据)，创建 Bot 后还需要注册监听并启动网关。
+下面只订阅群聊与单聊，将请求超时改为 15 秒。示例读取[当前终端中的凭据](/guide/#领取机器人凭据)，创建 Bot 后还需要注册监听并启动网关。
 
 ::: code-group
 
@@ -56,7 +56,6 @@ use std::{env, sync::Arc, time::Duration};
 let client = ClientConfig {
     mode: BotMode::PublicWebSocket,
     request_timeout: Duration::from_secs(15),
-    bot_qps: 3,
     ..Default::default()
 };
 let bot = Arc::new(Bot::with_config(
@@ -81,7 +80,6 @@ const bot = new Bot({
   mode: 'public',
   intents: Intents.GROUP_AND_C2C_EVENT,
   requestTimeoutMs: 15000,
-  botQps: 3,
 });
 ~~~
 
@@ -95,7 +93,6 @@ bot = Bot(
     mode="public",
     intents=Intents.GROUP_AND_C2C_EVENT,
     request_timeout_ms=15000,
-    bot_qps=3,
 )
 ~~~
 

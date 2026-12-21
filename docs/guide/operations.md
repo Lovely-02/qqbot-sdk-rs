@@ -20,8 +20,8 @@
 | 收不到频道消息 | 公域用 `PUBLIC_GUILD_MESSAGES` 和 `message.guild.at`，私域用 `GUILD_MESSAGES` 和 `message.guild.normal`。详见[频道事件](/events/channel) |
 | `invalid_signature` | 核对应用、两个签名请求头和未经重新编码的[原始请求体](/guide/webhook) |
 | 收到事件却无法回复 | 先用 `event.reply("pong")` 验证，再检查[消息段组合](/reference/segments)、回复时限和目标场景 |
-| `invalid_input` | 查看具体提示。启动时检查模式、Intents 与分片，发送时检查正文类型和回复 ID |
-| `rate_limited` 或 HTTP 429 | 前者检查[本地额度](/guide/configuration)，后者按平台提示退避。重试写入前确认上次是否已成功 |
+| `invalid_input` | 检查 SDK 能否构造请求，例如消息段是否能合并、文件能否读取、事件中是否有会话标识 |
+| HTTP 429 或平台频控错误码 | 按平台提示退避。重试写入前确认上次是否已成功 |
 | `timeout` 或 `websocket` | 检查 DNS、TLS、代理和到网关的出站连接。频繁重连时核对会话启动配额 |
 
 ::: tip 🐾 一声 /ping，两声 pong？

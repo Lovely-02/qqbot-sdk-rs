@@ -79,7 +79,7 @@ page = await bot.api.groups.members_page(group_openid)
 
 ### `announcements_page`
 
-按官方请求示例把分页参数放在 URL 中。首页可省略游标，Rust 传 `None`。指定每页数量时，SDK 接受 1 到 50。
+按官方请求示例把分页参数放在 URL 中。首页可省略游标，Rust 传 `None`。平台规定每页 1 到 50 条，SDK 按传入值请求。
 
 - Rust · `announcements_page(group_openid: &str, cursor: Option<&str>, limit: Option<u16>) -> Result<GroupAnnouncementPage>`。
 - Node.js · `announcementsPage(group_openid: string, cursor?: string | null, limit?: number | null): Promise<GroupAnnouncementPageFields>`。
@@ -97,7 +97,7 @@ page = await bot.api.groups.members_page(group_openid)
 
 ### `get`
 
-[获取群基本信息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_info.get.html)。平台按 AppID 限制为每秒 30 次，SDK 的[本地总额度](/guide/configuration)仍然生效。
+[获取群基本信息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_info.get.html)。平台按 AppID 限制为每秒 30 次。
 
 - Rust · `get(openid: &str) -> Result<Group>`。
 - Node.js · `get(openid: string): Promise<GroupFields>`。

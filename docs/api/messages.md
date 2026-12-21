@@ -20,7 +20,7 @@ outline: 2
 | [频道私信](/events/direct) · 会话 `guild_id` | [`send_dm`](#send-dm) | [`reply_dm`](#reply-dm) | [`delete_dm`](#delete-dm) |
 
 ::: tip 📨 哪个消息 ID 才对？
-被动回复必须提供一个非空标识。回复消息用 `d.id` 填写 `msg_id`，回复支持被动发送的通知或互动用外层 `id` 填写 `event_id`。两个标识同时传入或都缺失时，回复方法会报错。主动发送请用 `send_*` 系列方法。
+需要被动回复时，请提供对应标识。回复消息用 `d.id` 填写 `msg_id`，回复支持被动发送的通知或互动用外层 `id` 填写 `event_id`。SDK 不检查这两个字段是否互斥。缺少标识时，平台可能将消息计为主动发送。主动发送请用 `send_*` 系列方法。
 
 要撤回机器人发出的消息，请保存**发送结果的 `id`**，把它传给撤回接口的 `message_id`。频道私信使用[私信会话的 `guild_id`](/api/bot#create-dm)。
 :::

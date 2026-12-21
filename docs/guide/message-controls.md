@@ -48,9 +48,9 @@ await event.reply([
 | 自定义键盘的 `content` 对象 | `keyboard_content(content)`，传入含 `rows` 的内容，最多 5 行，每行最多 5 个按钮 |
 | 独立的按钮对象 | 每个按钮调用一次 `button(payload)`，SDK 每 5 个排成一行 |
 
-键盘模板 `id` 和自定义 `content` 只能选一个。单聊和群聊的 Markdown 请传 `content` 正文，省略 `template_id` 和 `custom_template_id`。
+使用键盘模板时传 `id`，自定义键盘时传 `content`。SDK 不检查键盘与 Markdown 的字段组合，模板和按钮数量由平台校验。
 
-[消息按钮](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/trans/msg-btn.html)的 `action` 对象不能包含 `click_limit` 或 `at_bot_show_channel_list`，即使值为 `0` 或 `false` 也会被拒绝。
+[消息按钮](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/trans/msg-btn.html)的 `action.click_limit` 和 `action.at_bot_show_channel_list` 已被平台标为弃用，构造按钮时请省略。
 
 ::: tip 🕹️ 点击以后发生什么？
 回调类按钮触发 [`INTERACTION_CREATE`](/events/interaction)。在 `interaction.create` 监听器里处理操作，按[互动接口](/api/interactions#respond)确认结果。发送键盘本身不会自动注册监听。
@@ -79,13 +79,13 @@ await event.reply(segment.markdown_template(7, params))
 
 :::
 
-使用 `markdown_value` 传完整对象时，`template_id`、`params` 不能和 `content` 同时填写。好友单聊和群聊已停用模板字段，SDK 在发送前会拒绝这两种会话的模板消息。
+使用 `markdown_value` 传完整对象时，`template_id`、`params` 不能和 `content` 同时填写。好友单聊和群聊的模板字段已被平台标为弃用。SDK 会发送传入的字段，由平台决定是否接受。
 
 ### 把指令放进消息
 
 单聊用 `cmd_enter(text)` 生成回车指令，用 `cmd_input(text, show, reference)` 生成参数指令。`text` 长度为 1–100 个字符，`show` 最多 100 个字符，SDK 会对这两项编码。
 
-每个指令段都会生成一份 Markdown 正文。同一条消息只能有一个 Markdown 或指令段，需要多段内容时先合并为一份 Markdown。
+Markdown 正文与指令标签按消息段顺序拼接到 `markdown.content`，需要换行时在正文中加入换行符。其他同名 Markdown 字段使用后一个消息段的值。
 
 ## 单聊自动建议
 
@@ -129,14 +129,16 @@ Rust 手动构造 `MessageRequest` 或 `StreamMessageRequest` 时，如果不附
 
 | 形式 | 适用场景 | 组装方法 |
 | --- | --- | --- |
-| Ark | [频道发送](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/channel/message/send.html)，单聊和群聊只接收 | `ark(template_id, kv)`，传模板 ID 和字段列表 |
+| [Ark](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/type/ark.html) | 好友单聊、群聊、子频道和频道私信，需开通发送权限 | `ark(template_id, kv)`，传模板 ID 和字段列表 |
 | Embed | 频道消息 | `embed(title, prompt, thumbnail, fields)` 或 `embed_value(value)` |
 | 图文卡片 | 群聊或好友单聊 | 用 `MessageCard::tuwen`（Rust）或 `MessageCard.tuwen` 创建卡片，再传给 `card` 消息段 |
+
+发送 Ark 时，SDK 会在好友单聊和群聊请求中自动填写 `msg_type = 3`。子频道和频道私信直接发送 `ark` 对象。主动发送和 `event.reply` 都可以使用同一个消息段。模板 ID 和 `kv` 中的变量名须与机器人获批的模板一致。
 
 图文卡片需要 `title`、`description`、`url` 和 `pic_url`。点击地址和图片地址都必须使用 **HTTPS**。[Markdown 素材](/api/materials)的 `qqbot-media://` 引用不能填进 `pic_url`。参阅[字段限制和图片用途](/reference/api#素材图片与图文卡片)。
 
 ## 直接传原生正文
 
-`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。SDK 不推断类型或上传媒体，仍会检查[模板和按钮字段](#markdown-与键盘)。通过 `event.reply` 发送时，必须在正文中自行填入 `msg_id` 或 `event_id` 之一。需要去重时，配合 `msg_id` 自行填写 `msg_seq`。
+`segment.raw(body)` 接收一个完整 JSON 对象，必须单独发送。普通发送和回复会原样提交请求体，不推断类型、不上传媒体，也不筛选字段。使用[显式上传并发送](/guide/media)时会写入上传结果。通过 `event.reply` 发送原生请求体时，如需被动回复，请自行填入 `msg_id` 或 `event_id`。需要去重时，配合 `msg_id` 自行填写 `msg_seq`。
 
 需要自动填写回复上下文时，优先使用[普通消息段](/guide/message-format)或 `MessageRequest`。请求参数见[消息接口](/api/messages)。

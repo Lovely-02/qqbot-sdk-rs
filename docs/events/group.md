@@ -73,7 +73,7 @@ bot.on("GROUP_AT_MESSAGE_CREATE", on_message)
 - **角色变更**　`previous_member_role` 和 `member_role` 表示变更前后的角色，取值有 `member`、`admin` 和 `owner`。机器人被设为管理员时，`admin_permissions` 中每项用 `permission` 标识权限，`group_authorized` 表示群主是否授权。平台查询失败时快照可能为空，有接口权限时可[查询机器人群内状态](/api/groups#bot-state)。
 - **管理员权限变更**　`changes` 只列出本次改动的项目，`enabled` 表示变更后的开关状态。更新本地记录时，保留没有出现在列表中的权限。
 
-四个模型都可以取得群对象。Rust 用 `event.group()?`，Node.js 和 Python 用 `await event.context.group()`。角色变更模型还提供对应的 `member()`。这些通知不支持被动回复。
+四个模型都可以取得群对象。Rust 用 `event.group()?`，Node.js 和 Python 用 `await event.context.group()`。角色变更模型还提供对应的 `member()`。接收范围变更事件可以使用上文的回复方法。
 
 想统一处理群通知时，可以订阅 `notice.group`，再用官方事件名区分类型。`notice.group.bot` 能匹配上表中三个以它开头的主题以及机器人进退群通知。机器人角色变更单独走 `notice.group.admin`。
 
