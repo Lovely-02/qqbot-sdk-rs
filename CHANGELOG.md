@@ -2,6 +2,23 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.7.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.4...qqbot-sdk-rs-v0.7.0) (2026-12-22)
+
+
+### ✨ 新功能
+
+* 三端支持通用请求和自定义 API，补齐 Rust 公开导出与监听器移除 ([3a69b74](https://github.com/Lovely-02/qqbot-sdk-rs/commit/3a69b746a2601193cc139999d50e642dae0f9c60))
+
+
+### 📝 文档
+
+* 补充三端 SDK 的 AIGC 开发与提交约束 ([9d8adf2](https://github.com/Lovely-02/qqbot-sdk-rs/commit/9d8adf201813c0e8828473a796e0f313696d31a7))
+
+
+### 🎨 代码风格/格式
+
+* 统一三端 SDK、测试和构建脚本的代码格式 ([8fc205a](https://github.com/Lovely-02/qqbot-sdk-rs/commit/8fc205a0591f13e48cfb236cdb19079957e4840a))
+
 ## [0.6.4](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.3...qqbot-sdk-rs-v0.6.4) (2026-12-21)
 
 
