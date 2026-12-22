@@ -2,7 +2,7 @@
 
 欢迎来到 QQBot SDK 的开发教室！第一课很短，先让机器人在测试群里听见你的 `/ping`，再回一声 `pong`。
 
-Rust、Node.js 和 Python 共用同一套 Rust 核心。本站以 **0.6 系列**为例。已有应用凭据和测试群的话，可以直接[选择语言，运行第一个项目](/guide/projects)。
+Rust、Node.js 和 Python 共用同一套 Rust 核心。安装命令会获取最新稳定版 SDK。已有应用凭据和测试群的话，可以直接[选择语言，运行第一个项目](/guide/projects)。
 
 ## 领取机器人凭据
 

@@ -22,7 +22,7 @@
 use qqbot_sdk_rs::GroupAtMessageCreate;
 
 let router = bot.event_router();
-router
+let id = router
     .on::<GroupAtMessageCreate, _, _>(|event| async move {
         if event.content.as_deref().is_some_and(|text| text.contains("早安")) {
             event.reply("早安，小螃蟹已经起床啦 🦀").await?;
@@ -32,7 +32,11 @@ router
     .await;
 ~~~
 
-`router.on::<T, _, _>` 不返回命名订阅 ID。自定义模型可实现 `Event`。若要观察原始事件，可用 `on_raw` 或 `add_handler`。同一事件依次经过模型、原始处理器和命名监听器，默认遇错停止。`router.with_error_policy(qqbot_sdk_rs::events::DispatchErrorPolicy::Continue)` 返回继续分发的路由，传给网关后，分发结束仍会返回首个错误。
+自定义模型可实现 `Event`。若要观察原始事件，可用 `on_raw` 或 `add_handler`。同一事件依次经过模型、原始处理器和命名监听器，默认遇错停止。`router.with_error_policy(qqbot_sdk_rs::events::DispatchErrorPolicy::Continue)` 返回继续分发的路由，传给网关后，分发结束仍会返回首个错误。
+
+`router.on::<T, _, _>`、`on_raw` 和 `add_handler` 都返回 `ListenerId`。保存示例中的 `id`，需要停止监听时调用 `router.off(id).await`。如果使用 `bot.event_router()`，也可以调用 `bot.off(id).await`。独立路由上的监听器要在原路由上移除。
+
+一次移除会取消该监听器对应的全部事件名，其他监听器照常执行。已取得的分发快照不受影响。首次移除返回 `true`，再次移除同一 ID 返回 `false`。
 
 ## Intents
 

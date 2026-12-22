@@ -27,6 +27,8 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 | 生成机器人分享链接 | [`utility`](/api/utility) | [好友分享链接](/api/utility#generate-url-link) |
 | 查看应用 ID 和凭证缓存 | [`auth`](/api/auth) | [应用 ID](/api/auth#app-id) · [缓存刷新](/api/auth#invalidate) |
 
+还可以直接在 Bot 上[发送通用请求](/api/bot#request)或[注册自定义 API 函数](/api/bot#register-api)。这些入口独立于上面的 12 个分组。
+
 ## 第一个请求
 
 在异步函数中调用 [`me`](/api/bot#me)，试着读出自己的机器人资料。Bot 会自动获取并缓存访问凭证。

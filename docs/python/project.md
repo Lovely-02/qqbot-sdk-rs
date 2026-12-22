@@ -4,7 +4,7 @@
 
 ## 创建环境
 
-使用 CPython 3.10 或更新版本，并按[开放平台与测试](/guide/console)开通群聊能力。已完成[快速上手](/python/)的话，可以沿用原来的虚拟环境，直接替换 `bot.py`。
+使用最新版 CPython，并按[开放平台与测试](/guide/console)开通群聊能力。已完成[快速上手](/python/)的话，可以沿用原来的虚拟环境，直接替换 `bot.py`。
 
 ::: code-group
 
@@ -13,14 +13,14 @@ mkdir ping-bot
 cd ping-bot
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "qqbot-sdk-python>=0.6,<0.7"
+python -m pip install --upgrade qqbot-sdk-python
 ~~~
 
 ~~~powershell [PowerShell]
 mkdir ping-bot
 cd ping-bot
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install "qqbot-sdk-python>=0.6,<0.7"
+.\.venv\Scripts\python.exe -m pip install --upgrade qqbot-sdk-python
 ~~~
 
 :::

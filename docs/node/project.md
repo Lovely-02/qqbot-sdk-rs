@@ -4,17 +4,17 @@
 
 ## 创建项目
 
-准备 Node.js 22 或更新版本，并按[开放平台与测试](/guide/console)开通群聊能力。已完成 [JavaScript 快速上手](/node/)的话，在原目录只执行最后一行。
+准备最新版 Node.js，并按[开放平台与测试](/guide/console)开通群聊能力。已完成 [JavaScript 快速上手](/node/)的话，在原目录只执行最后一行。
 
 ~~~sh
 mkdir ping-bot
 cd ping-bot
 npm init -y
-npm install qqbot-sdk-js@0.6
-npm install -D typescript tsx @types/node@22
+npm install qqbot-sdk-js@latest
+npm install -D typescript@latest tsx@latest @types/node@latest
 ~~~
 
-示例使用 Node.js 22 的类型声明。其他主版本请把 `@types/node@22` 的 `22` 换成对应版本。若原生模块加载失败，先检查[平台矩阵](/node/#安装依赖)。
+若原生模块加载失败，先检查[平台矩阵](/node/#安装依赖)。
 
 ## 识别指令并回复
 

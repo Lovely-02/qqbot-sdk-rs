@@ -25,8 +25,8 @@
 在[已安装 SDK 与 Tokio 的 Rust 项目](/rust/)中添加依赖，将下面的代码保存为 `src/main.rs`。`Webhook::parse` 负责验签和解析，回调函数分别处理地址验证和普通事件。
 
 ~~~sh
-cargo add axum@0.8 serde_json@1
-cargo add tokio@1 --features net
+cargo add axum serde_json
+cargo add tokio --features net
 ~~~
 
 ~~~rust
@@ -127,7 +127,7 @@ async fn callback(
 
 ## Node.js
 
-在[已安装 SDK 的 Node.js 项目](/node/)中运行 `npm install express@5`，保存为 `webhook.mjs`。`bot.handleWebhook` 会返回可直接作为 JSON 响应的对象。
+在[已安装 SDK 的 Node.js 项目](/node/)中运行 `npm install express@latest`，保存为 `webhook.mjs`。`bot.handleWebhook` 会返回可直接作为 JSON 响应的对象。
 
 ~~~js
 import express from 'express';
@@ -167,7 +167,7 @@ app.listen(3000, '127.0.0.1');
 
 ## Python
 
-在[已安装 SDK 的 Python 虚拟环境](/python/)中运行 `python -m pip install fastapi uvicorn`，保存为 `webhook_app.py`。`request.body()` 取得原始字节，`bot.handle_webhook` 返回响应字典。
+在[已安装 SDK 的 Python 虚拟环境](/python/)中运行 `python -m pip install --upgrade fastapi uvicorn`，保存为 `webhook_app.py`。`request.body()` 取得原始字节，`bot.handle_webhook` 返回响应字典。
 
 ~~~python
 import os

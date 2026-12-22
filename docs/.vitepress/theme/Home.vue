@@ -4,8 +4,8 @@ import InstallCommand from './InstallCommand.vue'
 
 const languages = [
   { id: 'rust', name: 'Rust', icon: '🦀', runtime: 'Cargo · Rust 1.88+', command: 'cargo add qqbot-sdk-rs' },
-  { id: 'node', name: 'Node.js', icon: '🍡', runtime: 'npm · Node.js 22+', command: 'npm i qqbot-sdk-js' },
-  { id: 'python', name: 'Python', icon: '🐍', runtime: 'PyPI · Python 3.10+', command: 'pip install qqbot-sdk-python' },
+  { id: 'node', name: 'Node.js', icon: '🍡', runtime: 'npm · Node.js 22+', command: 'npm i qqbot-sdk-js@latest' },
+  { id: 'python', name: 'Python', icon: '🐍', runtime: 'PyPI · Python 3.10+', command: 'pip install -U qqbot-sdk-python' },
 ]
 
 const topics = [

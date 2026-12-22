@@ -1,10 +1,10 @@
 # 🍡 Node.js · npm 快速上手
 
-用一个 `bot.mjs` 给机器人打个招呼！`qqbot-sdk-js` 0.6 提供 JavaScript API 和 TypeScript 声明。下面用公域 WebSocket 接收群 @，普通群消息不会触发问候。
+用一个 `bot.mjs` 给机器人打个招呼！`qqbot-sdk-js` 提供 JavaScript API 和 TypeScript 声明。下面用公域 WebSocket 接收群 @，普通群消息不会触发问候。
 
 ## 安装依赖
 
-使用 **Node.js 22 或更新版本**。先核对运行 Node.js 的系统和架构，再安装 [npm 包](https://www.npmjs.com/package/qqbot-sdk-js)。
+使用 **最新版 Node.js**。先核对运行 Node.js 的系统和架构，再安装 [npm 包](https://www.npmjs.com/package/qqbot-sdk-js)。
 
 ~~~sh
 node --version
@@ -12,10 +12,10 @@ node -p "process.platform + ' ' + process.arch"
 mkdir qqbot-demo
 cd qqbot-demo
 npm init -y
-npm install qqbot-sdk-js@0.6
+npm install qqbot-sdk-js@latest
 ~~~
 
-0.6.0 通过 npm 的可选依赖分发原生模块。请保留可选依赖，按 **Node.js 进程** 的架构选择运行环境。
+SDK 通过 npm 的可选依赖分发原生模块。请保留可选依赖，按 **Node.js 进程** 的架构选择运行环境。
 
 | 系统 | 预编译架构 |
 | --- | --- |
@@ -77,6 +77,6 @@ node bot.mjs
 
 ## 原生模块加载失败
 
-先执行 `npm ls qqbot-sdk-js` 检查版本。在目标系统重新运行 `npm install --include=optional qqbot-sdk-js@0.6`，避免从其他平台直接复制 `node_modules`。Linux 预编译包依赖 glibc，使用 Alpine 的项目可切换到 Debian 或 Ubuntu 镜像。
+先执行 `npm ls qqbot-sdk-js` 检查版本。在目标系统重新运行 `npm install --include=optional qqbot-sdk-js@latest`，避免从其他平台直接复制 `node_modules`。Linux 预编译包依赖 glibc，使用 Alpine 的项目可切换到 Debian 或 Ubuntu 镜像。
 
 [发送图片](/node/messages) · [监听更多事件](/node/events) · [运行与排错](/guide/operations)

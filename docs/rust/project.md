@@ -4,13 +4,13 @@
 
 ## 创建项目
 
-准备 Rust 1.88 或更新版本，并完成[测试群配置](/guide/console)。已经有[快速上手项目](/rust/)的话，在原项目中只执行最后一行，为 Tokio 启用 `signal`。
+准备最新版 Rust 稳定工具链，并完成[测试群配置](/guide/console)。已经有[快速上手项目](/rust/)的话，在原项目中只执行最后一行，为 Tokio 启用 `signal`。
 
 ~~~sh
 cargo new ping-bot --edition 2024
 cd ping-bot
-cargo add qqbot-sdk-rs@0.6
-cargo add tokio@1 --features macros,rt-multi-thread,signal
+cargo add qqbot-sdk-rs
+cargo add tokio --features macros,rt-multi-thread,signal
 ~~~
 
 ## 识别指令并回复

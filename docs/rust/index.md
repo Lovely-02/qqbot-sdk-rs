@@ -1,20 +1,20 @@
 # 🦀 Rust · Cargo 快速上手
 
-在测试群里 @ 一下，看看小螃蟹能不能举起钳子打个招呼！本篇用 `qqbot-sdk-rs` 0.6 和 Tokio 连接公域 WebSocket，只回应群里的 @ 消息。
+在测试群里 @ 一下，看看小螃蟹能不能举起钳子打个招呼！本篇用 `qqbot-sdk-rs` 和 Tokio 连接公域 WebSocket，只回应群里的 @ 消息。
 
 ## 安装依赖
 
-准备 [Rust 1.88 或更新版本](https://rustup.rs/)。使用 Windows MSVC 工具链时，还需要 Visual Studio Build Tools 的「使用 C++ 的桌面开发」工作负载。
+准备 [最新版 Rust 稳定工具链](https://rustup.rs/)。使用 Windows MSVC 工具链时，还需要 Visual Studio Build Tools 的「使用 C++ 的桌面开发」工作负载。
 
 ~~~sh
 rustc --version
 cargo new qqbot-demo --edition 2024
 cd qqbot-demo
-cargo add qqbot-sdk-rs@0.6
-cargo add tokio@1 --features macros,rt-multi-thread
+cargo add qqbot-sdk-rs
+cargo add tokio --features macros,rt-multi-thread
 ~~~
 
-Cargo 从 [crates.io](https://crates.io/crates/qqbot-sdk-rs) 安装 SDK。代码中用下划线导入 `qqbot_sdk_rs`，Tokio 提供异步运行时和 `#[tokio::main]`。
+在 `Cargo.toml` 中只需声明一个 SDK 依赖 [qqbot-sdk-rs](https://crates.io/crates/qqbot-sdk-rs)。Cargo 会自动下载 `qqbot-sdk-core`，无需单独添加。代码中从 `qqbot_sdk_rs` 导入类型和模块，例如 `use qqbot_sdk_rs::{Bot, segment};`。Tokio 提供异步运行时和 `#[tokio::main]`。
 
 ## 准备凭据与权限
 
@@ -72,4 +72,4 @@ cargo run
 
 想让它识别指令？接着写 [`/ping` 机器人](/rust/project)。如果只想[查询机器人资料](/api/bot)，创建 `bot` 后直接调用 `bot.api().bot().me().await?`，无需启动网关。
 
-[消息与图片](/rust/messages) · [事件与网关](/rust/events) · [Rust 类型文档](https://docs.rs/qqbot-sdk-rs/0.6.0/qqbot_sdk_rs/)
+[消息与图片](/rust/messages) · [事件与网关](/rust/events) · [Rust 类型文档](https://docs.rs/qqbot-sdk-rs/latest/qqbot_sdk_rs/)

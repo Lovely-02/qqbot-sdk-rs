@@ -38,6 +38,78 @@ me = await bot.api.bot.me()
 
 [频道私信](/events/direct) · [网关配置](/guide/configuration#网关地址与分片) · [频道管理](/api/guilds)
 
+## 通用请求与自定义 API {#custom-api}
+
+### 直接请求接口 {#request}
+
+SDK 还没有封装某个 QQ 接口时，可以直接调用 `bot.request(method, path, body)`。下面的示例在异步函数中读取当前机器人资料，使用已创建的 `bot`。
+
+::: code-group
+
+~~~rust [Rust]
+let profile = bot.request("GET", "/users/@me", None).await?;
+~~~
+
+~~~js [Node.js]
+const profile = await bot.request('GET', '/users/@me');
+~~~
+
+~~~python [Python]
+profile = await bot.request("GET", "/users/@me")
+~~~
+
+:::
+
+| 参数 | 用法 |
+| --- | --- |
+| `method` | 按接口要求填写 HTTP 方法，例如 `GET`、`POST`、`PATCH`。SDK 保留方法的大小写。 |
+| `path` | 相对于 Bot 的 API 根地址。可带查询串，例如 `/users/@me/guilds?limit=10`。对动态路径段和查询值分别编码一次。不要传完整 URL、以 `//` 开头的地址或片段标识。 |
+| `body` | 传入可序列化的 JSON 数据。Rust 使用 `qqbot_sdk_rs::json!` 构造。此入口直接发送请求体，不推断消息类型或补充回复 ID。 |
+
+| 发送方式 | Rust | Node.js | Python |
+| --- | --- | --- | --- |
+| 无请求体 | `None` | 省略或传 `undefined` | 省略 |
+| JSON 空值 | `JsonValue::Null` | `null` | `None` |
+
+成功时返回解析后的 JSON，空响应对应 Rust 的 `JsonValue::Null`、Node.js 的 `null` 和 Python 的 `None`。请求复用 Bot 的鉴权、凭据刷新、超时和[错误处理](/guide/operations)。需要查询权限和配额时，以平台响应为准。只向可信的 API 根地址发送请求，不要让聊天消息直接决定请求方法和路径。
+
+### 注册、调用和移除函数 {#register-api}
+
+注册函数可以把固定路径和 HTTP 方法封装起来。回调接收当前 Bot 和一个输入值，多项参数可以放在同一个对象中。下面用 `/v2/example` 演示写法，这是占位路径，请先替换成要调用的接口并核对请求体。执行调用会发送一次 POST 请求。
+
+::: code-group
+
+~~~rust [Rust]
+use qqbot_sdk_rs::json;
+
+bot.register_api("example", |client, body| async move {
+    client.request("POST", "/v2/example", body).await
+}).await;
+let result = bot.call_api("example", json!({"enabled": false})).await?;
+let removed = bot.unregister_api("example").await;
+~~~
+
+~~~js [Node.js]
+bot.registerApi('example', (client, body) => client.request('POST', '/v2/example', body));
+const result = await bot.callApi('example', { enabled: false });
+const removed = bot.unregisterApi('example');
+~~~
+
+~~~python [Python]
+async def example(client, body):
+    return await client.request("POST", "/v2/example", body)
+
+bot.register_api("example", example)
+result = await bot.call_api("example", {"enabled": False})
+removed = bot.unregister_api("example")
+~~~
+
+:::
+
+每个 Bot 单独保存函数，Rust 的 Bot 克隆共享注册表。同名注册会替换旧函数，内置 `api` 分组不受影响。移除成功返回真，名称不存在时返回假。已开始的调用会继续执行原函数。
+
+Rust 回调返回 `Result<JsonValue>`，Node.js 和 Python 同时支持普通函数和异步函数。调用方收到回调的返回值或原始错误。调用未注册的名称会得到 `invalid_input` 错误。
+
 ## 方法与参数
 
 [三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)

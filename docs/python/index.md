@@ -1,10 +1,10 @@
 # 🐍 Python · PyPI 快速上手
 
-让小蛇在测试群里跟你打个招呼！用 pip 安装 `qqbot-sdk-python` 0.6，代码中导入 `qqbot_sdk_python`。本篇使用标准库 `asyncio` 和公域 WebSocket，只回应群里的 @ 消息。
+让小蛇在测试群里跟你打个招呼！用 pip 安装 `qqbot-sdk-python`，代码中导入 `qqbot_sdk_python`。本篇使用标准库 `asyncio` 和公域 WebSocket，只回应群里的 @ 消息。
 
 ## 创建虚拟环境
 
-使用 **CPython 3.10 或更新版本**。0.6.0 的 [PyPI 发行文件](https://pypi.org/project/qqbot-sdk-python/0.6.0/#files) 包含 Windows x64、macOS x64 / arm64 和 Linux x64 / arm64（manylinux 2.28）的 wheel。
+使用 **最新版 CPython**。[PyPI 发行文件](https://pypi.org/project/qqbot-sdk-python/#files) 包含 Windows x64、macOS x64 / arm64 和 Linux x64 / arm64（manylinux 2.28）的 wheel。
 
 ::: code-group
 
@@ -13,14 +13,14 @@ mkdir qqbot-demo
 cd qqbot-demo
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install "qqbot-sdk-python>=0.6,<0.7"
+python -m pip install --upgrade qqbot-sdk-python
 ~~~
 
 ~~~powershell [PowerShell]
 mkdir qqbot-demo
 cd qqbot-demo
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install "qqbot-sdk-python>=0.6,<0.7"
+.\.venv\Scripts\python.exe -m pip install --upgrade qqbot-sdk-python
 ~~~
 
 :::

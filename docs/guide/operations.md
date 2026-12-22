@@ -53,7 +53,7 @@
 
 ## 维护者从源码构建
 
-下面的命令面向 [SDK 源码仓库](https://github.com/Lovely-02/qqbot-sdk-rs)的维护者。每组命令都从 **SDK 仓库根目录**开始。使用 Rust 1.88 或更高版本，按需准备 Node.js 22+、CPython 3.10+ 和系统链接器。
+下面的命令面向 [SDK 源码仓库](https://github.com/Lovely-02/qqbot-sdk-rs)的维护者。每组命令都从 **SDK 仓库根目录**开始。安装最新稳定版 Rust，按需准备最新版 Node.js、CPython 和系统链接器。
 
 ### 同步绑定代码
 
@@ -91,7 +91,7 @@ node --test tests/event-router.test.cjs tests/groups.test.cjs
 
 ~~~sh
 cd packages/python
-python -m pip install "maturin>=1.9.4,<2"
+python -m pip install --upgrade maturin
 maturin develop --release
 python -m unittest discover -s tests
 ~~~
