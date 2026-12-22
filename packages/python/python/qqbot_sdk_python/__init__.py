@@ -23,6 +23,7 @@ from .api import MediaTarget as MediaTarget
 from .api import Message as Message
 from .api import SessionStartLimit as SessionStartLimit
 from .bot import Bot as Bot
+from .bot import CustomApi as CustomApi
 from .bot import CustomEventModel as CustomEventModel
 from .bot import BotMode as BotMode
 from .bot import GuildMode as GuildMode
@@ -68,6 +69,7 @@ __all__ = [
     "BotEvent",
     "BotMode",
     "Channel",
+    "CustomApi",
     "CustomEventModel",
     "DispatchErrorPolicy",
     "EventTransport",

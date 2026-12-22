@@ -52,7 +52,7 @@ impl NamedHandlers {
         once: bool,
         callback: impl Fn(BotEvent) -> HandlerFuture + Send + Sync + 'static,
     ) -> ListenerId {
-        let id = ListenerId(NEXT_LISTENER_ID.fetch_add(1, Ordering::Relaxed));
+        let id = ListenerId::next();
         let name = self
             .by_name
             .get_key_value(name.as_str())
@@ -110,6 +110,12 @@ impl fmt::Debug for BotEvent {
 /// 用于取消订阅的标识，同一进程内唯一。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ListenerId(pub(crate) u64);
+
+impl ListenerId {
+    pub(super) fn next() -> Self {
+        Self(NEXT_LISTENER_ID.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 impl Deref for BotEvent {
     type Target = EventEnvelope;

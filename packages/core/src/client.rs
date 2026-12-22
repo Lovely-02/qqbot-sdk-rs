@@ -21,6 +21,7 @@ use std::{
     time::Duration,
 };
 
+mod custom;
 mod request;
 
 static NEXT_SPAN_ID: AtomicU64 = AtomicU64::new(1);
@@ -114,6 +115,7 @@ struct ClientState {
     config: ClientConfig,
     reply_sequences: crate::reply::ReplySequences,
     event_router: crate::events::EventRouter,
+    custom_apis: custom::CustomApis,
 }
 
 /// 客户端别名。
@@ -167,6 +169,7 @@ impl QQBotClient {
                 config,
                 reply_sequences: crate::reply::ReplySequences::default(),
                 event_router: crate::events::EventRouter::new(),
+                custom_apis: custom::CustomApis::default(),
             }),
         })
     }
@@ -203,7 +206,7 @@ impl QQBotClient {
         self.state.event_router.once_named(name, handler).await
     }
 
-    /// 取消 `on` 或 `once` 返回的订阅。
+    /// 取消在此 Bot 或其共享路由器上注册的监听器。
     pub async fn off(&self, id: crate::events::ListenerId) -> bool {
         self.state.event_router.off(id).await
     }

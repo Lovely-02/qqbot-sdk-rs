@@ -42,6 +42,7 @@ __all__ = [
     "BotMode",
     "Channel",
     "ChannelFields",
+    "CustomApi",
     "CustomEventModel",
     "CustomFields",
     "DispatchErrorPolicy",
@@ -162,8 +163,36 @@ class Intents(IntFlag):
         return intents
 
 
+_MISSING = object()
+CustomApi = Callable[["Bot", object], object]
+
+
 class Bot(_NativeBot):
     """支持按官方事件名、camelCase 别名和点分主题订阅。"""
+
+    async def request(self, method: str, path: str, body: object = _MISSING) -> object:
+        if body is _MISSING:
+            return await self._call("bot.request", method, path)
+        return await self._call("bot.request", method, path, body)
+
+    @cached_property
+    def _custom_apis(self) -> dict[str, CustomApi]:
+        return {}
+
+    def register_api(self, name: str, handler: CustomApi) -> None:
+        if not isinstance(name, str) or not callable(handler):
+            raise invalid_input(TypeError("Expected a custom API name and function"))
+        self._custom_apis[name] = handler
+
+    def unregister_api(self, name: str) -> bool:
+        return self._custom_apis.pop(name, None) is not None
+
+    async def call_api(self, name: str, input: object = None) -> object:
+        handler = self._custom_apis.get(name)
+        if handler is None:
+            raise invalid_input(ValueError(f"Unknown custom API: {name}"))
+        result = handler(self, input)
+        return await result if inspect.isawaitable(result) else result
 
     @property
     def guild_mode(self) -> GuildMode | None:

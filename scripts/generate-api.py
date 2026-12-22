@@ -336,6 +336,11 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
     let api = client.api();
     let mut args = args.into_iter();
     match operation {
+        "bot.request" => {
+            let method: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            let path: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
+            client.request(&method, &path, args.next()).await
+        }
         "events.context" => {
             let event: crate::binding_event::BindingEventInput =
                 serde_json::from_value(args.next().unwrap_or(Value::Null))?;

@@ -165,6 +165,76 @@ async fn dispatch_merges_local_and_bot_handlers_in_topic_order() {
 }
 
 #[tokio::test]
+async fn off_removes_one_model_across_names_and_preserves_raw_snapshots() {
+    #[derive(serde::Deserialize)]
+    struct Both {}
+    impl Event for Both {
+        const NAME: &'static str = "FIRST";
+        const NAMES: &'static [&'static str] = &["FIRST", "SECOND"];
+    }
+
+    struct Recorder(Arc<Mutex<Vec<&'static str>>>);
+    #[async_trait]
+    impl EventHandler for Recorder {
+        async fn handle(&self, _: EventEnvelope, _: Arc<QQBotClient>) -> Result<()> {
+            self.0.lock().unwrap().push("handler");
+            Ok(())
+        }
+    }
+
+    let bot = bot();
+    let router = bot.event_router();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let raw_calls = Arc::clone(&calls);
+    let raw = router
+        .on_raw(move |_, _| {
+            raw_calls.lock().unwrap().push("raw");
+            async { Ok(()) }
+        })
+        .await;
+    let other = router.add_handler(Recorder(Arc::clone(&calls))).await;
+    let model_calls = Arc::clone(&calls);
+    let model = router
+        .on::<Both, _, _>(move |_| {
+            model_calls.lock().unwrap().push("model");
+            async { Ok(()) }
+        })
+        .await;
+    let shared = router.clone();
+    let remove = router
+        .on::<Both, _, _>(move |_| {
+            let router = shared.clone();
+            async move {
+                router.off(raw).await;
+                Ok(())
+            }
+        })
+        .await;
+    let dispatch = |name: &str| {
+        router.dispatch(
+            EventEnvelope {
+                name: name.into(),
+                ..message()
+            },
+            Arc::clone(&bot),
+        )
+    };
+
+    assert!(!EventRouter::new().off(model).await);
+    dispatch("FIRST").await.unwrap();
+    assert_eq!(*calls.lock().unwrap(), ["model", "raw", "handler"]);
+    calls.lock().unwrap().clear();
+    assert!(!router.off(raw).await);
+    assert!(bot.off(model).await);
+    assert!(!router.off(model).await);
+    dispatch("SECOND").await.unwrap();
+    assert!(router.off(other).await);
+    dispatch("FIRST").await.unwrap();
+    assert_eq!(*calls.lock().unwrap(), ["handler"]);
+    assert!(router.off(remove).await);
+}
+
+#[tokio::test]
 async fn changes_during_callback_apply_to_the_next_named_snapshot() {
     let bot = bot();
     let calls = Arc::new(AtomicUsize::new(0));

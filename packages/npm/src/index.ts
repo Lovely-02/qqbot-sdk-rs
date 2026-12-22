@@ -275,8 +275,11 @@ export interface CustomEventModel<T> {
   parse(data: EventData, event: BotEvent): T | Promise<T>;
 }
 
+export type CustomApi = (bot: Bot, input: unknown) => unknown;
+
 export class Bot {
   readonly eventRouter: EventRouter;
+  readonly #customApis = new Map<string, CustomApi>();
 
   readonly #appId: string;
   #native: NativeBot;
@@ -347,6 +350,28 @@ export class Bot {
     );
     this.auth = this.api.auth;
   }
+  async request(method: string, path: string, body?: unknown): Promise<unknown> {
+    const args = body === undefined ? [method, path] : [method, path, body];
+    return this.#native.apiCall('bot.request', args);
+  }
+
+  registerApi(name: string, handler: CustomApi): void {
+    if (typeof name !== 'string' || typeof handler !== 'function') {
+      throw invalidInput(new TypeError('Expected a custom API name and function'));
+    }
+    this.#customApis.set(name, handler);
+  }
+
+  unregisterApi(name: string): boolean {
+    return this.#customApis.delete(name);
+  }
+
+  async callApi(name: string, input: unknown = null): Promise<unknown> {
+    const handler = this.#customApis.get(name);
+    if (!handler) throw invalidInput(new Error(`Unknown custom API: ${name}`));
+    return handler(this, input);
+  }
+
   on<K extends keyof BotEvents>(name: K, listener: Listener<BotEvents[K][0]>): number;
   on(name: string, listener: Listener): number;
   on(name: string, listener: Listener): number {

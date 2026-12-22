@@ -74,3 +74,4 @@ pub use models::{BotPermissionItem, GroupAnnouncement, GroupAnnouncementPage, Gr
 pub use models::{MediaUploadRequest, StreamMessageRequest, StreamMessageResponse, SuggestPrompt};
 pub use models::{MessageCard, TuwenContent};
 pub use segment::{MediaSegment, MediaSource, MessageBuilder, MessageSegment, Sendable};
+pub use serde_json::{Value as JsonValue, json};

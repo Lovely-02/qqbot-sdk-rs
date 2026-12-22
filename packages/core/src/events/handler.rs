@@ -21,7 +21,7 @@ pub(super) type HandlerFuture = BoxFuture<'static, Result<()>>;
 type HandlerFn = dyn Fn(&BotEvent) -> HandlerFuture + Send + Sync;
 // 分发持有列表快照，订阅变更与分发重叠时才复制列表。
 pub(super) type HandlerList<H> = Arc<Vec<Arc<H>>>;
-type HandlerMap = HashMap<&'static str, HandlerList<HandlerFn>>;
+type HandlerMap = HashMap<&'static str, Arc<Vec<(ListenerId, Arc<HandlerFn>)>>>;
 
 /// 处理器运行时上下文。
 #[derive(Clone)]
@@ -159,23 +159,35 @@ impl EventRouter {
             .insert(name, once, move |event| Box::pin(handler(event)))
     }
 
-    /// 取消字符串订阅。已开始分发的事件仍可能持有处理器快照。
+    /// 取消命名、模型或原始监听器。已取得的分发快照不受影响。
     pub async fn off(&self, id: ListenerId) -> bool {
-        self.named.write().await.remove(id)
+        if self.named.write().await.remove(id) {
+            return true;
+        }
+        // 同一模型可能对应多个事件名，移除时一并清理所有别名。
+        let mut removed = false;
+        self.handlers.write().await.retain(|_, group| {
+            if group.iter().any(|(key, _)| *key == id) {
+                Arc::make_mut(group).retain(|(key, _)| *key != id);
+                removed = true;
+            }
+            !group.is_empty()
+        });
+        removed
     }
 
     /// 注册处理所有事件的处理器。
-    pub async fn add_handler<H: EventHandler + 'static>(&self, handler: H) {
+    pub async fn add_handler<H: EventHandler + 'static>(&self, handler: H) -> ListenerId {
         let handler = Arc::new(handler);
         self.on_raw(move |event, client| {
             let handler = Arc::clone(&handler);
             async move { handler.handle(event, client).await }
         })
-        .await;
+        .await
     }
 
     /// 注册一个强类型事件处理器。
-    pub async fn on<T, F, Fut>(&self, handler: F)
+    pub async fn on<T, F, Fut>(&self, handler: F) -> ListenerId
     where
         T: Event,
         F: Fn(T) -> Fut + Send + Sync + 'static,
@@ -185,30 +197,35 @@ impl EventRouter {
             Ok(parsed) => Box::pin(handler(parsed)),
             Err(error) => Box::pin(std::future::ready(Err(error))),
         });
+        self.insert_handler(T::NAMES, wrapped).await
+    }
+
+    async fn insert_handler(&self, names: &[&'static str], handler: Arc<HandlerFn>) -> ListenerId {
+        let id = ListenerId::next();
         let mut handlers = self.handlers.write().await;
-        for &name in T::NAMES {
-            Arc::make_mut(handlers.entry(name).or_default()).push(Arc::clone(&wrapped));
+        for &name in names {
+            Arc::make_mut(handlers.entry(name).or_default()).push((id, Arc::clone(&handler)));
         }
+        id
     }
 
     /// 注册接收所有事件的原始处理器，包括未知事件。
-    pub async fn on_raw<F, Fut>(&self, handler: F)
+    pub async fn on_raw<F, Fut>(&self, handler: F) -> ListenerId
     where
         F: Fn(EventEnvelope, Arc<QQBotClient>) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
         self.on_raw_ref(move |event| handler(EventEnvelope::clone(event), event.bot()))
-            .await;
+            .await
     }
 
-    pub(crate) async fn on_raw_ref<F, Fut>(&self, handler: F)
+    pub(crate) async fn on_raw_ref<F, Fut>(&self, handler: F) -> ListenerId
     where
         F: Fn(&BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        let mut handlers = self.handlers.write().await;
-        Arc::make_mut(handlers.entry("*").or_default())
-            .push(Arc::new(move |event| Box::pin(handler(event))));
+        self.insert_handler(&["*"], Arc::new(move |event| Box::pin(handler(event))))
+            .await
     }
 
     /// 依次执行强类型处理器、原始处理器和字符串订阅，同组内按注册顺序执行。
@@ -276,7 +293,7 @@ impl EventRouter {
                 handlers.get("*").cloned(),
             ]
         };
-        for handler in handlers.iter().flatten().flat_map(|list| list.iter()) {
+        for (_, handler) in handlers.iter().flatten().flat_map(|list| list.iter()) {
             policy.handle(handler(event).await, first_error)?;
         }
 

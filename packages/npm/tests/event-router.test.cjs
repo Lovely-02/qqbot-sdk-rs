@@ -5,6 +5,21 @@ const { Bot, EventRouter } = require('..');
 const createBot = () => new Bot({ appId: 'test', appSecret: 'test' });
 const message = { id: null, name: 'MESSAGE_CREATE', sequence: null, data: {} };
 
+test('按 ID 移除自定义模型的所有事件名，保留其他监听器', async () => {
+  const bot = createBot();
+  const seen = [];
+  const id = bot.eventRouter.onCustomModel(
+    { names: ['FIRST', 'SECOND'], parse: (data) => data.value },
+    (value) => seen.push(value),
+  );
+  bot.on('SECOND', () => seen.push('named'));
+  await bot.dispatch({ ...message, name: 'FIRST', data: { value: 1 } });
+  assert.equal(bot.off(id), true);
+  assert.equal(bot.off(id), false);
+  await bot.dispatch({ ...message, name: 'SECOND', data: { value: 2 } });
+  assert.deepEqual(seen, [1, 'named']);
+});
+
 test('角色变更可通过 notice.group.admin 订阅，并定位发生变更的成员', async () => {
   const bot = createBot();
   const seen = [];

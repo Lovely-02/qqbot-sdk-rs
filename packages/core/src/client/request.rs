@@ -9,6 +9,32 @@ use serde::{Serialize, de::DeserializeOwned};
 use tracing::{Instrument, info_span};
 
 impl QQBotClient {
+    /// 向当前 API 根地址发送请求。路径可带查询串，None 省略请求体，JsonValue::Null 发送 JSON null。
+    pub async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: impl Into<Option<crate::JsonValue>>,
+    ) -> Result<crate::JsonValue> {
+        let method = Method::from_bytes(method.as_bytes())
+            .map_err(|_| SdkError::InvalidInput("无效的 HTTP 方法".into()))?;
+        // 只接受相对路径，不让调用方通过请求参数改变凭据的接收地址。
+        if path.is_empty()
+            || path.starts_with("//")
+            || path.contains(['\\', '#'])
+            || path.chars().any(char::is_control)
+            || reqwest::Url::parse(path).is_ok()
+        {
+            return Err(SdkError::InvalidInput(
+                "需要 API 相对路径，可包含查询串".into(),
+            ));
+        }
+        match body.into() {
+            Some(value) => self.request_json(method, path, &value).await,
+            None => self.request_without_body(method, path).await,
+        }
+    }
+
     pub(crate) async fn request_json<B, T>(&self, method: Method, path: &str, body: &B) -> Result<T>
     where
         B: Serialize + ?Sized,
@@ -100,7 +126,7 @@ impl QQBotClient {
         let span = info_span!(
             "qq_http",
             method = %method,
-            path,
+            path = path.split('?').next().unwrap_or_default(),
             trace_id = super::next_span_id(),
             span_id = super::next_span_id(),
         );
@@ -109,8 +135,9 @@ impl QQBotClient {
             let separator = if path.starts_with('/') { "" } else { "/" };
             let url = [base, separator, path].concat();
             // 同一个 interaction_id 只能响应一次，即使请求方法是 PUT。
-            let retryable =
-                deduplicated || (method.is_idempotent() && !path.starts_with("/interactions/"));
+            let retryable = deduplicated
+                || (method.is_idempotent()
+                    && !path.trim_start_matches('/').starts_with("interactions/"));
             let mut refreshed = false;
             let mut retries = 0;
             loop {

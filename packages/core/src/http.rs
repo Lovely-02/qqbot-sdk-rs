@@ -54,7 +54,11 @@ pub(crate) enum EmptyBody {
     Error,
 }
 
-pub(crate) fn log_error(error: reqwest::Error) -> SdkError {
+pub(crate) fn log_error(mut error: reqwest::Error) -> SdkError {
+    // 调用方提供的查询串可能携带签名，日志和返回的错误均不保留它。
+    if let Some(url) = error.url_mut() {
+        url.set_query(None);
+    }
     error!(target: API_ERROR_LOG_TARGET, "{error}");
     error.into()
 }
