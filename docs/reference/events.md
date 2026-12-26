@@ -10,6 +10,7 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 
 | 你想收到什么 | 推荐订阅名 | 查看字段和三端示例 |
 | --- | --- | --- |
+| 好友或群成员戳一戳 | `FRIEND_POKE`、`GROUP_POKE` | [戳一戳](#戳一戳) |
 | 只收到群里的 @ | `GROUP_AT_MESSAGE_CREATE` | [群聊](/events/group) |
 | 群里的 @ 和普通消息 | `message.group` | [群聊权限](/events/group) |
 | 机器人能否主动发消息 | `notice.group.bot.proactive` | [主动消息开关](/events/group#机器人状态与权限) |
@@ -24,6 +25,60 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 ::: tip 🎐 为什么同一条消息回了两次？
 群聊 @ 会同时匹配官方名称 `GROUP_AT_MESSAGE_CREATE`、别名 `groupAtMessageCreate`、主题 `message.group`、父主题 `message` 和通用订阅 `event`。如果在多处注册回复逻辑，每个匹配的监听器都可能发一条消息。建议只在最符合业务范围的监听器里回复。
 :::
+
+## 戳一戳
+
+QQBot 在[单聊](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/c2c_message_create.html)、[群 @](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_at_message_create.html) 和[全量群消息](https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_message_create.html)里用 `message_type = 104` 标识戳一戳。按原消息开通订阅，WebSocket 使用 `GROUP_AND_C2C_EVENT`。收到后，SDK 先分发原消息，再匹配下表的订阅名、别名、主题及父主题。回调中的 `event.name` 保留原事件名，通用 `event` 只触发一次。同一段回复逻辑只需注册在一个订阅名下，避免重复回复。
+
+| 原事件 | SDK 订阅名 | 别名 | 主题 |
+| --- | --- | --- | --- |
+| `C2C_MESSAGE_CREATE` | `FRIEND_POKE` | `friendPoke` | `notice.friend.poke` |
+| `GROUP_AT_MESSAGE_CREATE`、`GROUP_MESSAGE_CREATE` | `GROUP_POKE` | `groupPoke` | `notice.group.poke` |
+
+`content` 是完整文案，`nudge.action` 是动作。`nudge.from` 和 `nudge.to` 分别是发起者和目标。单聊读 `user_openid`，群聊读 `member_openid`，群内可用 `to.is_you` 判断是否戳了当前机器人。事件仍可用 `reply` 回复普通消息。
+
+::: code-group
+
+~~~rust [Rust]
+bot.on("GROUP_POKE", |event| async move {
+    if let Some(action) = event.data.pointer("/nudge/action").and_then(|v| v.as_str()) {
+        println!("{action}");
+    }
+    Ok(())
+}).await;
+~~~
+
+~~~js [Node.js]
+bot.on('GROUP_POKE', ({ data }) => {
+  if (data.nudge?.to?.is_you) console.log(data.content);
+});
+~~~
+
+~~~python [Python]
+async def on_poke(event):
+    data = event["data"]
+    nudge = data.get("nudge") or {}
+    if (nudge.get("to") or {}).get("is_you"):
+        print(data.get("content"))
+
+bot.on("GROUP_POKE", on_poke)
+~~~
+
+:::
+
+### 主动戳人和转发通知（Node.js）
+
+只接收 QQBot 消息时，直接用上面的 `bot.on` 即可。主动戳人需要传入已登录的客户端 `client`，由它提供 `pickFriend(userId).poke(self)` 和 `sendGroupPoke(groupId, userId)`。两个方法都返回 `Promise<boolean>`，SDK 会原样返回结果或抛出异常。这里使用数字 QQ 号和群号，不能传 QQBot OpenID。
+
+~~~js
+import { createPoke } from 'qqbot-sdk-js';
+
+const poke = createPoke(bot, client);
+await poke.sendFriendPoke(userId); // 第二个参数传 true 可戳自己
+await poke.sendGroupPoke(groupId, userId);
+~~~
+
+用 `await poke.dispatch(event)` 转发客户端的 `PokeNotice` 通知时，`event.name` 分别为 `FRIEND_POKE` 或 `GROUP_POKE`。通知保留 `operator_id`、`target_id`、`user_id`、`action`、`suffix` 和群通知的 `group_id`。这些通知没有 QQBot 消息 ID，不能用 `reply` 回复。转发不会自动回戳。
 
 ## WebSocket Intents
 
@@ -50,11 +105,11 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 
 ## 主题表
 
-从事件名查主题，或输入主题的一部分反查官方事件。同一主题可能对应多个事件。
+从事件名查主题，或输入主题的一部分反查事件。`FRIEND_POKE` 和 `GROUP_POKE` 是 [SDK 提供的戳一戳订阅名](#戳一戳)。
 
 <ReferenceFilter label="筛选事件与主题" placeholder="如 groupAtMessageCreate 或 notice.guild">
 
-| 官方事件 | SDK 主题 |
+| 事件或订阅名 | SDK 主题 |
 | --- | --- |
 | `GROUP_AT_MESSAGE_CREATE` | `message.group` |
 | `GROUP_MESSAGE_CREATE` | `message.group` |
@@ -62,6 +117,8 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 | `DIRECT_MESSAGE_CREATE` | `message.private.guild` |
 | `AT_MESSAGE_CREATE` | `message.guild.at` |
 | `MESSAGE_CREATE` | `message.guild.normal` |
+| `FRIEND_POKE` | `notice.friend.poke` |
+| `GROUP_POKE` | `notice.group.poke` |
 | `FRIEND_ADD` | `notice.friend.increase` |
 | `FRIEND_DEL` | `notice.friend.decrease` |
 | `C2C_MSG_RECEIVE` | `notice.friend.message.receive` |

@@ -148,7 +148,7 @@ permissions = await bot.api.channels.member_permissions(channel_id, user_id)
 :::
 
 - 要管理成员、角色或禁言，查[频道 API](/api/guilds#roles)。
-- 要管理精华、日程、帖子、表情或音频，查[子频道 API](/api/channels)。
+- 要管理精华、帖子、表情或音频，查[子频道 API](/api/channels)。
 
 ## 菜单、面板和按钮互动
 

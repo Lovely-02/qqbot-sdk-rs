@@ -4,7 +4,7 @@ outline: 2
 
 # 📌 子频道内容与权限 {#子频道内容与权限}
 
-给子频道置顶消息、排日程，都从 `channels` 开始。已有 `guild_id` 时，先用 [`list`](#list) 找到目标 `channel_id`。想直接发消息，前往 [`messages.send_channel`](/api/messages#send-channel)。
+给子频道置顶消息，从 `channels` 开始。已有 `guild_id` 时，先用 [`list`](#list) 找到目标 `channel_id`。想直接发消息，前往 [`messages.send_channel`](/api/messages#send-channel)。
 
 | Rust | Node.js | Python |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ pins = await bot.api.channels.list_pins(channel_id)
 
 [三端方法对照](/reference/api#公共方法索引) · [QQ 官方 API](https://bot.q.qq.com/wiki/develop/api-v2/)
 
-[子频道资料与设置](#子频道资料与设置) · [精华与撤回](#精华与撤回) · [帖子](#帖子) · [日程](#日程) · [表情回应](#表情回应) · [语音与麦克风](#语音与麦克风) · [成员与角色权限](#成员与角色权限)
+[子频道资料与设置](#子频道资料与设置) · [精华与撤回](#精华与撤回) · [帖子](#帖子) · [表情回应](#表情回应) · [语音与麦克风](#语音与麦克风) · [成员与角色权限](#成员与角色权限)
 
 ## 子频道资料与设置
 
@@ -174,62 +174,6 @@ pins = await bot.api.channels.list_pins(channel_id)
 - Rust · `delete_thread(channel_id: &str, thread_id: &str) -> Result<()>`。
 - Node.js · `deleteThread(channel_id: string, thread_id: string): Promise<void>`。
 - Python · `delete_thread(channel_id: str, thread_id: str) -> None`。
-- 返回 · 无响应数据。
-
-## 日程
-
-### `list_schedules`
-
-获取日程列表。
-
-- Rust · `list_schedules(channel_id: &str) -> Result<Value>`。
-- Node.js · `listSchedules(channel_id: string): Promise<any>`。
-- Python · `list_schedules(channel_id: str) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `list_schedules_since`
-
-获取日程列表，可选 `since` 时间戳过滤结束时间。
-
-- Rust · `list_schedules_since(channel_id: &str, since: Option<&str>) -> Result<Value>`。
-- Node.js · `listSchedulesSince(channel_id: string, since?: string | null): Promise<any>`。
-- Python · `list_schedules_since(channel_id: str, since: str | None = None) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `get_schedule`
-
-获取日程详情。
-
-- Rust · `get_schedule(channel_id: &str, schedule_id: &str) -> Result<Value>`。
-- Node.js · `getSchedule(channel_id: string, schedule_id: string): Promise<any>`。
-- Python · `get_schedule(channel_id: str, schedule_id: str) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `create_schedule`
-
-创建日程。
-
-- Rust · `create_schedule(channel_id: &str, body: &Value) -> Result<Value>`。
-- Node.js · `createSchedule(channel_id: string, body: Record<string, unknown>): Promise<any>`。
-- Python · `create_schedule(channel_id: str, body: dict[str, Any]) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `update_schedule`
-
-更新日程。
-
-- Rust · `update_schedule(channel_id: &str, schedule_id: &str, body: &Value) -> Result<Value>`。
-- Node.js · `updateSchedule(channel_id: string, schedule_id: string, body: Record<string, unknown>): Promise<any>`。
-- Python · `update_schedule(channel_id: str, schedule_id: str, body: dict[str, Any]) -> Any`。
-- 返回 · QQ 接口返回的 JSON。
-
-### `delete_schedule`
-
-删除日程。
-
-- Rust · `delete_schedule(channel_id: &str, schedule_id: &str) -> Result<()>`。
-- Node.js · `deleteSchedule(channel_id: string, schedule_id: string): Promise<void>`。
-- Python · `delete_schedule(channel_id: str, schedule_id: str) -> None`。
 - 返回 · 无响应数据。
 
 ## 表情回应

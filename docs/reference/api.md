@@ -10,7 +10,7 @@ import ReferenceFilter from '../.vitepress/theme/ReferenceFilter.vue'
 
 ## 按接口分组查阅
 
-**12 个分组，137 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
+**12 个分组，131 个方法。** 按任务进入分组，查看三端示例、参数与返回值。知道方法名时，可以直接跳到[公共方法索引](#公共方法索引)。
 
 | 我想做什么 | API 分组 | 常用入口 |
 | --- | --- | --- |
@@ -142,12 +142,6 @@ print(image["url"])
 | [`list_pins`](/api/channels#list-pins) | [`listPins`](/api/channels#list-pins) | [`list_pins`](/api/channels#list-pins) |
 | [`pin_message`](/api/channels#pin-message) | [`pinMessage`](/api/channels#pin-message) | [`pin_message`](/api/channels#pin-message) |
 | [`unpin_message`](/api/channels#unpin-message) | [`unpinMessage`](/api/channels#unpin-message) | [`unpin_message`](/api/channels#unpin-message) |
-| [`create_schedule`](/api/channels#create-schedule) | [`createSchedule`](/api/channels#create-schedule) | [`create_schedule`](/api/channels#create-schedule) |
-| [`list_schedules`](/api/channels#list-schedules) | [`listSchedules`](/api/channels#list-schedules) | [`list_schedules`](/api/channels#list-schedules) |
-| [`list_schedules_since`](/api/channels#list-schedules-since) | [`listSchedulesSince`](/api/channels#list-schedules-since) | [`list_schedules_since`](/api/channels#list-schedules-since) |
-| [`get_schedule`](/api/channels#get-schedule) | [`getSchedule`](/api/channels#get-schedule) | [`get_schedule`](/api/channels#get-schedule) |
-| [`update_schedule`](/api/channels#update-schedule) | [`updateSchedule`](/api/channels#update-schedule) | [`update_schedule`](/api/channels#update-schedule) |
-| [`delete_schedule`](/api/channels#delete-schedule) | [`deleteSchedule`](/api/channels#delete-schedule) | [`delete_schedule`](/api/channels#delete-schedule) |
 | [`add_reaction`](/api/channels#add-reaction) | [`addReaction`](/api/channels#add-reaction) | [`add_reaction`](/api/channels#add-reaction) |
 | [`remove_reaction`](/api/channels#remove-reaction) | [`removeReaction`](/api/channels#remove-reaction) | [`remove_reaction`](/api/channels#remove-reaction) |
 | [`list_reactions`](/api/channels#list-reactions) | [`listReactions`](/api/channels#list-reactions) | [`list_reactions`](/api/channels#list-reactions) |
