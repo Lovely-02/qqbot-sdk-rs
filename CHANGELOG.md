@@ -2,6 +2,13 @@
 
 🌸 **版本记录** · [在线手册](https://lovely-02.github.io/qqbot-sdk-rs/) · [三端 API 对照](https://lovely-02.github.io/qqbot-sdk-rs/reference/api.html) · [GitHub Releases](https://github.com/Lovely-02/qqbot-sdk-rs/releases)
 
+## [0.7.1](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.7.0...qqbot-sdk-rs-v0.7.1) (2026-12-26)
+
+
+### ⚡ 性能优化
+
+* 三端支持好友和群聊戳一戳事件，移除已下线的频道日程接口 ([8c738e8](https://github.com/Lovely-02/qqbot-sdk-rs/commit/8c738e8224d0081c3ba27ddffa3bedea7486efc8))
+
 ## [0.7.0](https://github.com/Lovely-02/qqbot-sdk-rs/compare/qqbot-sdk-rs-v0.6.4...qqbot-sdk-rs-v0.7.0) (2026-12-22)
 
 
