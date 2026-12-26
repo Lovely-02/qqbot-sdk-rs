@@ -62,6 +62,7 @@ export interface C2cMessageReceiveFields extends Record<string, unknown> {
   author?: UserFields | null;
   timestamp?: string | null;
   message_type?: number | null;
+  nudge?: NudgeFields | null;
   message_scene?: MessageSceneFields | null;
   attachments?: Array<MessageAttachmentFields>;
   ark_data?: ArkDataFields | null;
@@ -225,6 +226,7 @@ export interface GroupAtMessageCreateFields extends Record<string, unknown> {
   author?: UserFields | null;
   timestamp?: string | null;
   message_type?: number | null;
+  nudge?: NudgeFields | null;
   message_scene?: MessageSceneFields | null;
   attachments?: Array<MessageAttachmentFields>;
   mentions?: Array<UserFields>;
@@ -323,6 +325,7 @@ export interface GroupMessageCreateFields extends Record<string, unknown> {
   author?: UserFields | null;
   timestamp?: string | null;
   message_type?: number | null;
+  nudge?: NudgeFields | null;
   message_scene?: MessageSceneFields | null;
   attachments?: Array<MessageAttachmentFields>;
   mentions?: Array<UserFields>;
@@ -651,6 +654,12 @@ export interface MessageRequestFields extends Record<string, unknown> {
 export interface MessageSceneFields extends Record<string, unknown> {
   source?: string | null;
   ext?: Array<string>;
+}
+
+export interface NudgeFields extends Record<string, unknown> {
+  from?: UserFields | null;
+  to?: UserFields | null;
+  action?: string | null;
 }
 
 export interface ReactionEmojiFields extends Record<string, unknown> {

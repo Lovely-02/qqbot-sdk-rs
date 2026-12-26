@@ -49,7 +49,7 @@ pub use subscription::{BotEvent, ListenerId};
 pub use topics::EVENT_TOPICS;
 pub use webhook::{CallbackValidationResponse, Webhook, WebhookVerifier};
 pub use websocket::{GatewayClient, GatewayConfig};
-/// 返回网关事件的中文名称。
+/// 返回事件的中文名称。
 pub fn event_display_name(event: &str) -> &'static str {
     match event {
         "GUILD_CREATE" => "加入频道",
@@ -81,6 +81,8 @@ pub fn event_display_name(event: &str) -> &'static str {
         "GROUP_ADD_ROBOT" => "加入群聊",
         "GROUP_DEL_ROBOT" => "移出群聊",
         "GROUP_BOT_PROACTIVE_MSG_CHANGE" => "机器人主动消息开关变更",
+        "GROUP_POKE" => "群戳一戳",
+        "FRIEND_POKE" => "好友戳一戳",
         "GROUP_BOT_RECV_SCOPE_CHANGE" => "机器人接收消息范围变更",
         "GROUP_BOT_PERMISSION_CHANGE" => "机器人管理员权限变更",
         "SUBSCRIBE_MESSAGE_STATUS" => "订阅消息授权状态变更",

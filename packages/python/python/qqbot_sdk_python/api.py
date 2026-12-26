@@ -125,29 +125,6 @@ class ChannelsMethods(_ApiGroup):
     async def unpin_message(self, channel_id: str, message_id: str) -> None:
         return await self._client._call("channels.unpinMessage", channel_id, message_id)
 
-    async def create_schedule(self, channel_id: str, body: dict[str, Any]) -> Any:
-        return await self._client._call("channels.createSchedule", channel_id, body)
-
-    async def list_schedules(self, channel_id: str) -> Any:
-        return await self._client._call("channels.listSchedules", channel_id)
-
-    async def list_schedules_since(self, channel_id: str, since: str | None = None) -> Any:
-        return await self._client._call("channels.listSchedulesSince", channel_id, since)
-
-    async def get_schedule(self, channel_id: str, schedule_id: str) -> Any:
-        return await self._client._call("channels.getSchedule", channel_id, schedule_id)
-
-    async def update_schedule(
-        self,
-        channel_id: str,
-        schedule_id: str,
-        body: dict[str, Any],
-    ) -> Any:
-        return await self._client._call("channels.updateSchedule", channel_id, schedule_id, body)
-
-    async def delete_schedule(self, channel_id: str, schedule_id: str) -> None:
-        return await self._client._call("channels.deleteSchedule", channel_id, schedule_id)
-
     async def add_reaction(
         self,
         channel_id: str,

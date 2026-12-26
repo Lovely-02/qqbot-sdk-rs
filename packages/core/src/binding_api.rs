@@ -166,43 +166,6 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
                 .await?;
             Ok(Value::Null)
         }
-        "channels.createSchedule" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let body: Value = args.next().unwrap_or(Value::Null);
-            api.channels().create_schedule(&channel_id, &body).await
-        }
-        "channels.listSchedules" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.channels().list_schedules(&channel_id).await
-        }
-        "channels.listSchedulesSince" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let since: Option<String> = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.channels()
-                .list_schedules_since(&channel_id, since.as_deref())
-                .await
-        }
-        "channels.getSchedule" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.channels().get_schedule(&channel_id, &schedule_id).await
-        }
-        "channels.updateSchedule" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let body: Value = args.next().unwrap_or(Value::Null);
-            api.channels()
-                .update_schedule(&channel_id, &schedule_id, &body)
-                .await
-        }
-        "channels.deleteSchedule" => {
-            let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let schedule_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            api.channels()
-                .delete_schedule(&channel_id, &schedule_id)
-                .await?;
-            Ok(Value::Null)
-        }
         "channels.addReaction" => {
             let channel_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let message_id: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;

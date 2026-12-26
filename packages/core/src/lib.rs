@@ -68,7 +68,7 @@ pub use logging::{Format as LogFormat, LogTarget, SakuraLogger, WorkerGuard};
 pub use models::{
     Ark, ArkData, Channel, Embed, FriendAuthor, GatewayBotResponse, Group, Guild, InputNotify,
     Keyboard, Media, Message, MessageAttachment, MessageElement, MessageExtInfo, MessageReference,
-    MessageRequest, MessageScene, SessionStartLimit, User,
+    MessageRequest, MessageScene, Nudge, SessionStartLimit, User,
 };
 pub use models::{BotPermissionItem, GroupAnnouncement, GroupAnnouncementPage, GroupBotState};
 pub use models::{MediaUploadRequest, StreamMessageRequest, StreamMessageResponse, SuggestPrompt};

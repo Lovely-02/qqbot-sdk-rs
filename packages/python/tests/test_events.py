@@ -2,7 +2,7 @@ import asyncio
 from typing import get_type_hints
 from unittest import IsolatedAsyncioTestCase
 
-from qqbot_sdk_python import Bot, EventRouter, EventTargets, Guild
+from qqbot_sdk_python import EVENT_TOPICS, Bot, EventRouter, EventTargets, Guild
 from qqbot_sdk_python.bot import EventRouter as BotEventRouter
 
 
@@ -10,6 +10,32 @@ class EventRouterTests(IsolatedAsyncioTestCase):
     def setUp(self):
         self.bot = Bot("test", "test")
         self.event = {"name": "GROUP_MESSAGE_CREATE", "data": {"content": "hello"}}
+
+    async def test_poke_subscriptions(self):
+        for name, topic in (("GROUP_POKE", "notice.group.poke"), ("FRIEND_POKE", "notice.friend.poke")):
+            self.assertEqual(EVENT_TOPICS[name], topic)
+            seen = []
+            self.bot.once(name, lambda e: seen.append(e["name"]))
+            self.bot.once(topic, lambda e: seen.append(e["data"]))
+            await self.bot.dispatch({"name": name, "data": {"action": "拍了拍"}})
+            self.assertEqual(seen, [name, {"action": "拍了拍"}])
+
+    async def test_nudge_preserves_message_and_notice(self):
+        seen = []
+        self.bot.on("event", lambda e: seen.append("event"))
+        self.bot.on("GROUP_POKE", lambda e: seen.append("GROUP_POKE"))
+        self.bot.on("FRIEND_POKE", lambda e: seen.append("FRIEND_POKE"))
+        self.bot.on("notice.group.poke", lambda e: seen.append(("group", e["data"]["nudge"]["to"])))
+        self.bot.on("notice.friend.poke", lambda e: seen.append(("friend", e["data"]["nudge"]["from"])))
+        self.bot.on("message", lambda e: seen.append(e["name"]))
+        data = {"message_type": 104, "nudge": {"from": {"id": "u"}, "to": {"is_you": False}}}
+        for name in ("C2C_MESSAGE_CREATE", "GROUP_MESSAGE_CREATE", "GROUP_AT_MESSAGE_CREATE"):
+            await self.bot.dispatch({"name": name, "data": data})
+            kind = ("friend", {"id": "u"}) if name.startswith("C2C") else ("group", {"is_you": False})
+            self.assertEqual(seen, ["event", name, kind[0].upper() + "_POKE", kind])
+            seen.clear()
+        await self.bot.dispatch({"name": "GROUP_MESSAGE_CREATE", "data": {"content": "戳一戳"}})
+        self.assertEqual(seen, ["event", "GROUP_MESSAGE_CREATE"])
 
     def test_public_imports_and_annotations(self):
         self.assertIs(BotEventRouter, EventRouter)

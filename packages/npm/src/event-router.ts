@@ -126,7 +126,7 @@ export class EventRouter {
   /** @internal */
   async deliver(event: BotEvent, policy: DispatchErrorPolicy, extra?: EventRouter): Promise<void> {
     const route = extra ?? this;
-    const names = subscriptionNames(event.name);
+    const names = subscriptionNames(event.name, event.data?.message_type);
     const typed: Listener[] = [];
     const raw: Listener[] = [];
     for (const { topics, listener } of route.#handlers.values()) {

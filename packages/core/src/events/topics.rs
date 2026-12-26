@@ -4,7 +4,7 @@ use std::{
     sync::{LazyLock, OnceLock},
 };
 
-/// 官方事件与分层订阅主题的映射。Node.js 的主题表由此生成。
+/// 平台事件和 SDK 事件的订阅主题。Node.js 和 Python 的主题表由此生成。
 pub const EVENT_TOPICS: &[(&str, &str)] = &[
     ("GROUP_AT_MESSAGE_CREATE", "message.group"),
     ("GROUP_MESSAGE_CREATE", "message.group"),
@@ -12,6 +12,8 @@ pub const EVENT_TOPICS: &[(&str, &str)] = &[
     ("DIRECT_MESSAGE_CREATE", "message.private.guild"),
     ("AT_MESSAGE_CREATE", "message.guild.at"),
     ("MESSAGE_CREATE", "message.guild.normal"),
+    ("FRIEND_POKE", "notice.friend.poke"),
+    ("GROUP_POKE", "notice.group.poke"),
     ("FRIEND_ADD", "notice.friend.increase"),
     ("FRIEND_DEL", "notice.friend.decrease"),
     ("C2C_MSG_RECEIVE", "notice.friend.message.receive"),
@@ -106,7 +108,22 @@ static TOPICS_BY_EVENT: LazyLock<HashMap<&str, EventTopic>> = LazyLock::new(|| {
         .collect()
 });
 
-pub(super) fn subscription_names(name: &str) -> impl Iterator<Item = &str> {
+pub(super) fn subscription_names(
+    name: &str,
+    message_type: Option<u64>,
+) -> impl Iterator<Item = &str> {
+    let poke = match (name, message_type) {
+        ("C2C_MESSAGE_CREATE", Some(104)) => Some("FRIEND_POKE"),
+        ("GROUP_AT_MESSAGE_CREATE" | "GROUP_MESSAGE_CREATE", Some(104)) => Some("GROUP_POKE"),
+        _ => None,
+    };
+    // 戳一戳复用原消息上下文，通用 event 只分发一次。
+    iter::once("event")
+        .chain(named_topics(name))
+        .chain(poke.into_iter().flat_map(named_topics))
+}
+
+fn named_topics(name: &str) -> impl Iterator<Item = &str> {
     let topic = TOPICS_BY_EVENT.get(name);
     let alias = topic.map(|topic| {
         topic
@@ -128,8 +145,7 @@ pub(super) fn subscription_names(name: &str) -> impl Iterator<Item = &str> {
             })
             .as_str()
     });
-    ["event", name]
-        .into_iter()
+    iter::once(name)
         .chain(alias)
         .chain(iter::successors(topic.map(|topic| topic.topic), |name| {
             name.rsplit_once('.').map(|(parent, _)| parent)

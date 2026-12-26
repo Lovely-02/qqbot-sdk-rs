@@ -38,6 +38,7 @@ export type {
   UploadPrepareResponseFields as UploadPrepareResponse,
 } from './event-models.generated';
 export { eventTopics } from './event-topics';
+export { createPoke, pokeEnvelope, type PokeNotice } from './poke';
 
 export type BotMode = 'public' | 'private' | 'webhook';
 export type GuildMode = Exclude<BotMode, 'webhook'>;
@@ -165,6 +166,8 @@ export interface Guild {
   channels(): ReturnType<BotApi['guilds']['channels']>;
 }
 export interface EventData extends Record<string, unknown> {
+  message_type?: number | null;
+  nudge?: import('./event-models.generated').NudgeFields | null;
   id?: string;
   content?: string;
   group_openid?: string;

@@ -38,12 +38,6 @@ export interface BotApi {
     listPins(channel_id: string): Promise<any>;
     pinMessage(channel_id: string, message_id: string): Promise<any>;
     unpinMessage(channel_id: string, message_id: string): Promise<void>;
-    createSchedule(channel_id: string, body: Record<string, unknown>): Promise<any>;
-    listSchedules(channel_id: string): Promise<any>;
-    listSchedulesSince(channel_id: string, since?: string | null): Promise<any>;
-    getSchedule(channel_id: string, schedule_id: string): Promise<any>;
-    updateSchedule(channel_id: string, schedule_id: string, body: Record<string, unknown>): Promise<any>;
-    deleteSchedule(channel_id: string, schedule_id: string): Promise<void>;
     addReaction(channel_id: string, message_id: string, reaction_type: string, reaction_id: string): Promise<any>;
     removeReaction(channel_id: string, message_id: string, reaction_type: string, reaction_id: string): Promise<void>;
     listReactions(channel_id: string, message_id: string, reaction_type: string, reaction_id: string, cookie?: string | null, limit?: number | null): Promise<any>;
@@ -212,12 +206,6 @@ export function createApi(
       listPins: (...args: any[]) => invoke('channels.listPins', args),
       pinMessage: (...args: any[]) => invoke('channels.pinMessage', args),
       unpinMessage: (...args: any[]) => invoke('channels.unpinMessage', args) as Promise<void>,
-      createSchedule: (...args: any[]) => invoke('channels.createSchedule', args),
-      listSchedules: (...args: any[]) => invoke('channels.listSchedules', args),
-      listSchedulesSince: (...args: any[]) => invoke('channels.listSchedulesSince', args),
-      getSchedule: (...args: any[]) => invoke('channels.getSchedule', args),
-      updateSchedule: (...args: any[]) => invoke('channels.updateSchedule', args),
-      deleteSchedule: (...args: any[]) => invoke('channels.deleteSchedule', args) as Promise<void>,
       addReaction: (...args: any[]) => invoke('channels.addReaction', args),
       removeReaction: (...args: any[]) => invoke('channels.removeReaction', args) as Promise<void>,
       listReactions: (...args: any[]) => invoke('channels.listReactions', args),

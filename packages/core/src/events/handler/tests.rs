@@ -23,6 +23,29 @@ fn message() -> EventEnvelope {
 }
 
 #[test]
+fn pokes_route_to_the_correct_notice_parent() {
+    for (name, alias, topic, parent) in [
+        (
+            "FRIEND_POKE",
+            "friendPoke",
+            "notice.friend.poke",
+            "notice.friend",
+        ),
+        (
+            "GROUP_POKE",
+            "groupPoke",
+            "notice.group.poke",
+            "notice.group",
+        ),
+    ] {
+        assert_eq!(
+            topics::subscription_names(name, None).collect::<Vec<_>>(),
+            ["event", name, alias, topic, parent, "notice"]
+        );
+    }
+}
+
+#[test]
 fn group_changes_route_by_alias_and_notice_topic() {
     for (name, alias, topic) in [
         (
@@ -46,7 +69,7 @@ fn group_changes_route_by_alias_and_notice_topic() {
             "notice.group.bot.permission",
         ),
     ] {
-        let names = topics::subscription_names(name).collect::<Vec<_>>();
+        let names = topics::subscription_names(name, None).collect::<Vec<_>>();
         assert_eq!(&names[..4], ["event", name, alias, topic]);
         assert!(names.ends_with(&["notice.group", "notice"]));
         assert_ne!(event_display_name(name), "未知事件");
@@ -314,4 +337,49 @@ async fn stop_preserves_unreached_once_and_continue_returns_first_error() {
         assert_eq!(calls.load(Ordering::Relaxed), expected);
     }
     assert!(!bot.off(id).await);
+}
+
+#[tokio::test]
+async fn nudge_keeps_message_and_routes_notice_once() {
+    let router = EventRouter::new();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    for topic in [
+        "event",
+        "message",
+        "FRIEND_POKE",
+        "GROUP_POKE",
+        "notice.friend.poke",
+        "notice.group.poke",
+        "notice",
+    ] {
+        let calls = calls.clone();
+        router
+            .on_named(topic, move |_| {
+                calls.lock().unwrap().push(topic);
+                async { Ok(()) }
+            })
+            .await;
+    }
+    let mut e = message();
+    e.data = json!({"id":"msg","content":"小华戳了戳你","message_type":104,
+        "nudge":{"from":{"user_openid":"u"},"to":{"is_you":true},"action":"戳一戳","future":false}});
+    let parsed: C2cMessageReceive = serde_json::from_value(e.data.clone()).unwrap();
+    let poke = parsed.nudge.unwrap();
+    assert_eq!(poke.from.unwrap().user_openid.as_deref(), Some("u"));
+    assert_eq!(poke.extra["future"], false);
+    for (name, poke, topic) in [
+        ("C2C_MESSAGE_CREATE", "FRIEND_POKE", "notice.friend.poke"),
+        ("GROUP_AT_MESSAGE_CREATE", "GROUP_POKE", "notice.group.poke"),
+        ("GROUP_MESSAGE_CREATE", "GROUP_POKE", "notice.group.poke"),
+    ] {
+        e.name = name.into();
+        router.dispatch(e.clone(), bot()).await.unwrap();
+        assert_eq!(
+            std::mem::take(&mut *calls.lock().unwrap()),
+            ["event", "message", poke, topic, "notice"]
+        );
+    }
+    e.data["message_type"] = json!(0);
+    router.dispatch(e, bot()).await.unwrap();
+    assert_eq!(*calls.lock().unwrap(), ["event", "message"]);
 }

@@ -308,7 +308,8 @@ impl EventRouter {
         if local.is_none() && shared.is_none() {
             return Ok(());
         }
-        for name in topics::subscription_names(&event.name) {
+        let message_type = event.data.get("message_type").and_then(Value::as_u64);
+        for name in topics::subscription_names(&event.name, message_type) {
             for (router, snapshot) in [(self, &local), (bot, &shared)] {
                 let Some(group) = snapshot.as_ref().and_then(|groups| groups.get(name)) else {
                     continue;

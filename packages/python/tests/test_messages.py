@@ -23,6 +23,15 @@ class MessageTests(IsolatedAsyncioTestCase):
         for method in ("create_announcement", "delete_announcement"):
             self.assertFalse(hasattr(api.guilds, method))
             self.assertFalse(hasattr(api.channels, method))
+        for verb in (
+            "create_schedule",
+            "list_schedules",
+            "list_schedules_since",
+            "get_schedule",
+            "update_schedule",
+            "delete_schedule",
+        ):
+            self.assertFalse(hasattr(api.channels, verb))
         for method in ("pin_message", "unpin_message", "list_pins"):
             self.assertTrue(hasattr(api.channels, method))
         self.assertEqual(

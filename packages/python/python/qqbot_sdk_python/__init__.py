@@ -35,6 +35,7 @@ from .bot import EventRouter as EventRouter
 from .bot import EventHandler as EventHandler
 from .bot import RawEventListener as RawEventListener
 from .event_models import EVENT_MODEL_NAMES as EVENT_MODEL_NAMES
+from .event_models import NudgeFields as NudgeFields
 from .event_models import OpCode as OpCode
 from .event_models import Payload as Payload
 from .event_models import UploadConfigFields as UploadConfig
@@ -94,6 +95,7 @@ __all__ = [
     "GatewayShardManager",
     "HttpClient",
     "MessageEventData",
+    "NudgeFields",
     "OpCode",
     "ParsedEvent",
     "Payload",

@@ -1,6 +1,7 @@
 """Generate wire event models from the Rust structs used by binding_event."""
 
 import json
+import keyword
 import re
 
 
@@ -195,6 +196,11 @@ def event_models(source_root, response_models):
         # Keep these declarations importable on Python 3.10 without typing_extensions.
         required = [(key, typ) for key, optional, _, typ in fields if not optional]
         optional = [(key, typ) for key, opt, _, typ in fields if opt]
+        # Python 关键字（如 nudge.from）只能用函数式 TypedDict 保留原始键名。
+        if not required and any(keyword.iskeyword(key) for key, _ in optional):
+            entries = ", ".join(f"{key!r}: {typ!r}" for key, typ in optional)
+            py += ["", "", f"{name}Fields = TypedDict('{name}Fields', {{{entries}}}, total=False)"]
+            continue
         base = "TypedDict"
         if required:
             base = f"_{name}Required"

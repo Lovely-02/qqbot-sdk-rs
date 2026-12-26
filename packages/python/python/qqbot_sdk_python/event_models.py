@@ -82,6 +82,7 @@ class C2cMessageReceiveFields(TypedDict, total=False):
     author: UserFields | None
     timestamp: str | None
     message_type: int | None
+    nudge: NudgeFields | None
     message_scene: MessageSceneFields | None
     attachments: list[MessageAttachmentFields]
     ark_data: ArkDataFields | None
@@ -253,6 +254,7 @@ class GroupAtMessageCreateFields(TypedDict, total=False):
     author: UserFields | None
     timestamp: str | None
     message_type: int | None
+    nudge: NudgeFields | None
     message_scene: MessageSceneFields | None
     attachments: list[MessageAttachmentFields]
     mentions: list[UserFields]
@@ -351,6 +353,7 @@ class GroupMessageCreateFields(TypedDict, total=False):
     author: UserFields | None
     timestamp: str | None
     message_type: int | None
+    nudge: NudgeFields | None
     message_scene: MessageSceneFields | None
     attachments: list[MessageAttachmentFields]
     mentions: list[UserFields]
@@ -707,6 +710,9 @@ class MessageRequestFields(TypedDict, total=False):
 class MessageSceneFields(TypedDict, total=False):
     source: str | None
     ext: list[str]
+
+
+NudgeFields = TypedDict('NudgeFields', {'from': 'UserFields | None', 'to': 'UserFields | None', 'action': 'str | None'}, total=False)
 
 
 class ReactionEmojiFields(TypedDict, total=False):

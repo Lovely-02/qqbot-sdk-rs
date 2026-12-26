@@ -7,6 +7,8 @@ EVENT_TOPICS = {
     "DIRECT_MESSAGE_CREATE": "message.private.guild",
     "AT_MESSAGE_CREATE": "message.guild.at",
     "MESSAGE_CREATE": "message.guild.normal",
+    "FRIEND_POKE": "notice.friend.poke",
+    "GROUP_POKE": "notice.group.poke",
     "FRIEND_ADD": "notice.friend.increase",
     "FRIEND_DEL": "notice.friend.decrease",
     "C2C_MSG_RECEIVE": "notice.friend.message.receive",

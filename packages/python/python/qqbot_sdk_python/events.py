@@ -212,11 +212,20 @@ class EventRouter:
             del self._listeners[name]
         return True
 
-    def _snapshot(self, event_name: str, extra: EventRouter | None) -> list[tuple[int, _Subscription]]:
+    def _snapshot(self, event: BotEvent, extra: EventRouter | None) -> list[tuple[int, _Subscription]]:
         # 先收集所有匹配项，回调中的增删留到下次分发生效。
         routers = (self,) if extra is None or extra is self else (extra, self)
         matched = []
-        for name in _subscription_names(event_name):
+        event_name = event["name"]
+        names = _subscription_names(event_name)
+        data = event.get("data")
+        # 复用戳一戳的别名和主题，跳过已经匹配的通用 event。
+        if isinstance(data, dict) and data.get("message_type") == 104:
+            if event_name == "C2C_MESSAGE_CREATE":
+                names += _subscription_names("FRIEND_POKE")[1:]
+            elif event_name in ("GROUP_MESSAGE_CREATE", "GROUP_AT_MESSAGE_CREATE"):
+                names += _subscription_names("GROUP_POKE")[1:]
+        for name in names:
             for router in routers:
                 if group := router._listeners.get(name):
                     matched.extend(group.items())
@@ -307,7 +316,7 @@ class EventRouter:
         for topics, listener in handlers:
             if topics is None:
                 await invoke(listener)
-        for listener_id, subscription in self._snapshot(event["name"], extra):
+        for listener_id, subscription in self._snapshot(event, extra):
             if subscription.claimed:
                 continue
             if subscription.once:

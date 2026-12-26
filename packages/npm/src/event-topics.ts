@@ -4,7 +4,7 @@ import { eventTopics } from './event-topics.generated';
 export { eventTopics };
 
 type Topics = typeof eventTopics;
-type OfficialName = keyof Topics;
+type EventName = keyof Topics;
 type Parents<T extends string> = T extends `${infer Head}.${infer Tail}`
   ? T | Head | `${Head}.${Parents<Tail>}`
   : T;
@@ -12,12 +12,12 @@ type CamelCase<T extends string> = T extends `${infer Head}_${infer Tail}`
   ? `${Lowercase<Head>}${Capitalize<CamelCase<Tail>>}`
   : Lowercase<T>;
 type EventFor<T extends string> = T extends 'message' | `message.${string}` ? MessageEvent : BotEvent;
-type TopicName = Parents<Topics[OfficialName]>;
+type TopicName = Parents<Topics[EventName]>;
 
 export type SubscriptionEvents = {
-  [Name in OfficialName]: [EventFor<Topics[Name]>];
+  [Name in EventName]: [EventFor<Topics[Name]>];
 } & {
-  [Name in OfficialName as CamelCase<Name>]: [EventFor<Topics[Name]>];
+  [Name in EventName as CamelCase<Name>]: [EventFor<Topics[Name]>];
 } & {
   [Name in TopicName]: [EventFor<Name>];
 };
@@ -52,6 +52,16 @@ export function eventAliases(name: string): readonly EventAlias[] {
   return routes.get(name)?.aliases ?? noAliases;
 }
 
-export function subscriptionNames(name: string): readonly string[] {
-  return routes.get(name)?.names ?? (name === 'event' ? ['event'] : ['event', name]);
+export function subscriptionNames(name: string, messageType?: number | null): readonly string[] {
+  const names = routes.get(name)?.names ?? (name === 'event' ? ['event'] : ['event', name]);
+  if (messageType !== 104) return names;
+  switch (name) {
+    case 'C2C_MESSAGE_CREATE':
+      return [...names, 'FRIEND_POKE', ...eventAliases('FRIEND_POKE')];
+    case 'GROUP_MESSAGE_CREATE':
+    case 'GROUP_AT_MESSAGE_CREATE':
+      return [...names, 'GROUP_POKE', ...eventAliases('GROUP_POKE')];
+    default:
+      return names;
+  }
 }

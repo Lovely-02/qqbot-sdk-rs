@@ -202,6 +202,16 @@ pub struct MessageAttachment {
     pub asr_refer_text: Option<String>,
 }
 
+/// 单聊和群聊中 message_type 为 104 的戳一戳信息。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Nudge {
+    pub from: Option<User>,
+    pub to: Option<User>,
+    pub action: Option<String>,
+    #[serde(flatten)]
+    pub extra: Value,
+}
+
 /// 单聊和群聊消息场景上下文。
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct MessageScene {

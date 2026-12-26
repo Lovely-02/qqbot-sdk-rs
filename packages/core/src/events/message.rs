@@ -6,7 +6,7 @@ use crate::{
     error::{Result, SdkError},
     models::{
         Ark, ArkData, Embed, GuildMember, Message, MessageAttachment, MessageElement,
-        MessageExtInfo, MessageReference, MessageScene, User,
+        MessageExtInfo, MessageReference, MessageScene, Nudge, User,
     },
     segment::Sendable,
 };
@@ -228,6 +228,8 @@ pub struct C2cMessageReceive {
     pub author: Option<User>,
     pub timestamp: Option<String>,
     pub message_type: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nudge: Option<Nudge>,
     pub message_scene: Option<MessageScene>,
     #[serde(default)]
     pub attachments: Vec<MessageAttachment>,
@@ -306,6 +308,8 @@ pub struct GroupAtMessageCreate {
     pub author: Option<User>,
     pub timestamp: Option<String>,
     pub message_type: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nudge: Option<Nudge>,
     pub message_scene: Option<MessageScene>,
     #[serde(default)]
     pub attachments: Vec<MessageAttachment>,
@@ -377,6 +381,8 @@ pub struct GroupMessageCreate {
     pub author: Option<User>,
     pub timestamp: Option<String>,
     pub message_type: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nudge: Option<Nudge>,
     pub message_scene: Option<MessageScene>,
     #[serde(default)]
     pub attachments: Vec<MessageAttachment>,
