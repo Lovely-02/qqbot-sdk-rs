@@ -21,3 +21,13 @@ export function classifyError(error: Error, kind: SdkErrorKind): SdkError {
 export function invalidInput(error: Error): SdkError {
   return classifyError(error, 'invalid_input');
 }
+
+/** QQ 平台返回的业务错误。 */
+export interface ApiError extends SdkError {
+  kind: 'api';
+  apiCode: number | bigint;
+  code: number | bigint;
+  status: number;
+  traceId: string | null;
+  data: unknown;
+}

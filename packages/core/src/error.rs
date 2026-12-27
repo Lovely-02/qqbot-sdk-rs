@@ -1,14 +1,15 @@
+use std::sync::Arc;
 use thiserror::Error;
 
 /// SDK 统一错误类型。
-#[derive(Debug, Error)]
+#[derive(Debug, Error, Clone)]
 pub enum SdkError {
     /// HTTP 客户端错误。
     #[error("HTTP 请求失败: {0}")]
-    Http(#[from] reqwest::Error),
+    Http(#[source] Arc<reqwest::Error>),
     /// JSON 序列化或反序列化错误。
     #[error("数据序列化失败: {0}")]
-    Serialization(#[from] serde_json::Error),
+    Serialization(#[source] Arc<serde_json::Error>),
     /// QQ API 返回的业务错误。
     #[error("QQ API 错误 (HTTP {status}, code {code}): {message}")]
     Api {
@@ -41,6 +42,19 @@ pub enum SdkError {
     /// 调度的操作超出时间预算。
     #[error("操作超时: {0}")]
     Timeout(String),
+}
+
+// 同一轮凭据刷新失败时，所有等待者共享原始错误，保留类型和完整错误链。
+impl From<reqwest::Error> for SdkError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Http(Arc::new(error))
+    }
+}
+
+impl From<serde_json::Error> for SdkError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Serialization(Arc::new(error))
+    }
 }
 
 impl SdkError {

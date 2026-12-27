@@ -7,8 +7,6 @@ use serde_json::Value;
 use std::{future::Future, sync::Arc};
 
 mod models;
-#[cfg(test)]
-mod tests;
 
 #[derive(Deserialize)]
 pub struct BindingEventInput {

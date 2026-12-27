@@ -1,17 +1,14 @@
+mod connection;
+mod dispatch;
 mod phase;
 
-use self::phase::{ConnectionPhase, ConnectionTimer};
+use self::dispatch::Dispatcher;
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
-    events::{EventEnvelope, OpCode, Payload},
     intents::Intents,
-    models::HelloData,
 };
-use futures_util::{SinkExt, StreamExt};
-use serde_json::{Value, json};
 use std::{
-    num::NonZeroU64,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -19,18 +16,10 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    net::TcpStream,
-    sync::{Mutex, mpsc, oneshot},
-    time::{sleep, timeout},
+    sync::{Mutex, OnceCell},
+    time::sleep,
 };
-use tokio_tungstenite::{
-    MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message as WsMessage,
-};
-use tracing::{Instrument, debug, info, info_span, warn};
-
-type GatewaySocket = WebSocketStream<MaybeTlsStream<TcpStream>>;
-
-const EVENT_QUEUE_CAPACITY: usize = 256;
+use tracing::{Instrument, info_span, warn};
 
 /// 网关配置。
 #[derive(Debug, Clone)]
@@ -85,14 +74,6 @@ struct RunLease {
     _manager: Option<RunGuard>,
 }
 
-struct DispatcherGuard(tokio::task::AbortHandle);
-
-impl Drop for DispatcherGuard {
-    fn drop(&mut self) {
-        self.0.abort();
-    }
-}
-
 #[derive(Default)]
 struct GatewayState {
     session_id: Option<String>,
@@ -122,38 +103,6 @@ struct GatewayFailure {
     retry: bool,
     clear_session: bool,
     authenticated: bool,
-}
-
-enum QueuedItem {
-    Event(EventEnvelope),
-    Barrier(oneshot::Sender<()>),
-}
-
-impl QueuedItem {
-    fn enqueue(sender: &mpsc::Sender<Self>, envelope: EventEnvelope) -> Result<()> {
-        let sequence = envelope.sequence;
-        sender
-            .try_send(Self::Event(envelope))
-            .map_err(|error| match error {
-                mpsc::error::TrySendError::Full(_) => {
-                    let capacity = sender.max_capacity();
-                    warn!(?sequence, capacity, "事件分发队列已满，结束当前连接");
-                    SdkError::WebSocket(format!("事件分发队列已满（容量 {capacity}）"))
-                }
-                mpsc::error::TrySendError::Closed(_) => dispatcher_stopped(),
-            })
-    }
-
-    async fn drain(sender: &mpsc::Sender<Self>, deadline: Duration) -> bool {
-        // 队列已满时发送屏障也会阻塞，必须与等待确认共享超时。
-        timeout(deadline, async {
-            let (done_tx, done_rx) = oneshot::channel();
-            sender.send(Self::Barrier(done_tx)).await.ok()?;
-            done_rx.await.ok()
-        })
-        .await
-        .is_ok_and(|result| result.is_some())
-    }
 }
 
 impl GatewayFailure {
@@ -232,7 +181,7 @@ impl GatewayClient {
         });
         let mut attempts = 0u32;
         // 一次运行中的重连复用发现结果；再次调用 run 时允许重新发现地址。
-        let discovered_url = tokio::sync::OnceCell::new();
+        let discovered_url = OnceCell::new();
         loop {
             if self.session_invalidated.load(Ordering::Acquire) {
                 self.clear_session().await;
@@ -255,7 +204,7 @@ impl GatewayClient {
                     warn!(
                         ?delay,
                         attempts,
-                        error = %failure.error,
+                        kind = failure.error.kind(),
                         "网关断开，准备重连"
                     );
                     sleep(delay).await;
@@ -272,80 +221,8 @@ impl GatewayClient {
 
     async fn run_connection(
         &self,
-        discovered_url: &tokio::sync::OnceCell<String>,
+        discovered_url: &OnceCell<String>,
         running: &Arc<RunLease>,
-    ) -> std::result::Result<(), GatewayFailure> {
-        let (event_tx, mut event_rx) = mpsc::channel::<QueuedItem>(EVENT_QUEUE_CAPACITY);
-        let router = self.router.clone();
-        let client = self.client.clone();
-        let state = self.state.clone();
-        let running = running.clone();
-        let dispatcher = tokio::spawn(async move {
-            let _running = running;
-            while let Some(item) = event_rx.recv().await {
-                match item {
-                    QueuedItem::Event(envelope) => {
-                        let sequence = envelope.sequence;
-                        match router.dispatch(envelope, client.clone()).await {
-                            Ok(()) => {
-                                if let Some(sequence) = sequence {
-                                    state.lock().await.sequence = Some(sequence);
-                                }
-                            }
-                            Err(error) => {
-                                warn!(%error, sequence = ?sequence, "事件处理失败，保留序列号并停止分发");
-                                return Some(format!("事件处理失败: {error}"));
-                            }
-                        }
-                    }
-                    QueuedItem::Barrier(done) => {
-                        let _ = done.send(());
-                    }
-                }
-            }
-            None
-        });
-
-        let _dispatcher_guard = DispatcherGuard(dispatcher.abort_handle());
-        let result = self.run_connection_loop(&event_tx, discovered_url).await;
-        if result.as_ref().is_err_and(|failure| failure.clear_session) {
-            // 必须在排空队列的第一个 await 之前保存，供取消后的下一次运行处理。
-            self.session_invalidated.store(true, Ordering::Release);
-        }
-        let barrier_completed = QueuedItem::drain(&event_tx, Duration::from_secs(30)).await;
-        let fatal = result.as_ref().is_err_and(|failure| !failure.retry);
-        if !barrier_completed || fatal {
-            dispatcher.abort();
-        }
-        drop(event_tx);
-        let dispatch_result = dispatcher.await;
-        // 封禁、权限等不可恢复的网关错误优先返回。
-        if !fatal && let Ok(Some(error)) = dispatch_result {
-            return Err(GatewayFailure::retryable(SdkError::WebSocket(error), true));
-        }
-        result
-    }
-
-    async fn send_heartbeat(
-        &self,
-        socket: &mut GatewaySocket,
-        phase: &mut ConnectionPhase,
-    ) -> Result<()> {
-        let sequence = self.state.lock().await.sequence;
-        send_json_frame(
-            socket,
-            json!({"op": OpCode::Heartbeat as u8, "d": sequence}),
-        )
-        .await?;
-        phase.mark_heartbeat_sent();
-        debug!(?sequence, "发送心跳");
-        Ok(())
-    }
-
-    async fn run_connection_loop(
-        &self,
-        event_tx: &mpsc::Sender<QueuedItem>,
-        discovered_url: &tokio::sync::OnceCell<String>,
     ) -> std::result::Result<(), GatewayFailure> {
         let url = match &self.shard_url {
             Some(url) => url.as_str(),
@@ -354,212 +231,24 @@ impl GatewayClient {
                 .await?
                 .as_str(),
         };
-        let trace_id = crate::client::next_span_id();
-        let span_id = crate::client::next_span_id();
-        let span = info_span!("gateway_connection", url = %url, trace_id, span_id);
-        async move {
-            let resume_session = self.state.lock().await.resume_session();
-            info!("正在连接 WebSocket 网关");
-            let request_timeout = self.client.request_timeout();
-            let (mut socket, _) = timeout(request_timeout, connect_async(url))
-                .await
-                .map_err(|_| SdkError::Timeout("WebSocket 握手".into()))?
-                .map_err(|error| SdkError::WebSocket(error.to_string()))?;
-            let mut phase = ConnectionPhase::await_hello(request_timeout)?;
-
-            loop {
-                tokio::select! {
-                    timer = phase.wait_for_timer() => {
-                        match timer {
-                            ConnectionTimer::PhaseDeadline(context) => {
-                                return Err(SdkError::Timeout(context.into()).into());
-                            }
-                            ConnectionTimer::Heartbeat { ack_pending: true } => {
-                                return Err(GatewayFailure::retryable(
-                                    SdkError::WebSocket("心跳 ACK 超时，主动重连".into()),
-                                    true,
-                                ));
-                            }
-                            ConnectionTimer::Heartbeat { ack_pending: false } => {
-                                self.send_heartbeat(&mut socket, &mut phase).await?;
-                            }
-                        }
-                    }
-                    incoming = socket.next() => {
-                        let incoming = incoming
-                            .ok_or_else(|| SdkError::WebSocket("网关连接已关闭".into()))?;
-                        let incoming = incoming
-                            .map_err(|error| SdkError::WebSocket(error.to_string()))?;
-                        let text = match incoming {
-                            WsMessage::Text(ref text) => text.as_str(),
-                            WsMessage::Binary(ref bytes) => std::str::from_utf8(bytes)
-                                .map_err(|error| SdkError::WebSocket(error.to_string()))?,
-                            WsMessage::Ping(data) => {
-                                socket
-                                    .send(WsMessage::Pong(data))
-                                    .await
-                                    .map_err(|error| SdkError::WebSocket(error.to_string()))?;
-                                continue;
-                            }
-                            WsMessage::Close(frame) => {
-                                let (code, reason) = frame
-                                    .map(|frame| (Some(u16::from(frame.code)), frame.reason.to_string()))
-                                    .unwrap_or((None, String::new()));
-                                warn!(?code, %reason, "服务端关闭 WebSocket 连接");
-                                return Err(close_failure(code, reason, phase.is_authenticated()));
-                            }
-                            _ => continue,
-                        };
-
-                        debug!(raw_content = %text, "原始内容");
-                        let payload: Payload<Value> = serde_json::from_str(text)?;
-                        drop(incoming);
-                        match OpCode::from_u8(payload.op) {
-                            Some(OpCode::Hello) => {
-                                if !matches!(phase, ConnectionPhase::WaitingForHello(_)) {
-                                    return Err(SdkError::WebSocket("重复收到网关 Hello".into()).into());
-                                }
-                                let hello: HelloData = serde_json::from_value(payload.d)?;
-                                let Some(heartbeat_interval) = NonZeroU64::new(hello.heartbeat_interval)
-                                else {
-                                    return Err(
-                                        SdkError::WebSocket(
-                                            "Hello 中的 heartbeat_interval 不能为 0".into(),
-                                        ).into(),
-                                    );
-                                };
-
-                                let resume = resume_session.is_some();
-                                let authorization = self.client.auth().authorization().await?;
-                                let auth_payload = if let Some((session_id, sequence)) = &resume_session {
-                                    json!({
-                                        "op": OpCode::Resume as u8,
-                                        "d": {
-                                            "token": authorization,
-                                            "session_id": session_id,
-                                            "seq": sequence,
-                                        }
-                                    })
-                                } else {
-                                    json!({
-                                        "op": OpCode::Identify as u8,
-                                        "d": {
-                                            "token": authorization,
-                                            "intents": self.config.intents.bits(),
-                                            "shard": [self.config.shard.0, self.config.shard.1],
-                                            "properties": {
-                                                "$os": std::env::consts::OS,
-                                                "$browser": "qqbot-sdk-rs",
-                                                "$device": "qqbot-sdk-rs"
-                                            }
-                                        }
-                                    })
-                                };
-                                send_json_frame(&mut socket, auth_payload).await?;
-                                phase = ConnectionPhase::await_authentication(
-                                    request_timeout,
-                                    heartbeat_interval,
-                                )?;
-                                info!(
-                                    heartbeat_interval = hello.heartbeat_interval,
-                                    resume,
-                                    "收到 Hello 并发送鉴权"
-                                );
-                            }
-                            Some(OpCode::Dispatch) => {
-                                let envelope = payload.into_envelope();
-                                if matches!(envelope.name.as_str(), "READY" | "RESUMED") {
-                                    phase.complete_authentication()?;
-                                    if envelope.name == "READY"
-                                        && let Some(session_id) = envelope.data
-                                            .get("session_id")
-                                            .and_then(Value::as_str)
-                                    {
-                                        self.state.lock().await.session_id = Some(session_id.to_owned());
-                                    }
-                                    info!(event = %envelope.name, "网关鉴权完成");
-                                }
-                                // 队列满时进入重连流程，排空已接受的事件，并从最后成功处理的序号恢复。
-                                // 等待队列腾出空间会阻塞此循环中的心跳和帧读取。
-                                QueuedItem::enqueue(event_tx, envelope)
-                                    .map_err(|error| GatewayFailure::retryable(
-                                        error,
-                                        phase.is_authenticated(),
-                                    ))?;
-                            }
-                            Some(OpCode::Heartbeat) => {
-                                self.send_heartbeat(&mut socket, &mut phase).await?;
-                            }
-                            Some(OpCode::HeartbeatAck) => {
-                                phase.acknowledge_heartbeat();
-                                debug!("收到心跳 ACK");
-                            }
-                            Some(OpCode::Reconnect) => {
-                                return Err(GatewayFailure::retryable(
-                                    SdkError::WebSocket("服务端要求重连".into()),
-                                    phase.is_authenticated(),
-                                ));
-                            }
-                            Some(OpCode::InvalidSession) => {
-                                return Err(GatewayFailure {
-                                    error: SdkError::Auth("网关返回 Invalid Session".into()),
-                                    retry: true,
-                                    clear_session: true,
-                                    authenticated: phase.is_authenticated(),
-                                });
-                            }
-                            Some(
-                                OpCode::Identify
-                                | OpCode::Resume
-                                | OpCode::HttpCallbackAck
-                                | OpCode::CallbackVerify,
-                            ) | None => debug!(opcode = payload.op, "收到未处理的网关操作码"),
-                        }
-                    }
-                    _ = event_tx.closed() => {
-                        return Err(GatewayFailure::retryable(
-                            dispatcher_stopped(),
-                            phase.is_authenticated(),
-                        ));
-                    }
-                }
-            }
+        let span = info_span!(
+            "gateway_connection",
+            shard = self.config.shard.0,
+            trace_id = crate::client::next_span_id(),
+            span_id = crate::client::next_span_id(),
+        );
+        let dispatcher = Dispatcher::start(self, running.clone());
+        let result = self.run_socket(url, &dispatcher).instrument(span).await;
+        if result.as_ref().is_err_and(|failure| failure.clear_session) {
+            // 必须在排空队列的第一个 await 之前保存，供取消后的下一次运行处理。
+            self.session_invalidated.store(true, Ordering::Release);
         }
-        .instrument(span)
-        .await
-    }
-}
-
-async fn send_json_frame(socket: &mut GatewaySocket, payload: Value) -> Result<()> {
-    socket
-        .send(WsMessage::Text(payload.to_string().into()))
-        .await
-        .map_err(|error| SdkError::WebSocket(error.to_string()))
-}
-
-fn dispatcher_stopped() -> SdkError {
-    SdkError::WebSocket("事件处理失败: 事件分发器已停止".into())
-}
-
-fn close_failure(code: Option<u16>, reason: String, authenticated: bool) -> GatewayFailure {
-    let message = match code {
-        Some(code) if reason.is_empty() => format!("服务端关闭连接，关闭码: {code}"),
-        Some(code) => format!("服务端关闭连接，关闭码: {code}，原因: {reason}"),
-        None if reason.is_empty() => "服务端关闭连接".into(),
-        None => format!("服务端关闭连接，原因: {reason}"),
-    };
-    let clear_session = matches!(
-        code,
-        Some(4001 | 4002 | 4006 | 4007 | 4010 | 4011 | 4012 | 4013 | 4014 | 4914 | 4915)
-    ) || code.is_some_and(|value| (4900..=4913).contains(&value));
-    let retry = !matches!(
-        code,
-        Some(4001 | 4002 | 4010 | 4011 | 4012 | 4013 | 4014 | 4914 | 4915)
-    );
-    GatewayFailure {
-        error: SdkError::WebSocket(message),
-        retry,
-        clear_session,
-        authenticated,
+        let dispatch_result = dispatcher.finish().await;
+        // 封禁、权限等不可恢复的网关错误优先返回。
+        match (result, dispatch_result) {
+            (Err(failure), _) if !failure.retry => Err(failure),
+            (_, Err(error)) => Err(GatewayFailure::retryable(error, true)),
+            (result, Ok(())) => result,
+        }
     }
 }

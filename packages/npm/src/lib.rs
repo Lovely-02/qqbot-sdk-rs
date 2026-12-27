@@ -233,9 +233,19 @@ impl WebhookVerifier {
 }
 
 #[napi]
-pub fn build_message(env: Env, mut segments: Vec<Value>) -> Result<Value> {
-    segments.iter_mut().for_each(normalize_js_integers);
-    let request = qqbot_sdk_core::binding_message::build_request(segments)
+pub fn build_message(
+    env: Env,
+    #[napi(ts_arg_type = "unknown[]")] segments: Vec<napi::Unknown<'_>>,
+) -> Result<Value> {
+    let segments = segments
+        .into_iter()
+        .map(|v| {
+            let mut input = bridge::segment_input(&env, v)?;
+            input.for_each_json(normalize_js_integers);
+            Ok(input)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let request = qqbot_sdk_core::binding_message::build_inputs(segments)
         .map_err(|error| sdk_error(&env, error))?;
     serde_json::to_value(request).map_err(|error| sdk_error(&env, error))
 }

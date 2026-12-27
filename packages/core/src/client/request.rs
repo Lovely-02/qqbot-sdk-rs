@@ -126,7 +126,6 @@ impl QQBotClient {
         let span = info_span!(
             "qq_http",
             method = %method,
-            path = path.split('?').next().unwrap_or_default(),
             trace_id = super::next_span_id(),
             span_id = super::next_span_id(),
         );

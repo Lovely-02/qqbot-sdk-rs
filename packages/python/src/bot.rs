@@ -4,11 +4,13 @@ use bytes::Bytes;
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 use qqbot_sdk_core::binding_event::BindingGatewayOverrides;
+use qqbot_sdk_core::binding_message::Arguments;
 use qqbot_sdk_core::binding_webhook::BindingWebhook;
 use qqbot_sdk_core::{Bot, BotMode, ClientConfig, GatewayConfig, binding_api};
 
 use crate::bridge::{
-    extract_upload_bytes, future_response, invalid_input, sdk_error, value_from_python,
+    extract_upload_bytes, future_response, invalid_input, message_input, sdk_error,
+    value_from_python,
 };
 use crate::gateway::PythonGateway;
 use crate::target::{PythonChannel, PythonGroup, PythonTarget, PythonUser, TargetKind};
@@ -166,13 +168,15 @@ impl PythonBot {
         operation: String,
         args: &Bound<'py, PyTuple>,
     ) -> PyResult<Bound<'py, PyAny>> {
-        let values = args
-            .iter()
-            .map(|arg| value_from_python(&arg))
-            .collect::<PyResult<Vec<_>>>()?;
+        let values = Arguments::extract(
+            &operation,
+            args.iter(),
+            |v| value_from_python(&v),
+            |v| message_input(&v),
+        )?;
         let client = self.client.clone();
         future_response(args.py(), async move {
-            binding_api::call(&client, &operation, values).await
+            binding_api::call_with_args(&client, &operation, values).await
         })
     }
 
@@ -226,7 +230,7 @@ impl PythonBot {
     ) -> PyResult<Bound<'py, PyAny>> {
         let client = self.client.clone();
         let target = binding_api::MediaTargetInput::new(kind, id);
-        let body = binding_api::sendable(value_from_python(message)?).map_err(sdk_error)?;
+        let body = message_input(message)?.sendable().map_err(sdk_error)?;
         future_response(message.py(), async move {
             client
                 .api()

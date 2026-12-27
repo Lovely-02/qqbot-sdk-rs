@@ -13,7 +13,7 @@ from ._errors import invalid_input
 from ._event_topics import EVENT_TOPICS
 from ._native import Bot as _NativeBot
 from ._native import Channel, Group, HttpClient, Target, User, WebhookVerifier
-from .api import AuthMethods, GatewayBotResponse, Message
+from .api import AuthMethods, BotApi, GatewayBotResponse, Message
 from .event_models import EVENT_MODEL_NAMES, ChannelFields, GuildFields, MessageFields
 from .events import (
     BotEvent,
@@ -206,6 +206,15 @@ class Bot(_NativeBot):
     @cached_property
     def event_router(self) -> EventRouter:
         return EventRouter(self._dispatch_error_policy)
+
+    @cached_property
+    def _api(self) -> BotApi:
+        return super().api
+
+    @property
+    def api(self) -> BotApi:
+        # 只读入口保持不变，每个 Bot 只在首次访问时创建各 API 分组。
+        return self._api
 
     @property
     def auth(self) -> AuthMethods:

@@ -3,9 +3,13 @@ use std::future::Future;
 use bytes::Bytes;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
+use pyo3::types::{PyByteArray, PyBytes, PyDict, PyList, PyTuple};
 use pyo3::{create_exception, pybacked::PyBackedBytes};
 use pyo3_async_runtimes::tokio::future_into_py;
-use qqbot_sdk_core::{Result, SdkError};
+use qqbot_sdk_core::{
+    Result, SdkError,
+    binding_message::{BinaryKind, Input},
+};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -48,6 +52,30 @@ pub(super) fn invalid_input(message: impl Into<String>) -> PyErr {
 
 pub(super) fn value_from_python(value: &Bound<'_, PyAny>) -> PyResult<Value> {
     pythonize::depythonize(value).map_err(|error| invalid_input(error.to_string()))
+}
+
+pub(super) fn segment_input(value: &Bound<'_, PyAny>) -> PyResult<Input> {
+    if let Ok(object) = value.cast::<PyDict>()
+        && let Some(tag) = object.get_item("__qqbot_segment")?
+        && let Ok(tag) = tag.extract::<String>()
+        && let Some(kind) = BinaryKind::parse(&tag)
+        && let Some(bytes) = object.get_item("value")?
+        && (bytes.is_instance_of::<PyBytes>() || bytes.is_instance_of::<PyByteArray>())
+    {
+        return Ok(Input::Binary(kind, bytes.extract::<Vec<u8>>()?));
+    }
+    value_from_python(value).map(Input::Json)
+}
+
+pub(super) fn message_input(value: &Bound<'_, PyAny>) -> PyResult<Input> {
+    if value.is_instance_of::<PyList>() || value.is_instance_of::<PyTuple>() {
+        return value
+            .try_iter()?
+            .map(|v| segment_input(&v?))
+            .collect::<PyResult<_>>()
+            .map(Input::List);
+    }
+    segment_input(value)
 }
 
 pub(super) fn extract_upload_bytes(value: &Bound<'_, PyAny>) -> PyResult<Bytes> {

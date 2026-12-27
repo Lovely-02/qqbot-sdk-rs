@@ -5,7 +5,7 @@ use super::{
     into_media_bytes, is_http_url,
 };
 use crate::{
-    api::{UploadData, segment},
+    api::{segment, upload::UploadData},
     error::Result,
     models::{Media, Message},
     segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
@@ -258,12 +258,21 @@ pub struct UploadPrepareResponse {
     pub parts: Vec<UploadPart>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct UploadPart {
     pub index: u32,
     pub presigned_url: String,
     #[serde(deserialize_with = "deserialize_u64_string")]
     pub block_size: u64,
+}
+
+impl std::fmt::Debug for UploadPart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UploadPart")
+            .field("index", &self.index)
+            .field("block_size", &self.block_size)
+            .finish_non_exhaustive()
+    }
 }
 
 /// 平台下发的分片上传配置；可通过 users/groups 的 upload_prepare 原始响应获取。

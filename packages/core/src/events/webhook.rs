@@ -140,11 +140,9 @@ impl Webhook {
     /// 验签失败返回 `SdkError::InvalidSignature`；请求体不是合法 JSON 时返回 `SdkError::Serialization`。
     pub fn parse(&self, timestamp: &str, signature: &str, body: &[u8]) -> Result<Payload<Value>> {
         self.verifier.verify(timestamp, signature, body)?;
-        debug!(
-            raw_content = %String::from_utf8_lossy(body),
-            "原始内容"
-        );
-        Ok(serde_json::from_slice(body)?)
+        let payload: Payload = serde_json::from_slice(body)?;
+        debug!(opcode = payload.op, size = body.len(), "收到 Webhook 回调");
+        Ok(payload)
     }
 
     /// 校验并直接返回 SDK 事件信封。

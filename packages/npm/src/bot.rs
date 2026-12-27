@@ -10,14 +10,15 @@ use napi::{
     threadsafe_function::ThreadsafeFunction,
 };
 use napi_derive::napi;
-use qqbot_sdk_core::binding_api::{self, MediaTargetInput, sendable};
+use qqbot_sdk_core::binding_api::{self, MediaTargetInput};
 use qqbot_sdk_core::binding_event::{self, BindingGateway, BindingGatewayOverrides};
+use qqbot_sdk_core::binding_message::Arguments;
 use qqbot_sdk_core::binding_webhook::BindingWebhook;
 use qqbot_sdk_core::{Bot, BotMode, ClientConfig, GatewayConfig, SdkError, segment};
 use serde_json::Value;
 use tokio::sync::watch;
 
-use crate::bridge::{api_future, js_error, normalize_js_integers, sdk_error};
+use crate::bridge::{api_future, js_error, message_input, normalize_js_integers, sdk_error};
 use crate::upload;
 
 #[napi(object)]
@@ -272,12 +273,16 @@ impl NodeBot {
         &self,
         env: &'env Env,
         operation: String,
-        mut args: Vec<Value>,
+        #[napi(ts_arg_type = "unknown[]")] args: Vec<Unknown<'_>>,
     ) -> Result<PromiseRaw<'env, Value>> {
+        let mut args =
+            Arguments::extract(&operation, args.into_iter(), Value::from_unknown, |v| {
+                message_input(env, v)
+            })?;
         let client = Arc::clone(&self.client);
         api_future(env, async move {
-            args.iter_mut().for_each(normalize_js_integers);
-            binding_api::call(&client, &operation, args).await
+            args.for_each_json(normalize_js_integers);
+            binding_api::call_with_args(&client, &operation, args).await
         })
     }
 
@@ -318,8 +323,8 @@ impl NodeBot {
         let data = upload::snapshot(env, data)?.into();
         let target = Value::from_unknown(target)?;
         let file_type = Value::from_unknown(file_type)?;
-        let mut message = Value::from_unknown(message)?;
-        normalize_js_integers(&mut message);
+        let mut message = message_input(env, message)?;
+        message.for_each_json(normalize_js_integers);
         let client = Arc::clone(&self.client);
         api_future(env, async move {
             let target = MediaTargetInput::parse(target)?;
@@ -327,7 +332,7 @@ impl NodeBot {
             let result = client
                 .api()
                 .messages()
-                .send_media_bytes(target.target()?, file_type, data, sendable(message)?)
+                .send_media_bytes(target.target()?, file_type, data, message.sendable()?)
                 .await?;
             Ok(serde_json::to_value(result)?)
         })
@@ -385,16 +390,17 @@ impl NodeBot {
         env: &'env Env,
         kind: String,
         id: String,
-        mut body: Value,
+        #[napi(ts_arg_type = "unknown")] body: Unknown<'_>,
         image_source: Option<String>,
     ) -> Result<PromiseRaw<'env, Value>> {
+        let mut body = message_input(env, body)?;
         let client = Arc::clone(&self.client);
         api_future(env, async move {
             let message = match image_source {
                 Some(source) => segment::image(source).into(),
                 None => {
-                    normalize_js_integers(&mut body);
-                    sendable(body)?
+                    body.for_each_json(normalize_js_integers);
+                    body.sendable()?
                 }
             };
             let api = client.api();

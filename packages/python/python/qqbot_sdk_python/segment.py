@@ -70,7 +70,7 @@ def image(source: str | PathLike[str]) -> MessageSegment:
 
 
 def image_bytes(data: bytes | bytearray) -> MessageSegment:
-    return {"__qqbot_segment": "image_bytes", "value": list(data)}
+    return {"__qqbot_segment": "image_bytes", "value": bytes(data)}
 
 
 def video(source: str | PathLike[str]) -> MessageSegment:
@@ -78,7 +78,7 @@ def video(source: str | PathLike[str]) -> MessageSegment:
 
 
 def video_bytes(data: bytes | bytearray) -> MessageSegment:
-    return {"__qqbot_segment": "video_bytes", "value": list(data)}
+    return {"__qqbot_segment": "video_bytes", "value": bytes(data)}
 
 
 def audio(source: str | PathLike[str]) -> MessageSegment:
@@ -86,7 +86,7 @@ def audio(source: str | PathLike[str]) -> MessageSegment:
 
 
 def audio_bytes(data: bytes | bytearray) -> MessageSegment:
-    return {"__qqbot_segment": "audio_bytes", "value": list(data)}
+    return {"__qqbot_segment": "audio_bytes", "value": bytes(data)}
 
 
 def file(source: str | PathLike[str]) -> MessageSegment:
@@ -94,7 +94,7 @@ def file(source: str | PathLike[str]) -> MessageSegment:
 
 
 def file_bytes(data: bytes | bytearray) -> MessageSegment:
-    return {"__qqbot_segment": "file_bytes", "value": list(data)}
+    return {"__qqbot_segment": "file_bytes", "value": bytes(data)}
 
 
 def markdown(content: str) -> MessageSegment:

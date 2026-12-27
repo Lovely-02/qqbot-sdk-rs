@@ -9,7 +9,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OnceCell};
 use tracing::debug;
 
 struct CachedToken {
@@ -43,6 +43,9 @@ impl CachedToken {
     }
 }
 
+// 每轮刷新只执行一次。持有该轮引用的调用者可读到同一结果，取消后由等待者接管。
+type Refresh = OnceCell<Result<CachedToken>>;
+
 /// 管理 AccessToken，并自动缓存刷新。
 #[derive(Clone)]
 pub struct AccessTokenManager {
@@ -50,7 +53,7 @@ pub struct AccessTokenManager {
     app_secret: Arc<str>,
     base_url: Arc<str>,
     http: Client,
-    cached: Arc<Mutex<Option<CachedToken>>>,
+    cached: Arc<Mutex<Arc<Refresh>>>,
 }
 
 impl AccessTokenManager {
@@ -66,7 +69,7 @@ impl AccessTokenManager {
             app_secret: Arc::from(app_secret.into()),
             base_url: Arc::from(base_url.into()),
             http,
-            cached: Arc::new(Mutex::new(None)),
+            cached: Arc::default(),
         }
     }
 
@@ -88,19 +91,32 @@ impl AccessTokenManager {
     }
 
     async fn with_token<T>(&self, use_token: impl FnOnce(&str) -> T) -> Result<T> {
-        let mut cached = self.cached.lock().await;
-        if let Some(token) = cached
+        let refresh = {
+            let mut current = self.cached.lock().await;
+            match current.get() {
+                Some(Ok(token)) if token.expires_at > Instant::now() => {
+                    return Ok(use_token(&token.value));
+                }
+                // 失败只在本轮共享，后续独立调用可立即重新尝试。
+                Some(_) => *current = Arc::default(),
+                None => {}
+            }
+            Arc::clone(&current)
+        };
+        refresh
+            .get_or_init(|| self.refresh())
+            .await
             .as_ref()
-            .filter(|token| token.expires_at > Instant::now())
-        {
-            return Ok(use_token(&token.value));
-        }
+            .map(|token| use_token(&token.value))
+            .map_err(Clone::clone)
+    }
 
+    async fn refresh(&self) -> Result<CachedToken> {
         let url = format!(
             "{}/app/getAppAccessToken",
             self.base_url.trim_end_matches('/')
         );
-        debug!(%url, "刷新 QQ AccessToken");
+        debug!("刷新 QQ AccessToken");
         let mut retries = 0;
         let (token, requested_at) = loop {
             // 从成功请求开始计时，避免把退避时间算入凭证有效期。
@@ -129,27 +145,22 @@ impl AccessTokenManager {
         if token.access_token.is_empty() {
             return Err(SdkError::Auth("AccessToken 响应为空".into()));
         }
-        let token = cached.insert(CachedToken::new(
-            token.access_token,
-            token.expires_in,
-            requested_at,
-        )?);
-        Ok(use_token(&token.value))
+        CachedToken::new(token.access_token, token.expires_in, requested_at)
     }
 
     // 并发请求可能仍在使用旧凭证，不能清掉其他请求刚刷新的 Token。
     pub(crate) async fn invalidate_if_current(&self, authorization: &str) {
         let mut cached = self.cached.lock().await;
-        if cached
-            .as_ref()
-            .is_some_and(|token| Some(token.value.as_str()) == authorization.strip_prefix("QQBot "))
+        if let Some(Ok(token)) = cached.get()
+            && Some(token.value.as_str()) == authorization.strip_prefix("QQBot ")
         {
-            *cached = None;
+            *cached = Arc::default();
         }
     }
 
     /// 清除 Token 缓存。
     pub async fn invalidate(&self) {
-        *self.cached.lock().await = None;
+        // 旧请求即使在此之后完成，也只能写入它持有的旧缓存。
+        *self.cached.lock().await = Arc::default();
     }
 }

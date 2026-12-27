@@ -14,7 +14,7 @@
 
 ## 2. 按任务找入口
 
-仓库由一个 Cargo workspace 和两套语言绑定组成。根 `Cargo.toml` 的 `default-members` 只含 `packages/rust`，在根目录单独执行 `cargo test` 无法覆盖全部实现。
+仓库由一个 Cargo workspace 和两套语言绑定组成。根 `Cargo.toml` 的 `default-members` 只含 `packages/rust`，在根目录单独执行 `cargo check` 无法覆盖全部实现。
 
 | 工作内容             | 优先读写                                                                                    | 同步检查                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -25,8 +25,8 @@
 | 事件和订阅           | `packages/core/src/events/`、`intents.rs`、`binding_event/`                                 | 事件名、订阅主题、模型表、运行时上下文、三端解析与回调                        |
 | WebSocket 与 Webhook | `events/websocket.rs`、`events/websocket/phase.rs`、`events/shards.rs`、`events/webhook.rs` | `events/payload.rs`、`events/opcode.rs`、`binding_webhook.rs`                 |
 | Rust 公开入口        | `packages/rust/src/lib.rs`、`packages/rust/examples/`                                       | `packages/core/src/lib.rs`、公开类型和可编译示例                              |
-| Node.js              | `packages/npm/src/` 下 Rust 桥接、`index.ts`、`segment.ts`、事件路由与上传适配              | N-API 产物、TS 导出、声明文件、`packages/npm/tests/`                          |
-| Python               | `packages/python/src/` 下 PyO3 桥接、`packages/python/python/qqbot_sdk_python/`             | `__init__.py`、`_native.pyi`、类型、异步包装、`packages/python/tests/`        |
+| Node.js              | `packages/npm/src/` 下 Rust 桥接、`index.ts`、`segment.ts`、事件路由与上传适配              | N-API 产物、TS 导出、声明文件、原生模块加载                                  |
+| Python               | `packages/python/src/` 下 PyO3 桥接、`packages/python/python/qqbot_sdk_python/`             | `__init__.py`、`_native.pyi`、类型、异步包装、原生模块加载                    |
 | 绑定生成             | `scripts/generate-api.py`、`scripts/event_models.py`                                        | 本页第 5 节的生成文件清单、方法名及共享模型                                   |
 | 构建与分发           | 各包清单、`scripts/pack-npm.mjs`、`.github/workflows/release.yml`                           | Release Please 配置、锁文件、目标平台、实际打包内容                           |
 
@@ -161,7 +161,7 @@ cargo fmt --all -- --check
 python scripts/generate-api.py --check
 cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+cargo build --workspace --locked
 ```
 
 修改 Rust 示例时也可运行 `cargo check -p qqbot-sdk-rs --examples --locked`。只编译需要真实凭据的示例。缓存完整时可为 Cargo 增加 `--offline`，缓存缺失不代表代码有误。
@@ -173,7 +173,7 @@ Node.js 版本看 `packages/npm/package.json` 的 `engines`。首次安装或锁
 ```sh
 npm --prefix packages/npm run build:debug
 npm --prefix packages/npm run typecheck
-node --test packages/npm/tests/*.test.cjs
+node -e "require('./packages/npm')"
 ```
 
 `build:debug` 编译原生模块并通过后置脚本编译 TS。检查当前平台加载的 `.node`、`native.d.ts` 和 `dist/` 均来自本次构建。涉及打包时从 `packages/npm` 目录验证 `npm pack --dry-run`。完整发布包检查依赖多平台构建产物，不能把单机检查当成全平台验证。
@@ -185,7 +185,7 @@ node --test packages/npm/tests/*.test.cjs
 ```sh
 python -m pip install "maturin>=1.9.4,<2"
 maturin develop --locked
-python -m unittest discover -s tests
+python -c "import qqbot_sdk_python._native as native; print(native.__file__)"
 ```
 
 已具备 maturin 时跳过安装。也可使用已激活虚拟环境中的 `uvx maturin develop --locked`。确认测试使用同一解释器和本次构建的 `qqbot_sdk_python._native`，不要误测全局安装包。

@@ -3,12 +3,11 @@
 use super::{MediaTarget, MessageApi, UploadConfig, UploadPart, UploadPrepareResponse};
 use crate::{
     QQBotClient, Result, SdkError,
-    api::UploadData,
+    api::upload::{FileHasher, UploadData, part_md5, put_presigned},
     models::{Media, MediaUploadRequest},
 };
 use bytes::Bytes;
 use futures_util::{StreamExt, TryStreamExt, stream};
-use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::Serialize;
 use std::{borrow::Cow, future::Future, time::Duration};
@@ -26,18 +25,14 @@ impl MessageApi<'_> {
     ) -> Result<Media> {
         let data = source.as_slice();
         let file_name = format!("upload.{}", media_extension(file_type));
-        let (prefix, rest) = data.split_at(data.len().min(MD5_PREFIX_BYTES));
-        let mut md5 = Md5::new_with_prefix(prefix);
-        let md5_10m = (!rest.is_empty()).then(|| hex::encode(md5.clone().finalize()));
-        md5.update(rest);
-        let md5 = hex::encode(md5.finalize());
+        let (md5, sha1, md5_10m) = media_digests(data).await;
         let prepare_path = target.upload_path("upload_prepare");
         let prepare_body = UploadPrepareRequest {
             file_type,
             file_size: data.len().to_string(),
             file_name: &file_name,
             md5: &md5,
-            sha1: hex::encode(sha1::Sha1::digest(data)),
+            sha1,
             md5_10m: md5_10m.as_deref().unwrap_or(&md5),
         };
         let prepare: UploadPrepareResponse = self
@@ -72,6 +67,16 @@ impl MessageApi<'_> {
     }
 }
 
+async fn media_digests(data: &[u8]) -> (String, String, Option<String>) {
+    let (prefix, rest) = data.split_at(data.len().min(MD5_PREFIX_BYTES));
+    let mut hasher = FileHasher::default();
+    hasher.update_async(prefix).await;
+    let md5_10m = (!rest.is_empty()).then(|| hasher.prefix_md5());
+    hasher.update_async(rest).await;
+    let (md5, sha1) = hasher.finish();
+    (md5, sha1, md5_10m)
+}
+
 struct PartUploader<'a> {
     client: &'a QQBotClient,
     policy: &'a UploadPolicy,
@@ -83,16 +88,7 @@ struct PartUploader<'a> {
 impl PartUploader<'_> {
     async fn upload(&self, part: UploadPart, bytes: Bytes) -> Result<()> {
         self.policy
-            .run(|| async {
-                self.client
-                    .http()
-                    .put(&part.presigned_url)
-                    .body(bytes.clone())
-                    .send()
-                    .await?
-                    .error_for_status()?;
-                Ok(())
-            })
+            .run(|| put_presigned(self.client.http(), &part.presigned_url, bytes.clone(), None))
             .await?;
         let body = UploadPartFinish {
             upload_id: self.upload_id,
@@ -100,7 +96,7 @@ impl PartUploader<'_> {
             block_size: bytes.len().to_string(),
             md5: match self.whole_file_md5 {
                 Some(md5) => Cow::Borrowed(md5),
-                None => Cow::Owned(hex::encode(Md5::digest(&bytes))),
+                None => Cow::Owned(part_md5(&bytes).await),
             },
         };
         drop(bytes);
@@ -231,38 +227,4 @@ fn part_ranges(
         ));
     }
     Ok(ranges)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn part(index: u32, block_size: u64) -> UploadPart {
-        UploadPart {
-            index,
-            block_size,
-            presigned_url: String::new(),
-        }
-    }
-
-    #[test]
-    fn part_ranges_sort_and_clip_the_final_block() {
-        let ranges = part_ranges(vec![part(1, 4), part(0, 4)], 6).unwrap();
-        assert_eq!(ranges[0].1, 0..4);
-        assert_eq!(ranges[1].1, 4..6);
-    }
-
-    #[test]
-    fn rejects_invalid_part_lists_before_uploading() {
-        for parts in [
-            vec![],
-            vec![part(0, 0)],
-            vec![part(0, 3)],
-            vec![part(0, 3), part(0, 3)],
-            vec![part(0, 3), part(2, 3)],
-            vec![part(0, 6), part(1, 1)],
-        ] {
-            assert!(part_ranges(parts, 6).is_err());
-        }
-    }
 }

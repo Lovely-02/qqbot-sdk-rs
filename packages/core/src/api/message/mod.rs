@@ -3,7 +3,7 @@
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
-    models::{Message, MessageRequest},
+    models::Message,
     segment::{BuiltMessage, MediaSegment, MediaSource, Sendable},
 };
 use base64::Engine;
@@ -18,7 +18,7 @@ mod request;
 mod upload;
 
 pub use media::{UploadConfig, UploadPart, UploadPrepareResponse};
-use request::{RequestBody, set_reply_ids};
+use request::RequestBody;
 
 /// 单聊、群聊、子频道和富媒体消息 API。
 pub struct MessageApi<'a> {
@@ -251,59 +251,44 @@ impl<'a> MessageApi<'a> {
                 pending_media,
             } => (request, pending_media),
         };
-        let pending_media = match pending_media {
-            Some(media)
-                if target.media_target().is_none()
-                    && media.file_type == 1
-                    && !matches!(&media.source, MediaSource::Location(location) if is_http_url(location)) =>
-            {
-                let mut request = request.into_owned();
-                set_reply_ids(&mut request.msg_id, &mut request.event_id, msg_id, event_id);
-                return self.send_channel_image_file(target, media, request).await;
-            }
-            pending_media => pending_media,
-        };
-
-        let mut body = RequestBody::from(request.as_ref());
-        set_reply_ids(&mut body.msg_id, &mut body.event_id, msg_id, event_id);
-        let image = match (target.media_target(), pending_media) {
-            (_, None) => None,
+        let body = RequestBody::from(request.as_ref()).with_reply_ids(msg_id, event_id);
+        match (target.media_target(), pending_media) {
+            (_, None) => self.send_request(target, body).await,
             (Some(upload_target), Some(media)) => {
-                return self
-                    .send_with_media(
-                        upload_target,
-                        body,
-                        self.upload_segment(upload_target, media),
-                    )
-                    .await;
+                self.send_with_media(
+                    upload_target,
+                    body,
+                    self.upload_segment(upload_target, media),
+                )
+                .await
             }
-            (
-                None,
-                Some(MediaSegment {
-                    file_type: 1,
-                    source: MediaSource::Location(location),
-                    ..
-                }),
-            ) if is_http_url(&location) => Some(location),
-            (None, Some(_)) => {
-                return Err(SdkError::InvalidInput(
-                    "当前会话没有可用于该文件的上传地址，请直接传入已构建的请求体".into(),
-                ));
+            (None, Some(media)) if media.file_type == 1 => {
+                if let MediaSource::Location(url) = &media.source
+                    && is_http_url(url)
+                {
+                    let body = RequestBody {
+                        image: Some(url),
+                        ..body
+                    };
+                    self.send_request(target, body).await
+                } else {
+                    self.send_channel_image_file(target, media, body).await
+                }
             }
-        };
-        body.image = image.as_deref().or(body.image);
-        self.send_request(target, body).await
+            (None, Some(_)) => Err(SdkError::InvalidInput(
+                "当前会话没有可用于该文件的上传地址，请直接传入已构建的请求体".into(),
+            )),
+        }
     }
 
     async fn send_channel_image_file(
         &self,
         target: MessageTarget<'_>,
         media: MediaSegment,
-        request: MessageRequest,
+        mut body: RequestBody<'_>,
     ) -> Result<Message> {
         let data = bytes::Bytes::from(into_media_bytes(media.source).await?);
         let file_name = media.name.unwrap_or_else(|| "image.jpg".into());
-        let mut body = RequestBody::from(&request);
         body.prepare(target);
         let fields = serde_json::to_value(&body)?;
         self.client

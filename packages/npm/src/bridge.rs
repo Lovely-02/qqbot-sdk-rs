@@ -1,11 +1,42 @@
 use std::future::Future;
 
 use napi::{
-    Env, Error, Result,
-    bindgen_prelude::{PromiseRaw, ToNapiValue},
+    Env, Error, JsValue, Result, Unknown, ValueType,
+    bindgen_prelude::{FromNapiValue, JsObjectValue, Object, PromiseRaw, ToNapiValue},
 };
-use qqbot_sdk_core::SdkError;
+use qqbot_sdk_core::{
+    SdkError,
+    binding_message::{BinaryKind, Input},
+};
 use serde_json::Value;
+
+pub(super) fn segment_input(env: &Env, value: Unknown<'_>) -> Result<Input> {
+    if value.get_type()? == ValueType::Object {
+        let object = Object::from_unknown(value)?;
+        let tag: Unknown = object.get_named_property("__qqbot_segment")?;
+        if tag.get_type()? == ValueType::String
+            && let Some(kind) = BinaryKind::parse(&String::from_unknown(tag)?)
+        {
+            let bytes: Unknown = object.get_named_property("value")?;
+            if bytes.is_typedarray()? {
+                return Ok(Input::Binary(kind, crate::upload::snapshot(env, bytes)?));
+            }
+        }
+    }
+    Value::from_unknown(value).map(Input::Json)
+}
+
+pub(super) fn message_input(env: &Env, value: Unknown<'_>) -> Result<Input> {
+    if value.is_array()? {
+        let values = Vec::<Unknown>::from_unknown(value)?;
+        return values
+            .into_iter()
+            .map(|v| segment_input(env, v))
+            .collect::<Result<_>>()
+            .map(Input::List);
+    }
+    segment_input(env, value)
+}
 
 pub(super) fn js_error(error: impl std::fmt::Display) -> Error {
     Error::from_reason(error.to_string())

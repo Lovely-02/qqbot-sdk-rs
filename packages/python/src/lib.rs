@@ -11,7 +11,7 @@ use qqbot_sdk_core::ratelimit::RateLimiter;
 use std::time::Duration;
 
 use crate::bot::PythonBot;
-use crate::bridge::{ApiError, BotError, sdk_error, value_from_python};
+use crate::bridge::{ApiError, BotError, sdk_error, segment_input};
 use crate::target::{
     PythonChannel, PythonGroup, PythonGroupAnnouncement, PythonImageSegment, PythonTarget,
     PythonUser,
@@ -235,9 +235,9 @@ fn build_message<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let segments = segments
         .iter()
-        .map(value_from_python)
+        .map(segment_input)
         .collect::<PyResult<Vec<_>>>()?;
-    let request = qqbot_sdk_core::binding_message::build_request(segments).map_err(sdk_error)?;
+    let request = qqbot_sdk_core::binding_message::build_inputs(segments).map_err(sdk_error)?;
     Ok(pythonize::pythonize(py, &request)?)
 }
 

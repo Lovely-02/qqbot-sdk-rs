@@ -1,8 +1,8 @@
+import type { Bot } from './bot';
 import { invalidInput } from './errors';
 import { eventModelNames, type EventModels } from './event-models.generated';
 import { subscriptionNames } from './event-topics';
 import type {
-  Bot,
   BotEvent,
   BotEvents,
   CustomEventModel,
@@ -11,7 +11,7 @@ import type {
   EventHandler,
   ParsedEvent,
   RawEventListener,
-} from './index';
+} from './events';
 
 export type Listener<T = BotEvent> = (event: T) => unknown;
 
@@ -28,7 +28,9 @@ let nextListenerId = 0;
 export class EventRouter {
   #byId = new Map<number, Subscription>();
   #byName = new Map<string, Set<Subscription>>();
-  #handlers = new Map<number, { topics: readonly string[] | null; listener: Listener }>();
+  #models = new Map<string, Map<number, Listener>>();
+  #modelNames = new Map<number, readonly string[]>();
+  #raw = new Map<number, Listener>();
 
   constructor(readonly errorPolicy: DispatchErrorPolicy = 'stop') {}
 
@@ -46,12 +48,21 @@ export class EventRouter {
 
   off(id: number): boolean {
     const subscription = this.#byId.get(id);
-    if (!subscription) return this.#handlers.delete(id);
-
-    this.#byId.delete(id);
-    const group = this.#byName.get(subscription.name)!;
-    group.delete(subscription);
-    if (group.size === 0) this.#byName.delete(subscription.name);
+    if (subscription) {
+      this.#byId.delete(id);
+      const group = this.#byName.get(subscription.name)!;
+      group.delete(subscription);
+      if (group.size === 0) this.#byName.delete(subscription.name);
+      return true;
+    }
+    const names = this.#modelNames.get(id);
+    if (!names) return this.#raw.delete(id);
+    this.#modelNames.delete(id);
+    for (const name of names) {
+      const handlers = this.#models.get(name)!;
+      handlers.delete(id);
+      if (handlers.size === 0) this.#models.delete(name);
+    }
     return true;
   }
 
@@ -59,12 +70,7 @@ export class EventRouter {
     if (!Object.hasOwn(eventModelNames, kind))
       throw invalidInput(new TypeError(`Unknown event model: ${kind}`));
     if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
-    const id = ++nextListenerId;
-    this.#handlers.set(id, {
-      topics: eventModelNames[kind],
-      listener: async (event) => listener(await event.parse(kind)),
-    });
-    return id;
+    return this.#registerModel(eventModelNames[kind], async (event) => listener(await event.parse(kind)));
   }
 
   onCustomModel<T>(model: CustomEventModel<T>, listener: Listener<T>): number {
@@ -75,23 +81,31 @@ export class EventRouter {
     if (typeof model.parse !== 'function' || typeof listener !== 'function') {
       throw invalidInput(new TypeError('Event model parser and listener must be callable'));
     }
-    const id = ++nextListenerId;
     const registered = { names, parse: model.parse.bind(model) };
-    this.#handlers.set(id, {
-      topics: names,
-      listener: async (event) => listener(await event.parse(registered)),
-    });
+    return this.#registerModel(names, async (event) => listener(await event.parse(registered)));
+  }
+
+  #registerModel(topics: readonly string[], listener: Listener): number {
+    const id = ++nextListenerId;
+    const names = [...new Set(topics)];
+    this.#modelNames.set(id, names);
+    for (const name of names) {
+      let handlers = this.#models.get(name);
+      if (!handlers) {
+        handlers = new Map();
+        this.#models.set(name, handlers);
+      }
+      handlers.set(id, listener);
+    }
     return id;
   }
 
   onRaw(listener: RawEventListener): number {
     if (typeof listener !== 'function') throw invalidInput(new TypeError('listener must be callable'));
     const id = ++nextListenerId;
-    this.#handlers.set(id, {
-      topics: null,
-      listener: ({ id, name, sequence, data, bot }) =>
-        listener({ id, name, sequence, data: structuredClone(data) }, bot),
-    });
+    this.#raw.set(id, ({ id, name, sequence, data, bot }) =>
+      listener({ id, name, sequence, data: structuredClone(data) }, bot),
+    );
     return id;
   }
 
@@ -127,12 +141,9 @@ export class EventRouter {
   async deliver(event: BotEvent, policy: DispatchErrorPolicy, extra?: EventRouter): Promise<void> {
     const route = extra ?? this;
     const names = subscriptionNames(event.name, event.data?.message_type);
-    const typed: Listener[] = [];
-    const raw: Listener[] = [];
-    for (const { topics, listener } of route.#handlers.values()) {
-      if (topics === null) raw.push(listener);
-      else if (topics.includes(event.name)) typed.push(listener);
-    }
+    // 在调用首个模型前一并截取原始处理器，避免回调中的增删改变本轮顺序。
+    const models = route.#models.get(event.name);
+    const handlers = models ? [...models.values(), ...route.#raw.values()] : [...route.#raw.values()];
 
     let firstError: { cause: unknown } | undefined;
     const invoke = async (listener: Listener) => {
@@ -143,8 +154,7 @@ export class EventRouter {
         firstError ??= { cause };
       }
     };
-    for (const listener of typed) await invoke(listener);
-    for (const listener of raw) await invoke(listener);
+    for (const listener of handlers) await invoke(listener);
 
     // 在模型和原始处理器执行后统一截取快照，命名回调中的增删仅影响后续分发。
     const listeners: Subscription[] = [];

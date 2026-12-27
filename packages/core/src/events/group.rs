@@ -10,11 +10,10 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-fn event_group(context: Option<&EventContext>, group_openid: Option<&str>) -> Result<GroupHandle> {
+fn event_group(context: &Option<EventContext>, group_openid: Option<&str>) -> Result<GroupHandle> {
     let id =
         group_openid.ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-    let context =
-        context.ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+    let context = EventContext::require(context)?;
     Ok(context.client().group(id))
 }
 
@@ -51,10 +50,7 @@ impl GroupMemberAdd {
             .group_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group(id))
     }
 
@@ -67,10 +63,7 @@ impl GroupMemberAdd {
             .user_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 user_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(id))
     }
 
@@ -87,10 +80,7 @@ impl GroupMemberAdd {
             .member_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 member_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group_member(group_openid, member_openid))
     }
 }
@@ -128,10 +118,7 @@ impl GroupMemberRemove {
             .group_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group(id))
     }
 
@@ -144,10 +131,7 @@ impl GroupMemberRemove {
             .user_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 user_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(id))
     }
 
@@ -164,10 +148,7 @@ impl GroupMemberRemove {
             .member_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("群成员事件缺少 member_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group_member(group_openid, member_openid))
     }
 }
@@ -200,7 +181,7 @@ impl GroupAddRobot {
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 
     /// 使用事件 ID 发送机器人入群欢迎消息。
@@ -212,10 +193,7 @@ impl GroupAddRobot {
             .group_openid
             .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("群事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         context
             .client()
             .api()
@@ -253,7 +231,7 @@ impl GroupDelRobot {
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 }
 
@@ -286,7 +264,7 @@ impl GroupBotProactiveMsgChange {
     /// # 错误
     /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 }
 
@@ -320,7 +298,7 @@ impl GroupBotRecvScopeChange {
     /// # 错误
     /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 
     /// 使用接收范围变更事件的外层 ID 被动回复群聊。
@@ -328,10 +306,7 @@ impl GroupBotRecvScopeChange {
     /// # 错误
     /// 缺少客户端或群 ID 时返回参数错误，发送失败时返回对应的请求错误。
     pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         let group = self
             .group_openid
             .as_deref()
@@ -377,7 +352,7 @@ impl GroupMemberRoleChange {
     /// # 错误
     /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 
     /// 返回角色发生变更的成员。
@@ -393,10 +368,7 @@ impl GroupMemberRoleChange {
             .member_openid
             .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("群事件缺少 member_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group_member(group, member))
     }
 }
@@ -438,7 +410,7 @@ impl GroupBotPermissionChange {
     /// # 错误
     /// 未绑定客户端或缺少群 ID 时返回 `SdkError::InvalidInput`。
     pub fn group(&self) -> Result<GroupHandle> {
-        event_group(self.context.as_ref(), self.group_openid.as_deref())
+        event_group(&self.context, self.group_openid.as_deref())
     }
 }
 
@@ -503,10 +475,7 @@ impl GroupJoinRequest {
             .group_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("入群申请缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group(group_openid))
     }
 
@@ -523,10 +492,7 @@ impl GroupJoinRequest {
             .member_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("入群申请缺少 member_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group_member(group_openid, member_openid))
     }
 }
@@ -573,10 +539,7 @@ impl SubscribeMessageStatus {
             .group_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("订阅事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group(group_openid))
     }
 
@@ -589,10 +552,7 @@ impl SubscribeMessageStatus {
             .openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("订阅事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(openid))
     }
 }

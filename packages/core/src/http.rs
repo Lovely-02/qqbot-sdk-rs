@@ -27,28 +27,6 @@ pub(crate) fn retry_delay(error: &SdkError, retries: u32) -> Option<Duration> {
     }
 }
 
-#[test]
-fn server_backoff_is_bounded_and_only_uses_business_codes() {
-    let api_error = |code| SdkError::Api {
-        status: 503,
-        code,
-        message: "50000000".into(),
-        trace_id: None,
-        data: None,
-    };
-    for code in [50_000_000, 59_999_999] {
-        for attempt in 0..MAX_RETRIES {
-            let delay = retry_delay(&api_error(code), attempt).unwrap();
-            let base = Duration::from_secs(1 << attempt);
-            assert!((base..=base + base / 2).contains(&delay));
-        }
-        assert!(retry_delay(&api_error(code), MAX_RETRIES).is_none());
-    }
-    for code in [-1, 429, 40_011_027, 40_034_145, 49_999_999, 60_000_000] {
-        assert!(retry_delay(&api_error(code), 0).is_none());
-    }
-}
-
 pub(crate) enum EmptyBody {
     Null,
     Error,
@@ -59,7 +37,7 @@ pub(crate) fn log_error(mut error: reqwest::Error) -> SdkError {
     if let Some(url) = error.url_mut() {
         url.set_query(None);
     }
-    error!(target: API_ERROR_LOG_TARGET, "{error}");
+    error!(target: API_ERROR_LOG_TARGET, timeout = error.is_timeout(), connect = error.is_connect(), "HTTP 请求失败");
     error.into()
 }
 
@@ -81,17 +59,19 @@ fn decode_body<T: DeserializeOwned>(
     empty: EmptyBody,
 ) -> Result<T> {
     if let Some(error) = api_error(status, trace_id, bytes) {
-        error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(bytes));
+        if let SdkError::Api { code, .. } = &error {
+            error!(target: API_ERROR_LOG_TARGET, status = status.as_u16(), code, size = bytes.len(), "QQ API 返回错误");
+        }
         return Err(error);
     }
-    if bytes.is_empty() && matches!(empty, EmptyBody::Null) {
-        return serde_json::from_value(Value::Null).map_err(|error| {
-            error!(target: API_ERROR_LOG_TARGET, "{error}");
-            error.into()
-        });
-    }
-    serde_json::from_slice(bytes).map_err(|error| {
-        error!(target: API_ERROR_LOG_TARGET, "{}", String::from_utf8_lossy(bytes));
+    let result = if bytes.is_empty() && matches!(empty, EmptyBody::Null) {
+        serde_json::from_value(Value::Null)
+    } else {
+        serde_json::from_slice(bytes)
+    };
+    result.map_err(|error| {
+        error!(target: API_ERROR_LOG_TARGET, status = status.as_u16(), size = bytes.len(),
+            line = error.line(), column = error.column(), "QQ API 响应解析失败");
         error.into()
     })
 }

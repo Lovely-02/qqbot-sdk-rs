@@ -38,10 +38,7 @@ impl C2cMsgReceive {
             .openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(openid))
     }
 
@@ -54,10 +51,7 @@ impl C2cMsgReceive {
             .openid
             .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         context
             .client()
             .api()
@@ -100,10 +94,7 @@ impl FriendAdd {
             .openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("好友事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(openid))
     }
 
@@ -116,10 +107,7 @@ impl FriendAdd {
             .openid
             .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("好友事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         context
             .client()
             .api()
@@ -172,10 +160,7 @@ impl C2cMsgReject {
             .openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("单聊事件缺少 openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(openid))
     }
 }

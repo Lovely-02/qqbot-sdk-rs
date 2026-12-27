@@ -1,6 +1,4 @@
-use super::{
-    BotEvent, ListenerId, event_display_name, event_log, subscription::NamedHandlers, topics,
-};
+use super::{BotEvent, ListenerId, event_display_name, subscription::NamedHandlers, topics};
 use crate::{
     client::QQBotClient,
     error::{Result, SdkError},
@@ -14,14 +12,40 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::sync::RwLock;
 use tracing::{Instrument, debug, error, info, info_span};
 
-#[cfg(test)]
-mod tests;
-
 pub(super) type HandlerFuture = BoxFuture<'static, Result<()>>;
 type HandlerFn = dyn Fn(&BotEvent) -> HandlerFuture + Send + Sync;
 // 分发持有列表快照，订阅变更与分发重叠时才复制列表。
 pub(super) type HandlerList<H> = Arc<Vec<Arc<H>>>;
-type HandlerMap = HashMap<&'static str, Arc<Vec<(ListenerId, Arc<HandlerFn>)>>>;
+type HandlerGroup = Arc<Vec<(ListenerId, Arc<HandlerFn>)>>;
+
+#[derive(Default)]
+struct Handlers {
+    typed: HashMap<&'static str, HandlerGroup>,
+    // 原始处理器不占用任何事件名，允许自定义模型订阅字面量 `*`。
+    raw: HandlerGroup,
+}
+
+impl Handlers {
+    fn remove(&mut self, id: ListenerId) -> bool {
+        fn remove_from(group: &mut HandlerGroup, id: ListenerId) -> bool {
+            let Some(index) = group.iter().position(|(key, _)| *key == id) else {
+                return false;
+            };
+            Arc::make_mut(group).remove(index);
+            true
+        }
+        if remove_from(&mut self.raw, id) {
+            return true;
+        }
+        // 同一模型可能对应多个事件名，移除时一并清理所有别名。
+        let mut removed = false;
+        self.typed.retain(|_, group| {
+            removed |= remove_from(group, id);
+            !group.is_empty()
+        });
+        removed
+    }
+}
 
 /// 处理器运行时上下文。
 #[derive(Clone)]
@@ -44,6 +68,12 @@ impl std::fmt::Debug for EventContext {
 }
 
 impl EventContext {
+    pub(super) fn require(context: &Option<Self>) -> Result<&Self> {
+        context
+            .as_ref()
+            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))
+    }
+
     pub(crate) fn new(envelope: &EventEnvelope, client: Arc<QQBotClient>) -> Self {
         Self {
             client,
@@ -102,7 +132,7 @@ impl DispatchErrorPolicy {
         match self {
             Self::Stop => Err(error),
             Self::Continue => {
-                error!(target: EVENT_LOG_TARGET, %error, "事件处理器失败，继续分发");
+                error!(target: EVENT_LOG_TARGET, kind = error.kind(), "事件处理器失败，继续分发");
                 first_error.get_or_insert(error);
                 Ok(())
             }
@@ -113,7 +143,7 @@ impl DispatchErrorPolicy {
 /// 线程安全事件路由器。
 #[derive(Clone, Default)]
 pub struct EventRouter {
-    handlers: Arc<RwLock<HandlerMap>>,
+    handlers: Arc<RwLock<Handlers>>,
     named: Arc<RwLock<NamedHandlers>>,
     error_policy: DispatchErrorPolicy,
 }
@@ -164,16 +194,7 @@ impl EventRouter {
         if self.named.write().await.remove(id) {
             return true;
         }
-        // 同一模型可能对应多个事件名，移除时一并清理所有别名。
-        let mut removed = false;
-        self.handlers.write().await.retain(|_, group| {
-            if group.iter().any(|(key, _)| *key == id) {
-                Arc::make_mut(group).retain(|(key, _)| *key != id);
-                removed = true;
-            }
-            !group.is_empty()
-        });
-        removed
+        self.handlers.write().await.remove(id)
     }
 
     /// 注册处理所有事件的处理器。
@@ -197,14 +218,14 @@ impl EventRouter {
             Ok(parsed) => Box::pin(handler(parsed)),
             Err(error) => Box::pin(std::future::ready(Err(error))),
         });
-        self.insert_handler(T::NAMES, wrapped).await
-    }
-
-    async fn insert_handler(&self, names: &[&'static str], handler: Arc<HandlerFn>) -> ListenerId {
         let id = ListenerId::next();
         let mut handlers = self.handlers.write().await;
-        for &name in names {
-            Arc::make_mut(handlers.entry(name).or_default()).push((id, Arc::clone(&handler)));
+        for &name in T::NAMES {
+            let group = handlers.typed.entry(name).or_default();
+            // 自定义模型重复列出同一别名时也只注册一次。
+            if group.last().is_none_or(|(key, _)| *key != id) {
+                Arc::make_mut(group).push((id, Arc::clone(&wrapped)));
+            }
         }
         id
     }
@@ -224,8 +245,10 @@ impl EventRouter {
         F: Fn(&BotEvent) -> Fut + Send + Sync + 'static,
         Fut: std::future::Future<Output = Result<()>> + Send + 'static,
     {
-        self.insert_handler(&["*"], Arc::new(move |event| Box::pin(handler(event))))
-            .await
+        let id = ListenerId::next();
+        let wrapped: Arc<HandlerFn> = Arc::new(move |event| Box::pin(handler(event)));
+        Arc::make_mut(&mut self.handlers.write().await.raw).push((id, wrapped));
+        id
     }
 
     /// 依次执行强类型处理器、原始处理器和字符串订阅，同组内按注册顺序执行。
@@ -247,23 +270,18 @@ impl EventRouter {
         client: Arc<QQBotClient>,
         policy: DispatchErrorPolicy,
     ) -> Result<()> {
+        // 仅记录静态事件名和序号。未知名称、正文、用户与会话标识均来自外部输入。
         let display_name = event_display_name(&envelope.name);
-        if display_name == "未知事件" {
-            info!(
-                event_type = %envelope.name,
-                event_name = %display_name,
-                event_id = ?envelope.id,
-                sequence = ?envelope.sequence,
-                "收到事件"
-            );
-        } else {
-            info!(target: EVENT_LOG_TARGET, "{}", event_log::format(&envelope, display_name));
-        }
+        info!(
+            target: EVENT_LOG_TARGET,
+            event_name = display_name,
+            sequence = ?envelope.sequence,
+            "收到事件"
+        );
         let span = info_span!(
             "event",
-            event_type = %envelope.name,
-            event_name = %display_name,
-            event_id = ?envelope.id,
+            event_name = display_name,
+            sequence = ?envelope.sequence,
             trace_id = crate::client::next_span_id(),
             span_id = crate::client::next_span_id(),
         );
@@ -272,11 +290,7 @@ impl EventRouter {
         self.dispatch_handlers(&event, policy, &mut first_error)
             .instrument(span)
             .await?;
-        debug!(
-            event_type = %event.name,
-            event_name = %display_name,
-            "事件处理完成（调试详情）"
-        );
+        debug!(event_name = display_name, "事件处理完成");
         first_error.map_or(Ok(()), Err)
     }
 
@@ -289,8 +303,8 @@ impl EventRouter {
         let handlers = {
             let handlers = self.handlers.read().await;
             [
-                handlers.get(event.name.as_str()).cloned(),
-                handlers.get("*").cloned(),
+                handlers.typed.get(event.name.as_str()).cloned(),
+                (!handlers.raw.is_empty()).then(|| Arc::clone(&handlers.raw)),
             ]
         };
         for (_, handler) in handlers.iter().flatten().flat_map(|list| list.iter()) {

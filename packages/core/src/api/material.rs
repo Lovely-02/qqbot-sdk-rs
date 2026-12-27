@@ -1,12 +1,11 @@
 //! Markdown 图片素材管理，与会话富媒体 `file_info` 上传相互独立。
 
 use crate::{
-    api::UploadData,
+    api::upload::{FileHasher, UploadData, put_presigned},
     client::QQBotClient,
     error::{Result, SdkError},
 };
 use bytes::Bytes;
-use md5::{Digest, Md5};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
@@ -26,25 +25,45 @@ impl ImageUploadRequest {
     /// # 错误
     /// 文件大小无法用 u64 表示时返回 `SdkError::InvalidInput`。
     pub fn from_bytes(file_name: &str, content_type: &str, data: &[u8]) -> Result<Self> {
-        let file_size = u64::try_from(data.len())
-            .map_err(|_| SdkError::InvalidInput("图片大小超出范围".into()))?;
-        let request = Self {
+        let mut hasher = FileHasher::default();
+        hasher.update(data);
+        Self::from_hasher(file_name, content_type, data.len(), hasher)
+    }
+
+    fn from_hasher(
+        file_name: &str,
+        content_type: &str,
+        len: usize,
+        hasher: FileHasher,
+    ) -> Result<Self> {
+        let file_size =
+            u64::try_from(len).map_err(|_| SdkError::InvalidInput("图片大小超出范围".into()))?;
+        let (md5, sha1) = hasher.finish();
+        Ok(Self {
             file_name: file_name.into(),
             file_size,
             content_type: content_type.into(),
-            md5: hex::encode(Md5::digest(data)),
-            sha1: hex::encode(sha1::Sha1::digest(data)),
-        };
-        Ok(request)
+            md5,
+            sha1,
+        })
     }
 }
 
 /// 上传任务有效期为 4 小时；预签名 URL 有效期由 `expires_in` 指定。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct ImageUploadPreparation {
     pub upload_id: String,
     pub presigned_url: String,
     pub expires_in: u32,
+}
+
+impl std::fmt::Debug for ImageUploadPreparation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageUploadPreparation")
+            .field("upload_id", &self.upload_id)
+            .field("expires_in", &self.expires_in)
+            .finish_non_exhaustive()
+    }
 }
 
 /// 完成图片上传的参数；`md5` 使用 COS PUT 响应 ETag 去掉引号后的值。
@@ -169,18 +188,23 @@ impl MaterialApi<'_> {
         content_type: &str,
         data: UploadData<'_>,
     ) -> Result<MaterialImage> {
-        let request = ImageUploadRequest::from_bytes(file_name, content_type, data.as_slice())?;
+        let mut hasher = FileHasher::default();
+        hasher.update_async(data.as_slice()).await;
+        let request = ImageUploadRequest::from_hasher(
+            file_name,
+            content_type,
+            data.as_slice().len(),
+            hasher,
+        )?;
         let preparation = self.prepare(&request).await?;
         // COS 的签名绑定 Content-Type；此请求不附带 QQBot 鉴权头。
-        let response = self
-            .client
-            .http()
-            .put(&preparation.presigned_url)
-            .header(reqwest::header::CONTENT_TYPE, content_type)
-            .body(data.into_bytes())
-            .send()
-            .await?
-            .error_for_status()?;
+        let response = put_presigned(
+            self.client.http(),
+            &preparation.presigned_url,
+            data.into_bytes(),
+            Some(content_type),
+        )
+        .await?;
         let etag = response
             .headers()
             .get(reqwest::header::ETAG)

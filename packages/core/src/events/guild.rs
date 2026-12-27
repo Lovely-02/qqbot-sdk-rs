@@ -70,10 +70,7 @@ macro_rules! define_guild_event {
                     .id
                     .clone()
                     .ok_or_else(|| SdkError::InvalidInput("频道事件缺少 id".into()))?;
-                let context = self
-                    .context
-                    .as_ref()
-                    .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+                let context = EventContext::require(&self.context)?;
                 Ok(context.client().guild(id))
             }
         }
@@ -113,10 +110,7 @@ macro_rules! define_channel_event {
                     .id
                     .clone()
                     .ok_or_else(|| SdkError::InvalidInput("子频道事件缺少 id".into()))?;
-                let context = self
-                    .context
-                    .as_ref()
-                    .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+                let context = EventContext::require(&self.context)?;
                 Ok(context.client().channel(id))
             }
 
@@ -130,10 +124,7 @@ macro_rules! define_channel_event {
                     .guild_id
                     .clone()
                     .ok_or_else(|| SdkError::InvalidInput("子频道事件缺少 guild_id".into()))?;
-                let context = self
-                    .context
-                    .as_ref()
-                    .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+                let context = EventContext::require(&self.context)?;
                 Ok(context.client().guild(id))
             }
         }
@@ -186,10 +177,7 @@ macro_rules! define_guild_member_event {
                     self.data.guild_id.clone().ok_or_else(|| {
                         SdkError::InvalidInput("频道成员事件缺少 guild_id".into())
                     })?;
-                let context = self
-                    .context
-                    .as_ref()
-                    .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+                let context = EventContext::require(&self.context)?;
                 Ok(context.client().guild(id))
             }
 
@@ -208,10 +196,7 @@ macro_rules! define_guild_member_event {
                     .as_ref()
                     .and_then(|user| user.id.clone())
                     .ok_or_else(|| SdkError::InvalidInput("频道成员事件缺少 user.id".into()))?;
-                let context = self
-                    .context
-                    .as_ref()
-                    .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+                let context = EventContext::require(&self.context)?;
                 Ok(context.client().guild_member(guild_id, user_id))
             }
         }

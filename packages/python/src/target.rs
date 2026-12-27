@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
 use pyo3::prelude::*;
-use qqbot_sdk_core::{Bot, binding_api, segment};
+use qqbot_sdk_core::{Bot, segment};
 
-use crate::bridge::{future_response, value_from_python};
+use crate::bridge::{future_response, message_input};
 
 #[derive(Clone, Copy)]
 pub(super) enum TargetKind {
@@ -61,28 +61,25 @@ impl PythonTarget {
         let message = if let Ok(image) = content.cast::<PythonImageSegment>() {
             Ok(segment::image(image.get().source.clone()).into())
         } else {
-            binding_api::sendable(value_from_python(content)?)
+            message_input(content)?.sendable()
         };
         let target = Arc::clone(&self.target);
         future_response(content.py(), async move {
             let message = message?;
             let messages = target.client.api().messages();
             let id = &target.id;
-            let response = match (target.kind, msg_id.as_deref()) {
-                (TargetKind::User, None) => messages.send_c2c(id, message).await?,
-                (TargetKind::Group, None) => messages.send_group(id, message).await?,
-                (TargetKind::Channel, None) => messages.send_channel(id, message).await?,
-                (TargetKind::Direct, None) => messages.send_dm(id, message).await?,
-                (TargetKind::User, reply) => messages.reply_c2c(id, message, reply, None).await?,
-                (TargetKind::Group, reply) => {
-                    messages.reply_group(id, message, reply, None).await?
-                }
+            match (target.kind, msg_id.as_deref()) {
+                (TargetKind::User, None) => messages.send_c2c(id, message).await,
+                (TargetKind::Group, None) => messages.send_group(id, message).await,
+                (TargetKind::Channel, None) => messages.send_channel(id, message).await,
+                (TargetKind::Direct, None) => messages.send_dm(id, message).await,
+                (TargetKind::User, reply) => messages.reply_c2c(id, message, reply, None).await,
+                (TargetKind::Group, reply) => messages.reply_group(id, message, reply, None).await,
                 (TargetKind::Channel, reply) => {
-                    messages.reply_channel(id, message, reply, None).await?
+                    messages.reply_channel(id, message, reply, None).await
                 }
-                (TargetKind::Direct, reply) => messages.reply_dm(id, message, reply, None).await?,
-            };
-            Ok(serde_json::to_value(response)?)
+                (TargetKind::Direct, reply) => messages.reply_dm(id, message, reply, None).await,
+            }
         })
     }
 

@@ -1,5 +1,5 @@
 import { buildMessage } from '../native.js';
-import type { MessageRequest } from './index';
+import type { MessageRequest } from './messages';
 
 /** A JSON object using the official QQ field names. */
 type JsonObject = Record<string, unknown>;
@@ -51,25 +51,25 @@ export const segment = {
     return { __qqbot_segment: 'image', value: typeof source === 'string' ? source : source.href };
   },
   image_bytes(data: Uint8Array): MessageSegment {
-    return { __qqbot_segment: 'image_bytes', value: Array.from(data) };
+    return { __qqbot_segment: 'image_bytes', value: new Uint8Array(data) };
   },
   video(source: string | URL): MessageSegment {
     return { __qqbot_segment: 'video', value: typeof source === 'string' ? source : source.href };
   },
   video_bytes(data: Uint8Array): MessageSegment {
-    return { __qqbot_segment: 'video_bytes', value: Array.from(data) };
+    return { __qqbot_segment: 'video_bytes', value: new Uint8Array(data) };
   },
   audio(source: string | URL): MessageSegment {
     return { __qqbot_segment: 'audio', value: typeof source === 'string' ? source : source.href };
   },
   audio_bytes(data: Uint8Array): MessageSegment {
-    return { __qqbot_segment: 'audio_bytes', value: Array.from(data) };
+    return { __qqbot_segment: 'audio_bytes', value: new Uint8Array(data) };
   },
   file(source: string | URL): MessageSegment {
     return { __qqbot_segment: 'file', value: typeof source === 'string' ? source : source.href };
   },
   file_bytes(data: Uint8Array): MessageSegment {
-    return { __qqbot_segment: 'file_bytes', value: Array.from(data) };
+    return { __qqbot_segment: 'file_bytes', value: new Uint8Array(data) };
   },
   markdown(content: string): MessageSegment {
     return { __qqbot_segment: 'markdown', value: content };

@@ -110,11 +110,7 @@ fn parse_segment(value: Value) -> Result<MessageSegment> {
 }
 
 pub fn build_request(segments: Vec<Value>) -> Result<MessageRequest> {
-    let segments = segments
-        .into_iter()
-        .map(parse_segment)
-        .collect::<Result<Vec<_>>>()?;
-    MessageBuilder::new().build(segments)
+    build_inputs(segments.into_iter().map(Input::Json))
 }
 
 pub fn sendable(value: Value) -> Result<Sendable> {
@@ -124,13 +120,135 @@ pub fn sendable(value: Value) -> Result<Sendable> {
             Ok(parse_segment(value)?.into())
         }
         Value::Object(_) => Ok(serde_json::from_value::<MessageRequest>(value)?.into()),
-        Value::Array(segments) => segments
-            .into_iter()
-            .map(parse_segment)
-            .collect::<Result<Vec<_>>>()
-            .map(Into::into),
+        Value::Array(segments) => {
+            parse_inputs(segments.into_iter().map(Input::Json)).map(Into::into)
+        }
         _ => Err(SdkError::InvalidInput(
             "message must be text, a MessageRequest object, or message segments".into(),
         )),
+    }
+}
+
+/// 跨语言调用中，只有消息参数的顶层消息段允许携带独立的字节缓冲区。
+pub enum Input {
+    Json(Value),
+    Binary(BinaryKind, Vec<u8>),
+    List(Vec<Input>),
+}
+
+pub enum BinaryKind {
+    Image,
+    Video,
+    Audio,
+    File,
+}
+
+impl BinaryKind {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "image_bytes" => Some(Self::Image),
+            "video_bytes" => Some(Self::Video),
+            "audio_bytes" => Some(Self::Audio),
+            "file_bytes" => Some(Self::File),
+            _ => None,
+        }
+    }
+}
+
+impl From<Value> for Input {
+    fn from(value: Value) -> Self {
+        Self::Json(value)
+    }
+}
+
+impl Input {
+    fn segment(self) -> Result<MessageSegment> {
+        match self {
+            Self::Json(value) => parse_segment(value),
+            Self::Binary(kind, bytes) => Ok(match kind {
+                BinaryKind::Image => segment::image_bytes(bytes),
+                BinaryKind::Video => segment::video_bytes(bytes),
+                BinaryKind::Audio => segment::audio_bytes(bytes),
+                BinaryKind::File => segment::file_bytes(bytes),
+            }),
+            Self::List(_) => Err(SdkError::InvalidInput("消息段不能嵌套列表".into())),
+        }
+    }
+
+    pub fn for_each_json(&mut self, mut visit: impl FnMut(&mut Value)) {
+        match self {
+            Self::Json(value) => visit(value),
+            Self::List(items) => {
+                for item in items {
+                    if let Self::Json(value) = item {
+                        visit(value);
+                    }
+                }
+            }
+            Self::Binary(..) => {}
+        }
+    }
+
+    pub fn sendable(self) -> Result<Sendable> {
+        match self {
+            Self::Json(value) => sendable(value),
+            Self::List(items) => Ok(parse_inputs(items)?.into()),
+            item => Ok(item.segment()?.into()),
+        }
+    }
+
+    pub(crate) fn json(self) -> Result<Value> {
+        match self {
+            Self::Json(value) => Ok(value),
+            _ => Err(SdkError::InvalidInput("需要 JSON 参数".into())),
+        }
+    }
+}
+
+fn parse_inputs(items: impl IntoIterator<Item = Input>) -> Result<Vec<MessageSegment>> {
+    items.into_iter().map(Input::segment).collect()
+}
+
+pub fn build_inputs(items: impl IntoIterator<Item = Input>) -> Result<MessageRequest> {
+    MessageBuilder::new().build(parse_inputs(items)?)
+}
+
+/// 将原生消息和普通参数分开传递，保留 JSON 参数的原始相对顺序。
+pub struct Arguments {
+    pub(crate) values: Vec<Value>,
+    pub(crate) message: Option<Input>,
+}
+
+impl Arguments {
+    pub fn for_each_json(&mut self, mut visit: impl FnMut(&mut Value)) {
+        self.values.iter_mut().for_each(&mut visit);
+        if let Some(input) = &mut self.message {
+            input.for_each_json(visit);
+        }
+    }
+
+    pub fn extract<T, E>(
+        operation: &str,
+        args: impl ExactSizeIterator<Item = T>,
+        json: impl Fn(T) -> std::result::Result<Value, E>,
+        message: impl Fn(T) -> std::result::Result<Input, E>,
+    ) -> std::result::Result<Self, E> {
+        let mut values = Vec::with_capacity(args.len());
+        let mut input = None;
+        let index = crate::binding_api::message_index(operation);
+        for (i, arg) in args.enumerate() {
+            let reply = operation == "events.context"
+                && i == 3
+                && values.get(2).and_then(Value::as_str) == Some("reply");
+            if Some(i) == index || reply {
+                input = Some(message(arg)?);
+            } else {
+                values.push(json(arg)?);
+            }
+        }
+        Ok(Self {
+            values,
+            message: input,
+        })
     }
 }

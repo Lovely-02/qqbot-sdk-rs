@@ -81,10 +81,7 @@ impl InteractionCreate {
     /// # 错误
     /// 事件未绑定运行时 Client 或缺少必要 ID 时返回 `SdkError::InvalidInput`；`reply` 类方法在发送失败时还会返回鉴权、序列化、限频或平台业务错误。
     pub async fn reply(&self, message: impl Into<Sendable>) -> Result<Message> {
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         let event_id = context.event_id.as_deref();
         match self.scene.as_deref() {
             Some("c2c") => {
@@ -135,10 +132,7 @@ impl InteractionCreate {
             .id
             .as_deref()
             .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 interaction_id".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         context
             .client()
             .api()
@@ -155,10 +149,7 @@ impl InteractionCreate {
         let openid = self.user_openid.clone().ok_or_else(|| {
             SdkError::InvalidInput("互动事件仅在 user_openid 存在时才能创建用户会话".into())
         })?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().user(openid))
     }
 
@@ -171,10 +162,7 @@ impl InteractionCreate {
             .group_openid
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 group_openid".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().group(openid))
     }
 
@@ -187,10 +175,7 @@ impl InteractionCreate {
             .channel_id
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 channel_id".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().channel(id))
     }
 
@@ -203,10 +188,7 @@ impl InteractionCreate {
             .guild_id
             .clone()
             .ok_or_else(|| SdkError::InvalidInput("互动事件缺少 guild_id".into()))?;
-        let context = self
-            .context
-            .as_ref()
-            .ok_or_else(|| SdkError::InvalidInput("事件未绑定运行时 Client".into()))?;
+        let context = EventContext::require(&self.context)?;
         Ok(context.client().guild(id))
     }
 }

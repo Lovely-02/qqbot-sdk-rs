@@ -118,7 +118,9 @@ pub(super) fn subscription_names(
         _ => None,
     };
     // 戳一戳复用原消息上下文，通用 event 只分发一次。
-    iter::once("event")
+    (name != "event")
+        .then_some("event")
+        .into_iter()
         .chain(named_topics(name))
         .chain(poke.into_iter().flat_map(named_topics))
 }

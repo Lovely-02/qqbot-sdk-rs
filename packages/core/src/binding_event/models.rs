@@ -38,11 +38,11 @@ impl GuildMemberHandle {
 macro_rules! invoke {
     ($event:ident, reply, $input:ident) => {
         Ok(serde_json::to_value(
-            $event.reply(binding_message::sendable($input)?).await?,
+            $event.reply($input.sendable()?).await?,
         )?)
     };
     ($event:ident, respond, $input:ident) => {
-        $event.respond(&$input).await
+        $event.respond(&$input.json()?).await
     };
     ($event:ident, member, $input:ident) => {
         Ok($event.member()?.into_binding_ids())
@@ -67,6 +67,12 @@ macro_rules! event_models {
 
             pub async fn context(
                 self, bot: Arc<Bot>, kind: &str, operation: &str, input: Value,
+            ) -> Result<Value> {
+                self.context_with_input(bot, kind, operation, input.into()).await
+            }
+
+            pub(crate) async fn context_with_input(
+                self, bot: Arc<Bot>, kind: &str, operation: &str, input: binding_message::Input,
             ) -> Result<Value> {
                 let event = self.into_event(bot);
                 match (kind, operation) {

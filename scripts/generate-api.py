@@ -4,6 +4,8 @@ import argparse
 import re
 import subprocess
 from pathlib import Path
+
+from api_methods import Method, Parameter, api_models, read_methods
 from event_models import event_models
 
 root = Path(__file__).resolve().parents[1]
@@ -24,27 +26,6 @@ def emit(path: Path, content: str) -> None:
         stale.append(path.relative_to(root))
 
 
-response_models = (
-    "Channel",
-    "Group",
-    "GroupAnnouncementPage",
-    "GroupBotState",
-    "Guild",
-    "ImageUploadPreparation",
-    "MaterialImage",
-    "MaterialImagePage",
-    "Media",
-    "Message",
-    "StreamMessageResponse",
-    "User",
-)
-request_models = (
-    "ImageUploadRequest",
-    "ImageUploadCompletion",
-    "MediaUploadRequest",
-    "StreamMessageRequest",
-)
-api_models = (*response_models, *request_models)
 upload_models = ("UploadPrepareResponse", "UploadPart", "UploadConfig")
 ts_models, python_models = event_models(
     core.parent,
@@ -56,7 +37,7 @@ emit(python_package / "event_models.py", python_models)
 
 def read_event_topics(path: Path) -> list[tuple[str, str]]:
     source = path.read_text(encoding="utf-8")
-    table = re.search(r"\bpub const EVENT_TOPICS:[^=]+?=\s*&\[(.*?)\];", source, re.S)
+    table = re.search(r"\bpub const EVENT_TOPICS:[^=]+?=\s*&\[(.*?)\];", source, re.DOTALL)
     if table is None:
         raise SystemExit(f"Cannot find EVENT_TOPICS in {path}")
 
@@ -100,7 +81,7 @@ emit(
 )
 
 segment_source = (core.parent / "segment.rs").read_text(encoding="utf-8")
-segment_names = set(re.findall(r"^pub fn (\w+)\(", segment_source, re.M))
+segment_names = set(re.findall(r"^pub fn (\w+)\(", segment_source, re.MULTILINE))
 for path, pattern in [
     (npm_src / "segment.ts", r"^  (\w+)\(.*\): MessageSegment \{"),
     (
@@ -108,7 +89,7 @@ for path, pattern in [
         r"^def (\w+)\(.*\) -> MessageSegment:",
     ),
 ]:
-    names = set(re.findall(pattern, path.read_text(encoding="utf-8"), re.M))
+    names = set(re.findall(pattern, path.read_text(encoding="utf-8"), re.MULTILINE))
     if names != segment_names:
         raise SystemExit(
             f"Message segment methods mismatch in {path}: "
@@ -116,190 +97,60 @@ for path, pattern in [
         )
 
 
-arms, groups, python_groups, ts_results = [], {}, {}, {}
-python_binary_methods = {
-    ("materials", "upload"): (
-        "file_name: str, content_type: str, source: bytes",
-        "self._client._upload_material(file_name, content_type, source)",
-    ),
-    ("messages", "uploadMedia"): (
-        "target: MediaTarget, file_type: int, source: bytes | str, srv_send_msg: bool",
-        "self._upload_media(target, file_type, source, srv_send_msg)",
-    ),
-    ("messages", "sendMedia"): (
-        "target: MediaTarget, file_type: int, source: bytes | str, message: Message",
-        "self._send_media(target, file_type, source, message)",
-    ),
-}
-python_types = {
-    "string": "str",
-    "number": "int",
-    "boolean": "bool",
-    "Message": "Message",
-    "MediaTarget": "MediaTarget",
-    "Record<string, unknown>": "dict[str, Any]",
-    **{f"{model}Fields": f"{model}Fields" for model in request_models},
-}
-media_params = ["target: MediaTarget", "file_type: number", "source: UploadSource"]
-binary_methods = {
-    ("materials", "upload"): (
-        ["file_name: string", "content_type: string", "source: UploadSource"],
-        "uploadMaterial",
-    ),
-    ("messages", "uploadMedia"): ([*media_params, "srv_send_msg: boolean"], "media.uploadMedia"),
-    ("messages", "sendMedia"): ([*media_params, "message: Message"], "media.sendMedia"),
-}
-for group, name, original in [
-    ("materials", "uploadBytes", "upload"),
-    ("messages", "uploadMediaBytes", "uploadMedia"),
-    ("messages", "sendMediaBytes", "sendMedia"),
-]:
-    params, implementation = binary_methods[group, original]
-    binary_methods[group, name] = (
-        [param.replace("UploadSource", "Buffer") for param in params],
-        implementation,
-    )
-    signature, invocation = python_binary_methods[group, original]
-    python_binary_methods[group, name] = (signature.replace("bytes | str", "bytes"), invocation)
-
-for path in sorted(core.rglob("*.rs")):
-    if path.name == "upload.rs" or path == core / "mod.rs":
-        continue
-    group = {
-        "channel": "channels",
-        "group": "groups",
-        "guild": "guilds",
-        "user": "users",
-        "interaction": "interactions",
-        "material": "materials",
-        "panel": "panels",
-        "mod": "messages",
-        "media": "messages",
-    }.get(path.stem, path.stem)
-    source = path.read_text(encoding="utf-8")
-    methods = list(re.finditer(r"pub async fn (\w+)\s*\((.*?)\)\s*->\s*Result<([^\n{]+)>", source, re.S))
-    declared = re.findall(r"pub async fn (\w+)", source)
-    if [match[1] for match in methods] != declared:
-        raise SystemExit(f"Unsupported public API signature in {path}; update binding generation")
-    for match in methods:
-        name, signature, result_type = match.groups()
-        result_type = result_type.strip()
-        python_result = (
-            "None"
-            if result_type == "()"
-            else "Any"
-            if result_type == "Value"
-            else "builtins.list[dict[str, Any]]"
-            if result_type.startswith("Vec<")
-            else "dict[str, Any]"
+def rust_argument(param: Parameter) -> tuple[str, str]:
+    name, kind = param.name, param.kind
+    value = "args.next().unwrap_or(Value::Null)"
+    if kind == "MediaTarget<'_>":
+        return (
+            (
+                f"let {name}_value: MediaTargetInput = MediaTargetInput::parse({value})?; "
+                f"let {name} = {name}_value.target()?;"
+            ),
+            name,
         )
-        camel = re.sub(r"_([a-z])", lambda m: m[1].upper(), name)
-        model = result_type.removeprefix("Vec<").removesuffix(">").rsplit("::", 1)[-1]
-        if model in response_models:
-            ts_result = f"{model}Fields"
-            python_result = f"{model}Fields"
-            if result_type.startswith("Vec<"):
-                ts_result = f"{ts_result}[]"
-                python_result = f"builtins.list[{python_result}]"
-            ts_results[group, camel] = ts_result
-        elif result_type == "()":
-            ts_results[group, camel] = "void"
-        elif group == "groups" and name == "bot_state" and result_type == "Value":
-            ts_results[group, camel] = python_result = "GroupBotStateFields"
-        elif group in {"groups", "users"} and name == "upload_prepare" and result_type == "Value":
-            ts_results[group, camel] = python_result = "UploadPrepareResponseFields"
-        if (group, camel) in binary_methods:
-            types, _ = binary_methods[group, camel]
-            groups.setdefault(group, []).append((camel, types))
-            params, invoke = python_binary_methods[group, camel]
-            python_groups.setdefault(group, []).append((name, params, invoke, python_result))
-            continue
-        params = [
-            part.strip().split(":", 1)
-            for part in signature.split(",")
-            if part.strip() and part.strip() != "&self"
-        ]
-        declarations, arguments, types = [], [], []
-        for param, kind in params:
-            kind = kind.strip()
-            value = "args.next().unwrap_or(Value::Null)"
-            optional = kind.startswith("Option<")
-            if kind == "&str" or kind == "Option<&str>":
-                typ = "Option<String>" if optional else "String"
-                arg = f"{param}.as_deref()" if optional else f"&{param}"
-                ts = "string | null" if optional else "string"
-            elif kind.startswith("MediaTarget"):
-                declarations.append(
-                    f"let {param}_value: MediaTargetInput = MediaTargetInput::parse({value})?;"
-                )
-                declarations.append(f"let {param} = {param}_value.target()?;")
-                arguments.append(param)
-                types.append(f"{param}: MediaTarget")
-                continue
-            elif kind == "impl Into<Sendable>":
-                typ, arg, ts = "Value", f"sendable({param})?", "Message"
-            else:
-                typ = kind.removeprefix("&")
-                if typ in ("ImageUploadRequest", "ImageUploadCompletion"):
-                    typ = "crate::" + typ
-                arg = f"&{param}" if kind.startswith("&") else param
-                ts = (
-                    "boolean"
-                    if kind == "bool"
-                    else "number | null"
-                    if optional
-                    else "number"
-                    if kind in ("u8", "u16", "u32", "u64")
-                    else "Record<string, unknown>"
-                )
-                model = typ.rsplit("::", 1)[-1]
-                if model in request_models:
-                    ts = f"{model}Fields"
-            if typ != "Value":
-                value = f"serde_json::from_value({value})?"
-            declarations.append(f"let {param}: {typ} = {value};")
-            arguments.append(arg)
-            types.append(f"{param}{'?' if optional else ''}: {ts}")
-        invoke = f"api.{group}().{name}({', '.join(arguments)}).await"
-        if result_type == "()":
-            completion = f"{invoke}?; Ok(Value::Null)"
-        elif result_type == "Value":
-            completion = invoke
-        else:
-            completion = f"let result = {invoke}?; Ok(serde_json::to_value(result)?)"
-        arms.append(f'"{group}.{camel}" => {{ ' + " ".join([*declarations, completion]) + " },")
-        groups.setdefault(group, []).append((camel, types))
-        python_params = []
-        for declaration in types:
-            parameter, ts_type = declaration.split(": ", 1)
-            optional = parameter.endswith("?")
-            parameter = parameter.removesuffix("?")
-            py_type = python_types[ts_type.removesuffix(" | null")]
-            python_params.append(f"{parameter}: {py_type}" + (" | None = None" if optional else ""))
-        python_args = "".join(f", {param}" for param, _ in params)
-        invoke = f'self._client._call("{group}.{camel}"{python_args})'
-        python_groups.setdefault(group, []).append((name, ", ".join(python_params), invoke, python_result))
-# These operations belong to the client and its token manager in Rust.
-for group, camel, name, invocation, ts_result, py_result in [
-    ("bot", "gatewayUrl", "gateway_url", "client.gateway_url().await?", "string", "str"),
-    ("bot", "gatewayUrlBot", "gateway_url_bot", "client.gateway_url_bot().await?", "string", "str"),
-    (
-        "bot",
-        "gatewayBot",
-        "gateway_bot",
-        "client.gateway_bot().await?",
-        "GatewayBotResponse",
-        "GatewayBotResponse",
-    ),
-    ("auth", "token", "token", "client.auth().token().await?", "string", "str"),
-    ("auth", "invalidate", "invalidate", "client.auth().invalidate().await", "void", "None"),
-    ("auth", "appId", "app_id", "client.auth().app_id()", "string", "str"),
-]:
-    operation = f"{group}.{camel}"
-    arms.append(f'"{operation}" => Ok(serde_json::to_value({invocation})?),')
-    groups.setdefault(group, []).append((camel, []))
-    python_groups.setdefault(group, []).append((name, "", f'self._client._call("{operation}")', py_result))
-    ts_results[group, camel] = ts_result
+    if kind == "impl Into<Sendable>":
+        return f"let {name} = message_input(&mut args).sendable()?;", name
+    typ = "String" if kind == "&str" else kind.removeprefix("&")
+    if typ in ("ImageUploadRequest", "ImageUploadCompletion"):
+        typ = "crate::" + typ
+    arg = f"&{name}" if kind.startswith("&") else name
+    if param.optional:
+        typ = f"Option<{typ}>"
+        if kind == "&str":
+            arg = f"{name}.as_deref()"
+    if typ != "Value":
+        value = f"serde_json::from_value({value})?"
+    return f"let {name}: {typ} = {value};", arg
+
+
+def rust_arm(method: Method) -> str:
+    if method.client_call:
+        return f'"{method.operation}" => Ok(serde_json::to_value({method.client_call})?),'
+    arguments = [rust_argument(p) for p in method.params]
+    args = ", ".join(arg for _, arg in arguments)
+    invoke = f"api.{method.group}().{method.name}({args}).await"
+    if method.rust_result == "()":
+        completion = f"{invoke}?; Ok(Value::Null)"
+    elif method.rust_result == "Value":
+        completion = invoke
+    else:
+        completion = f"let result = {invoke}?; Ok(serde_json::to_value(result)?)"
+    declarations = " ".join(decl for decl, _ in arguments)
+    return f'"{method.operation}" => {{ {declarations} {completion} }},'
+
+
+groups: dict[str, list[Method]] = {}
+arms = []
+message_indices = {1: ["events.reply"]}
+for method in read_methods(core):
+    groups.setdefault(method.group, []).append(method)
+    if method.binary:
+        continue
+    arms.append(rust_arm(method))
+    for index, param in enumerate(method.params):
+        if param.kind == "impl Into<Sendable>":
+            message_indices.setdefault(index, []).append(method.operation)
+
 
 dispatch = core.parent / "binding_api.rs"
 dispatch_source = (
@@ -307,6 +158,7 @@ dispatch_source = (
     + r"""
 use crate::{Bot, MediaTarget, Result, SdkError};
 pub use crate::binding_message::sendable;
+use crate::binding_message::{Arguments, Input};
 use serde_json::Value;
 
 pub struct MediaTargetInput { kind: String, id: String }
@@ -332,9 +184,28 @@ impl MediaTargetInput {
     }
 }
 
+pub(crate) fn message_index(operation: &str) -> Option<usize> {
+    match operation {
+"""
+    + "\n".join(
+        " | ".join(f'"{op}"' for op in operations) + f" => Some({index}),"
+        for index, operations in message_indices.items()
+    )
+    + r"""
+        _ => None,
+    }
+}
+
 pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Value> {
+    call_with_args(client, operation, Arguments {values: args, message: None}).await
+}
+
+pub async fn call_with_args(client: &Bot, operation: &str, input: Arguments) -> Result<Value> {
     let api = client.api();
-    let mut args = args.into_iter();
+    let mut args = input.values.into_iter();
+    let message_input = |args: &mut std::vec::IntoIter<Value>| {
+        input.message.unwrap_or_else(|| Input::Json(args.next().unwrap_or(Value::Null)))
+    };
     match operation {
         "bot.request" => {
             let method: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
@@ -346,8 +217,8 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
                 serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let kind: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
             let operation: String = serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            event.context(std::sync::Arc::new(client.clone()), &kind, &operation,
-                args.next().unwrap_or(Value::Null)).await
+            event.context_with_input(std::sync::Arc::new(client.clone()), &kind, &operation,
+                message_input(&mut args)).await
         }
         "events.parse" => {
             let event: crate::binding_event::BindingEventInput =
@@ -358,7 +229,7 @@ pub async fn call(client: &Bot, operation: &str, args: Vec<Value>) -> Result<Val
         "events.reply" => {
             let event: crate::binding_event::BindingEventInput =
                 serde_json::from_value(args.next().unwrap_or(Value::Null))?;
-            let message = sendable(args.next().unwrap_or(Value::Null))?;
+            let message = message_input(&mut args).sendable()?;
             let response = event.reply(std::sync::Arc::new(client.clone()), message).await?;
             Ok(serde_json::to_value(response)?)
         }
@@ -394,9 +265,9 @@ lines[5:5] = [
 ]
 for group, methods in groups.items():
     lines.append(f"  {group}: {{")
-    for name, types in methods:
-        result = ts_results.get((group, name), "any")
-        lines.append(f"    {name}({', '.join(types)}): Promise<{result}>;")
+    for method in methods:
+        params = ", ".join(p.ts() for p in method.params)
+        lines.append(f"    {method.camel}({params}): Promise<{method.result.ts}>;")
     lines.append("  };")
 lines += [
     "}",
@@ -415,14 +286,15 @@ lines += [
 ]
 for group, methods in groups.items():
     lines.append(f"    {group}: {{")
-    for name, _ in methods:
-        if (group, name) in binary_methods:
-            _, binding = binary_methods[group, name]
-            lines.append(f"      {name}: {binding},")
+    for method in methods:
+        if method.binary:
+            lines.append(f"      {method.camel}: {method.binary[0]},")
         else:
-            result = ts_results.get((group, name))
-            cast = f" as Promise<{result}>" if result else ""
-            lines.append(f"      {name}: (...args: any[]) => invoke('{group}.{name}', args){cast},")
+            result = method.result.ts
+            cast = f" as Promise<{result}>" if result != "any" else ""
+            lines.append(
+                f"      {method.camel}: (...args: any[]) => invoke('{method.operation}', args){cast},"
+            )
     lines.append("    },")
 lines += ["  };", "}"]
 emit(npm_src / "api.ts", "\n".join(lines) + "\n")
@@ -469,20 +341,22 @@ python_lines = [
     "    def __init__(self, client: _NativeBot) -> None:",
     "        self._client = client",
 ]
-for group, methods in python_groups.items():
+for group, methods in groups.items():
     group_class = f"{group.title()}Methods"
     python_lines.extend(["", "", f"class {group_class}(_ApiGroup):"])
-    for index, (name, params, invoke, result) in enumerate(methods):
+    for index, method in enumerate(methods):
         if index:
             python_lines.append("")
-        signature = f"self, {params}" if params else "self"
+        name, result = method.name, method.result.python
+        params = [p.python() for p in method.params]
+        signature = ", ".join(["self", *params])
         if len(f"    async def {name}({signature}) -> {result}:") > 99:
             python_lines.extend([f"    async def {name}(", "        self,"])
-            python_lines.extend(f"        {param}," for param in re.split(r", (?=\w+:)", params))
+            python_lines.extend(f"        {param}," for param in params)
             python_lines.append(f"    ) -> {result}:")
         else:
             python_lines.append(f"    async def {name}({signature}) -> {result}:")
-        python_lines.append(f"        return await {invoke}")
+        python_lines.append(f"        return await {method.python_call()}")
     if group == "messages":
         python_lines.extend(
             """
@@ -508,10 +382,10 @@ for group, methods in python_groups.items():
 """.rstrip().splitlines()
         )
 python_lines.extend(["", "", "class BotApi:"])
-for group in python_groups:
+for group in groups:
     python_lines.append(f"    {group}: {group.title()}Methods")
 python_lines.extend(["", "    def __init__(self, client: _NativeBot) -> None:"])
-for group in python_groups:
+for group in groups:
     python_lines.append(f"        self.{group} = {group.title()}Methods(client)")
 python_api = python_package / "api.py"
 emit(python_api, "\n".join(python_lines) + "\n")

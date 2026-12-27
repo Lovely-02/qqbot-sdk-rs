@@ -1,7 +1,6 @@
 //! 网关和 Webhook 事件系统。
 
 pub mod audit;
-mod event_log;
 pub mod friend;
 pub mod group;
 pub mod guild;

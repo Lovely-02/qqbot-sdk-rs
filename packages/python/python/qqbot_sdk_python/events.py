@@ -186,7 +186,9 @@ class EventRouter:
         self.error_policy = error_policy
         self._listeners: dict[str, dict[int, _Subscription]] = {}
         self._names: dict[int, str] = {}
-        self._handlers: dict[int, tuple[tuple[str, ...] | None, Callable[[BotEvent], object]]] = {}
+        self._models: dict[str, dict[int, Listener]] = {}
+        self._model_names: dict[int, tuple[str, ...]] = {}
+        self._raw: dict[int, Callable[[BotEvent], object]] = {}
 
     def on(self, name: str, listener: Listener) -> int:
         return self._subscribe(name, listener, False)
@@ -204,12 +206,20 @@ class EventRouter:
 
     def off(self, listener_id: int) -> bool:
         name = self._names.pop(listener_id, None)
-        if name is None:
-            return self._handlers.pop(listener_id, None) is not None
-        group = self._listeners[name]
-        del group[listener_id]
-        if not group:
-            del self._listeners[name]
+        if name is not None:
+            group = self._listeners[name]
+            del group[listener_id]
+            if not group:
+                del self._listeners[name]
+            return True
+        topics = self._model_names.pop(listener_id, None)
+        if topics is None:
+            return self._raw.pop(listener_id, None) is not None
+        for topic in topics:
+            handlers = self._models[topic]
+            del handlers[listener_id]
+            if not handlers:
+                del self._models[topic]
         return True
 
     def _snapshot(self, event: BotEvent, extra: EventRouter | None) -> list[tuple[int, _Subscription]]:
@@ -273,14 +283,17 @@ class EventRouter:
                 await result
 
         listener_id = next(_listener_ids)
-        self._handlers[listener_id] = (topics, invoke)
+        names = tuple(dict.fromkeys(topics))
+        self._model_names[listener_id] = names
+        for name in names:
+            self._models.setdefault(name, {})[listener_id] = invoke
         return listener_id
 
     def on_raw(self, listener: RawEventListener) -> int:
         if not callable(listener):
             raise invalid_input(TypeError("listener must be callable"))
         listener_id = next(_listener_ids)
-        self._handlers[listener_id] = (None, lambda event: listener(deepcopy(dict(event)), event.bot))
+        self._raw[listener_id] = lambda event: listener(deepcopy(dict(event)), event.bot)
         return listener_id
 
     def add_handler(self, handler: EventHandler) -> int:
@@ -296,7 +309,10 @@ class EventRouter:
             raise invalid_input(ValueError("dispatch policy must be stop or continue"))
         first_error: Exception | None = None
         route = self if extra is None else extra
-        handlers = tuple(route._handlers.values())
+        # 模型和原始回调共享同一时刻的快照，命名回调稍后再取。
+        models = route._models.get(event["name"])
+        handlers: list[Callable[[BotEvent], object]] = list(models.values()) if models else []
+        handlers.extend(route._raw.values())
 
         async def invoke(listener: Callable[[BotEvent], object]) -> None:
             nonlocal first_error
@@ -310,12 +326,8 @@ class EventRouter:
                 if first_error is None:
                     first_error = error
 
-        for topics, listener in handlers:
-            if topics is not None and event["name"] in topics:
-                await invoke(listener)
-        for topics, listener in handlers:
-            if topics is None:
-                await invoke(listener)
+        for listener in handlers:
+            await invoke(listener)
         for listener_id, subscription in self._snapshot(event, extra):
             if subscription.claimed:
                 continue

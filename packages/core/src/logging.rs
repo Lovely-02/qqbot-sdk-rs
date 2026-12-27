@@ -21,7 +21,7 @@ use tracing_subscriber::{
 /// 业务事件日志目标。
 pub(crate) const EVENT_LOG_TARGET: &str = "qqbot_sdk_rs::event";
 
-/// API 原始错误日志目标。
+/// API 错误摘要日志目标。
 pub(crate) const API_ERROR_LOG_TARGET: &str = "qqbot_sdk_rs::api_error";
 
 /// 单行日志格式器。
@@ -101,13 +101,8 @@ where
             write!(writer, " [{}]", event.metadata().level())?;
         }
 
-        let preserve_message = event.metadata().target() == API_ERROR_LOG_TARGET;
         if let Some(message) = fields.message {
-            if preserve_message {
-                write!(writer, " {message}")?;
-            } else {
-                write!(writer, " {}", one_line(&message))?;
-            }
+            write!(writer, " {}", one_line(&message))?;
         }
         for (name, value) in fields.fields {
             write!(writer, " {name}={}", one_line(&value))?;
